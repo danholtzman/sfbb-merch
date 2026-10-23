@@ -1,5 +1,5 @@
-# Official multi-platform digest; builds are explicitly Linux/ARM64.
-FROM node:24-bookworm-slim@sha256:d6aa754f16b3197301076f047b5def2f02ea1dbbc2ca920407d46d7ec7f87b20 AS base
+# Node.js October 2026 security release; builds are explicitly Linux/ARM64.
+FROM node:24.22.1-bookworm-slim AS base
 ARG RELEASE_COMMIT=unversioned
 LABEL org.opencontainers.image.revision=$RELEASE_COMMIT
 WORKDIR /app

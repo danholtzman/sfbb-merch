@@ -6,7 +6,7 @@ Backup/restore scripts are documented in [BACKUP-RESTORE.md](BACKUP-RESTORE.md),
 
 ## Operator prerequisites
 
-On the Apple Silicon Mac: Git, Python 3, Docker Desktop with Buildx, and enough free space for two images and an uncompressed image archive. Use Node 24/npm 11.19.0 for native checks. On the Pi: 64-bit Linux (`uname -m` reports aarch64/arm64), Python 3, Docker Engine and Docker Compose 2.30+ (needed for raw env files), and an operator account permitted to use Docker. Do not install another Caddy or tunnel container.
+On the Apple Silicon Mac: Git, Python 3, Docker Desktop with Buildx, and enough free space for two images and an uncompressed image archive. Use Node 24.22.1 or later within Node 24/npm 11.19.0 for native checks. On the Pi: 64-bit Linux (`uname -m` reports aarch64/arm64), Python 3, Docker Engine and Docker Compose 2.30+ (needed for raw env files), and an operator account permitted to use Docker. Do not install another Caddy or tunnel container.
 
 Docker/Compose behavior is described in the official [service reference](https://docs.docker.com/reference/compose-file/services/), [image save reference](https://docs.docker.com/reference/cli/docker/image/save/), and [health-wait startup reference](https://docs.docker.com/reference/cli/docker/compose/up/). The Compose file uses loaded images with `pull_policy: never`; deployment does not download a differently tagged release.
 
@@ -85,3 +85,15 @@ SFBB_CONTAINER_SMOKE=1 npm --prefix web test -- tests/integration/container-smok
 Set `SFBB_SMOKE_TAG` to a loaded verified release tag to smoke that pair. Run this check on the actual Pi at execution time using a separate checkout/test root; do not run it against real member data. The default backend suite skips Docker smoke so it remains runnable without a daemon. Shell deployment tests run against fake Docker in disposable directories, including failed migration and no-start behavior; they never touch `/srv/sfbb-merch` or the Pi.
 
 Stage 12's approved domain acceptance must verify HTTPS login/shop/find-order/admin, authenticated PNG delivery/front/back composition, cookie/origin enforcement, unauthenticated admin/export rejection, exact CSV downloads, restart persistence and a verified restore. Inspect Docker port bindings and Pi listeners to confirm port 3000 is loopback-only. Use isolated setup data for order/cancel/restore tests; never destructive tests on real orders. Record what passes locally versus what still requires the real Pi and existing ingress configuration.
+
+## Node.js security updates
+
+The Dockerfile uses `node:24.22.1-bookworm-slim` for all build, runtime, and migration stages, incorporating the [October 21, 2026 security release](https://nodejs.org/en/blog/release/v24.22.1). The previous base-image digest must not be reused: a digest overrides a tag and would retain the old runtime. This version tag is not digest-pinned; resolve and verify the matching multi-platform digest before restoring an immutable pin.
+
+Rebuild both release images and follow the manual release deployment above. Restarting an existing container or updating Node on the Pi host does not update Node inside the app container. After deployment, verify the running app from `/srv/sfbb-merch`:
+
+```sh
+SFBB_RELEASE_TAG=<deployed-commit-prefix> docker compose --file deploy/compose.yaml exec app node --version
+```
+
+The result must be `v24.22.1` or a later patched Node 24 version. Retained archives contain their original runtime; choose a patched release when planning rollback.
