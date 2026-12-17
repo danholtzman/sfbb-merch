@@ -27,7 +27,7 @@ test("admin adds a personalized type, uses it for a style, then removes both", a
  await page.screenshot({ path: info.outputPath("merch-types.png"), fullPage: true });
  await dialog.getByRole("button", { name: "Done", exact: true }).click();
  await page.getByRole("button", { name: "+ Add style", exact: true }).click();
- await dialog.getByLabel("Merchandise type", { exact: true }).selectOption({ label: `${name} (personalized)` });
+ await dialog.getByRole("combobox", { name: "Merchandise type", exact: true }).selectOption({ label: `${name} (personalized)` });
  await dialog.getByLabel("Style name", { exact: true }).fill(`${name} style`);
  await dialog.getByRole("button", { name: "Add style", exact: true }).click();
  await expect(dialog).toHaveCount(0);

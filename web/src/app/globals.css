@@ -350,6 +350,7 @@ p { color: var(--muted); line-height: 1.6; }
 .product-type { display: block; margin-top: 16px; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #656a72; }
 .product-type + .product-head { margin-top: 4px; }
 .product-personalization { display: grid; gap: 6px; font-size: 11px; color: #656a72; margin: 16px 0 0; }
+.product-personalization label { display: grid; gap: 6px; }
 .product-personalization input { height: 46px; font-size: 14px; }
 .product-personalization small { font-size: 11px; }
 .product-personalization + .product-controls { margin-top: 12px; }

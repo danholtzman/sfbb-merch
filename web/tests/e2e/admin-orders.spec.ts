@@ -46,10 +46,10 @@ test.describe("admin order management", { tag: "@admin-orders" }, () => {
    expect(download.suggestedFilename()).toContain(`${fixture.season.opensOn}-${suffix}.csv`); expect(download.suggestedFilename()).toContain("sfbb-member-ui-");
    const bytes=await readFile((await download.path())!); expect([...bytes.subarray(0,3)]).toEqual([239,187,191]); const rows=parseCsv(bytes.toString("utf8")); expect(rows[0]).toEqual(header); expect(rows).toHaveLength(count+1); expect(bytes.toString("utf8")).not.toContain("Cancelled Member");
    if (suffix==="billing") { expect(rows.slice(1,3).map(r=>[r[0],r[1],r[2],r[3]])).toEqual([["Alex Revised",orders[0].code,"4","0.00"],["Bea Chen",orders[1].code,"3","75.00"]]); expect(rows[1][5]).toBe('Pickup, "please"\nThank you'); }
-   if (suffix==="manufacturer-order") expect(rows[1]).toEqual([fixture.style.name,fixture.set.name,"Blue","L","7",""]);
+   if (suffix==="manufacturer-order") expect(rows[1]).toEqual([fixture.style.name,fixture.set.name,"Blue","L","","7",""]);
    if (suffix==="billing") expect(rows.at(-1)).toEqual(["Totals","","7","75.00","",""]);
-   if (suffix==="fulfillment-by-member") expect(rows[1]).toEqual(["Alex Revised",fixture.style.name,fixture.set.name,"Blue","L","4",""]);
-   if (suffix==="fulfillment-by-product") expect(rows[1]).toEqual([fixture.style.name,fixture.set.name,"Blue","L","7",""]);
+   if (suffix==="fulfillment-by-member") expect(rows[1]).toEqual(["Alex Revised",fixture.style.name,fixture.set.name,"Blue","L","","4",""]);
+   if (suffix==="fulfillment-by-product") expect(rows[1]).toEqual([fixture.style.name,fixture.set.name,"Blue","L","","7",""]);
   }
   await page.screenshot({path:info.outputPath("admin-orders.png"),fullPage:true});
  });
