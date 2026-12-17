@@ -4,13 +4,9 @@ import type { MerchTypeView, RequestContext } from "../../domain/types";
 import { AppError } from "../../domain/errors";
 import { db, withTransaction, assertVersionWrite, type DbTransaction } from "../../server/db";
 import { idSchema, versionSchema, normalizedName } from "../../domain/schemas";
-import { MAX_PERSONALIZATION_LENGTH } from "./personalization";
 export const merchTypeSchema = z.strictObject({
  name: z.string().trim().min(1).max(40),
- personalizable: z.boolean(),
- personalizationLabel: z.string().trim().max(40).default(""),
- personalizationMaxLength: z.number().int().min(1).max(MAX_PERSONALIZATION_LENGTH).default(30),
- personalizationRequired: z.boolean().default(false),
+ supportsArtwork: z.boolean().default(true),
 });
 export type MerchTypeInput = z.input<typeof merchTypeSchema>;
 export function parseMerchType<T>(schema: z.ZodType<T>, raw: unknown): T {
@@ -20,13 +16,12 @@ export function parseMerchType<T>(schema: z.ZodType<T>, raw: unknown): T {
 }
 function admin(ctx: RequestContext) { if (ctx.actor.role !== "admin") throw new AppError("FORBIDDEN", 403, "Administrator access is required."); }
 const withCount = { _count: { select: { styles: true } } } as const;
-type Loaded = { id: string; name: string; personalizable: boolean; personalizationLabel: string; personalizationMaxLength: number; personalizationRequired: boolean; position: number; version: number; _count: { styles: number } };
+type Loaded = { id: string; name: string; supportsArtwork: boolean; position: number; version: number; _count: { styles: number } };
 function view(type: Loaded): MerchTypeView {
- return { id: type.id, name: type.name, personalizable: type.personalizable, personalizationLabel: type.personalizationLabel, personalizationMaxLength: type.personalizationMaxLength, personalizationRequired: type.personalizationRequired, position: type.position, version: type.version, styleCount: type._count.styles };
+ return { id: type.id, name: type.name, supportsArtwork: type.supportsArtwork, position: type.position, version: type.version, styleCount: type._count.styles };
 }
 function data(input: z.output<typeof merchTypeSchema>) {
- // A type without personalization keeps no stale settings.
- return { name: input.name, normalizedName: normalizedName(input.name), personalizable: input.personalizable, personalizationLabel: input.personalizable ? input.personalizationLabel : "", personalizationMaxLength: input.personalizable ? input.personalizationMaxLength : 30, personalizationRequired: input.personalizable && input.personalizationRequired };
+ return { name: input.name, normalizedName: normalizedName(input.name), supportsArtwork: input.supportsArtwork };
 }
 async function uniqueName(tx: DbTransaction, name: string, id?: string) {
  const clash = await tx.merchType.findFirst({ where: { normalizedName: normalizedName(name), ...(id ? { id: { not: id } } : {}) } });
@@ -55,10 +50,12 @@ export function createMerchTypeService(client: PrismaClient = db) {
   async updateType(ctx: RequestContext, id: string, version: number, raw: unknown): Promise<MerchTypeView> {
    admin(ctx); const input = parseMerchType(merchTypeSchema, raw);
    return withTransaction(async tx => {
-    await current(tx, id, version); await uniqueName(tx, input.name, id);
+    const type = await current(tx, id, version); await uniqueName(tx, input.name, id);
+    // Items and past orders of a type either all have artwork or none do.
+    if (type._count.styles && type.supportsArtwork !== input.supportsArtwork) throw new AppError("TYPE_IN_USE", 409, `“${type.name}” is used by ${type._count.styles} merchandise item${type._count.styles === 1 ? "" : "s"}, so its artwork setting can't change.`, { supportsArtwork: "Delete or move that merchandise first." });
     assertVersionWrite((await tx.merchType.updateMany({ where: { id, version }, data: { ...data(input), version: { increment: 1 } } })).count);
-    // Personalization rules are part of each season's catalog. Bump the
-    // seasons that use this type so open bags are checked again at checkout.
+    // The type name shows in each season's shop. Bump the seasons that use
+    // this type so open shop pages reload it.
     await tx.season.updateMany({ where: { styles: { some: { typeId: id } } }, data: { version: { increment: 1 } } });
     return view(await tx.merchType.findUniqueOrThrow({ where: { id }, include: withCount }));
    }, client);
@@ -66,7 +63,7 @@ export function createMerchTypeService(client: PrismaClient = db) {
   async deleteType(ctx: RequestContext, id: string, version: number): Promise<void> {
    admin(ctx); return withTransaction(async tx => {
     const type = await current(tx, id, version);
-    if (type._count.styles) throw new AppError("TYPE_IN_USE", 409, `“${type.name}” is used by ${type._count.styles} style${type._count.styles === 1 ? "" : "s"} in at least one season. Move or delete those styles first.`);
+    if (type._count.styles) throw new AppError("TYPE_IN_USE", 409, `“${type.name}” is used by ${type._count.styles} merchandise item${type._count.styles === 1 ? "" : "s"} in at least one season. Move or delete that merchandise first.`);
     if (await tx.merchType.count() <= 1) throw new AppError("LAST_TYPE", 409, "Keep at least one merchandise type.");
     assertVersionWrite((await tx.merchType.deleteMany({ where: { id, version } })).count);
    }, client);

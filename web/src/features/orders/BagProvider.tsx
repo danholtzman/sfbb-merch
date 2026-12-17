@@ -37,7 +37,7 @@ export function BagProvider({ sessionId, csrfToken, children }: { sessionId: str
   const changed = (event: Event) => {
    const detail = (event as CustomEvent<{ seasonId: string; styleId: string; deletedStyleId?: string; removedColorIds?: string[]; removedSetIds?: string[] }>).detail;
    if (!detail || detail.seasonId !== state.seasonId) return;
-   const removed = state.lines.filter(l => !l.originalLineId && (l.styleId === detail.deletedStyleId || ((!detail.styleId || l.styleId === detail.styleId) && (detail.removedColorIds?.includes(l.colorId) || detail.removedSetIds?.includes(l.artworkSetId)))));
+   const removed = state.lines.filter(l => !l.originalLineId && (l.styleId === detail.deletedStyleId || ((!detail.styleId || l.styleId === detail.styleId) && (detail.removedColorIds?.includes(l.colorId) || (!!l.artworkSetId && detail.removedSetIds?.includes(l.artworkSetId))))));
    if (removed.length) { removed.forEach(l => dispatch({ type: "REMOVE", key: l.key })); setNotice("Your bag changed: unavailable items were removed."); }
   };
   window.addEventListener("sfbb:catalog-change", changed); return () => window.removeEventListener("sfbb:catalog-change", changed);

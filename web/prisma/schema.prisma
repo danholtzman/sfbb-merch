@@ -58,10 +58,7 @@ model MerchType {
   id                       String             @id @default(uuid())
   name                     String
   normalizedName           String             @unique
-  personalizable           Boolean            @default(false)
-  personalizationLabel     String             @default("")
-  personalizationMaxLength Int                @default(30)
-  personalizationRequired  Boolean            @default(false)
+  supportsArtwork          Boolean            @default(true)
   position                 Int                @default(0)
   version                  Int                @default(1)
   createdAt                DateTime           @default(now())
@@ -80,6 +77,10 @@ model MerchandiseStyle {
   manufacturerUrl String           @default("")
   unitPriceCents Int
   cut            Cut
+  personalizable           Boolean @default(false)
+  personalizationLabel     String  @default("")
+  personalizationMaxLength Int     @default(30)
+  personalizationRequired  Boolean @default(false)
   position       Int               @default(0)
   version        Int               @default(1)
   createdAt      DateTime          @default(now())
@@ -228,13 +229,13 @@ model OrderLine {
   id             String           @id @default(uuid())
   orderId        String
   styleId        String
-  artworkSetId   String
+  artworkSetId   String?
   colorId        String
   sizeId         String
   quantity       Int
   unitPriceCents Int
   styleName      String
-  artworkSetName String
+  artworkSetName String           @default("")
   colorName      String
   colorHex       String
   sizeLabel      String
@@ -242,7 +243,7 @@ model OrderLine {
   position       Int
   order          Order            @relation(fields: [orderId], references: [id], onDelete: Restrict)
   style          MerchandiseStyle @relation(fields: [styleId], references: [id], onDelete: Restrict)
-  artworkSet     ArtworkSet       @relation(fields: [artworkSetId], references: [id], onDelete: Restrict)
+  artworkSet     ArtworkSet?      @relation(fields: [artworkSetId], references: [id], onDelete: Restrict)
   color          StyleColor       @relation(fields: [colorId], references: [id], onDelete: Restrict)
   size           StyleSize        @relation(fields: [sizeId], references: [id], onDelete: Restrict)
 

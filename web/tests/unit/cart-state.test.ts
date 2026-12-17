@@ -10,11 +10,18 @@ it("merges current variants but keeps historical snapshots separate, and rejects
  expect(cartReducer(bag, { type: "REMOVE", key: "one" }).lines).toHaveLength(1);
 });
 it("revalidates current prices/removes unavailable unsent variants without deleting unchanged historical lines", () => {
- const catalog = { season: { id: "season" }, preview: false, styles: [{ id: "style", name: "Tee", unitPriceCents: 3200, colors: [{ id: "blue", name: "New", hex: "#000000" }], sizes: [{ id: "large", label: "L" }], artworkSetIds: [] }], artworkSets: [{ id: "set", name: "Pair" }] } as unknown as ShopData;
+ const catalog = { season: { id: "season" }, preview: false, styles: [{ id: "style", name: "Tee", unitPriceCents: 3200, colors: [{ id: "blue", name: "New", hex: "#000000" }], sizes: [{ id: "large", label: "L" }], supportsArtwork: true, artworkSetIds: [] }], artworkSets: [{ id: "set", name: "Pair" }] } as unknown as ShopData;
  const bag = { ...state, lines: [line, { ...line, key: "original", originalLineId: "original" }] };
  const refreshed = cartReducer(bag, { type: "REMOVE_UNAVAILABLE", catalog }); expect(refreshed.lines).toHaveLength(1); expect(refreshed.lines[0]).toMatchObject({ originalLineId: "original", unitPriceCents: 2500, colorHex: "#1247ED" });
  catalog.styles[0].artworkSetIds = ["set"];
  expect(cartReducer({ ...state, lines: [line] }, { type: "REMOVE_UNAVAILABLE", catalog }).lines[0]).toMatchObject({ unitPriceCents: 3200, colorName: "New", colorHex: "#000000" });
+});
+it("keeps merchandise without artwork only when the line has no artwork set", () => {
+ const catalog = { season: { id: "season" }, preview: false, styles: [{ id: "style", name: "Bottle", unitPriceCents: 1500, colors: [{ id: "blue", name: "Blue", hex: "#1247ED" }], sizes: [{ id: "large", label: "One size" }], supportsArtwork: false, artworkSetIds: [] }], artworkSets: [{ id: "set", name: "Pair" }] } as unknown as ShopData;
+ const plain = { ...line, artworkSetId: null, artworkSetName: "" };
+ expect(cartReducer({ ...state, lines: [plain] }, { type: "REMOVE_UNAVAILABLE", catalog }).lines[0]).toMatchObject({ artworkSetId: null, artworkSetName: "", styleName: "Bottle", unitPriceCents: 1500 });
+ expect(cartReducer({ ...state, lines: [line] }, { type: "REMOVE_UNAVAILABLE", catalog }).lines).toEqual([]);
+ expect(restoreCart(JSON.stringify({ sessionId: "s", state: { ...state, lines: [plain] } }), "s")?.lines[0].artworkSetId).toBeNull();
 });
 it("restores only the verified session's validated bag and clears edit state on season switch", () => {
  const serialized = JSON.stringify({ sessionId: "session-a", state: { ...state, lines: [line] } });
@@ -27,7 +34,7 @@ it("restores only the verified session's validated bag and clears edit state on 
 it("rejects bags beyond the server line limit and unsafe repriced totals", () => {
  const full = { ...state, lines: Array.from({ length: 100 }, (_, i) => ({ ...line, key: String(i), sizeId: String(i) })) };
  expect(() => cartReducer(full, { type: "ADD", line: { ...line, sizeId: "extra" } })).toThrow();
- const expensive = { season: { id: "season" }, preview: false, styles: [{ id: "style", name: "Tee", unitPriceCents: 2147483647, colors: [{ id: "blue", name: "Blue", hex: "#1247ED" }], sizes: [{ id: "large", label: "L" }], artworkSetIds: ["set"] }], artworkSets: [{ id: "set", name: "Pair" }] } as unknown as ShopData;
+ const expensive = { season: { id: "season" }, preview: false, styles: [{ id: "style", name: "Tee", unitPriceCents: 2147483647, colors: [{ id: "blue", name: "Blue", hex: "#1247ED" }], sizes: [{ id: "large", label: "L" }], supportsArtwork: true, artworkSetIds: ["set"] }], artworkSets: [{ id: "set", name: "Pair" }] } as unknown as ShopData;
  expect(() => cartReducer({ ...state, lines: [{ ...line, quantity: 2147483647, unitPriceCents: 0 }] }, { type: "REMOVE_UNAVAILABLE", catalog: expensive })).toThrow();
 });
 it("keeps different personalization on separate bag lines and drops text the catalog no longer allows", () => {
@@ -35,7 +42,7 @@ it("keeps different personalization on separate bag lines and drops text the cat
  bag = cartReducer(bag, { type: "ADD", line: { ...line, key: "two", personalization: " Alex " } });
  bag = cartReducer(bag, { type: "ADD", line: { ...line, key: "three", personalization: "Sam" } });
  expect(bag.lines.map(l => [l.personalization, l.quantity])).toEqual([["Alex", 2], ["Sam", 1]]);
- const style = { id: "style", seasonId: "season", name: "Tee", description: "", manufacturerUrl: "", unitPriceCents: 2500, cut: "classic" as const, typeId: "type", typeName: "Jacket", version: 1, colors: [{ id: "blue", name: "Blue", hex: "#1247ED", position: 0 }], sizes: [{ id: "large", label: "L", position: 0 }], artworkSetIds: ["set"] };
+ const style = { id: "style", seasonId: "season", name: "Tee", description: "", manufacturerUrl: "", unitPriceCents: 2500, cut: "classic" as const, typeId: "type", typeName: "Jacket", version: 1, colors: [{ id: "blue", name: "Blue", hex: "#1247ED", position: 0 }], sizes: [{ id: "large", label: "L", position: 0 }], supportsArtwork: true, artworkSetIds: ["set"] };
  const catalog = (personalization: { label: string; maxLength: number; required: boolean } | null): ShopData => ({ season: { id: "season", name: "S", opensOn: "2026-10-01", closesOn: "2026-10-31", announcement: "", lifecycle: "PUBLISHED", version: 1 }, styles: [{ ...style, personalization }], artworkSets: [{ id: "set", seasonId: "season", name: "Pair", frontAssetId: null, backAssetId: null, version: 1 }], open: true, preview: false, status: "Open", confirmationEmailsEnabled: false });
  expect(cartReducer(bag, { type: "REMOVE_UNAVAILABLE", catalog: catalog({ label: "Name", maxLength: 4, required: false }) }).lines.map(l => l.personalization)).toEqual(["Alex", "Sam"]);
  expect(cartReducer(bag, { type: "REMOVE_UNAVAILABLE", catalog: catalog({ label: "Name", maxLength: 3, required: false }) }).lines.map(l => l.personalization)).toEqual(["Sam"]);

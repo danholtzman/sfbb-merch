@@ -38,7 +38,8 @@ Keep the backup that step 5 makes. A database migration can be undone only by re
 
 Release-specific steps after deployment:
 
-- `20261217190000_merch_types_personalization`: every existing style moves to the "T-shirt" merchandise type. Add other types (for example Pajamas or Water bottle) and their personalization settings in Merchandise → Merchandise types.
+- `20261217190000_merch_types_personalization`: every existing style moves to the "T-shirt" merchandise type. Add other types (for example Pajamas or Water bottle) in Merchandise → Merchandise types.
+- `20261217210000_item_personalization_type_artwork`: personalization moves from merchandise types to each item (each item keeps its type's previous settings), and types gain a Supports artwork setting that starts on for every existing type. Turn it off in Merchandise → Merchandise types for a type that has no items yet.
 
 ## Overview
 

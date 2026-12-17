@@ -50,9 +50,9 @@ export function imageUpload(request: Request, params: Promise<{ id: string; side
    return jsonData(await service.replaceArtworkSide(ctx, id, version, side, asset.id));
   }
   const style = await db.merchandiseStyle.findUnique({ where: { id } });
-  if (!style) throw new AppError("NOT_FOUND", 404, "Shirt style not found.");
+  if (!style) throw new AppError("NOT_FOUND", 404, "Merchandise not found.");
   if (style.version !== version) throw new AppError("STALE_VERSION", 409, "This record changed. Reload before uploading.");
-  if (colorId && !await db.styleColor.findFirst({ where: { id: colorId, styleId: id } })) throw new AppError("INVALID_COLOR", 422, "The color does not belong to this style.");
+  if (colorId && !await db.styleColor.findFirst({ where: { id: colorId, styleId: id } })) throw new AppError("INVALID_COLOR", 422, "The color does not belong to this merchandise.");
   const asset = await assets.storeImage(ctx, file, purpose);
   await service.setBlankPhoto(ctx, id, colorId, side, asset.id, version);
   return jsonData((await createCatalogService().getCatalog(ctx, style.seasonId)).styles.find(s => s.id === id));
@@ -62,7 +62,7 @@ export function draftBlankUpload(request: Request) {
  return apiResponse(async () => {
   const ctx = await requireActor(request, "admin"); await authorizeMutation(request, ctx);
   let form: FormData; try { form = await uploadForm(request); } catch { throw new AppError("INVALID_IMAGE", 422, "Choose one image of at most 8 MB."); }
-  if ([...form.keys()].some(key => key !== "file") || form.getAll("file").length !== 1 || !(form.get("file") instanceof File)) throw new AppError("INVALID_IMAGE", 422, "Choose one shirt image.");
+  if ([...form.keys()].some(key => key !== "file") || form.getAll("file").length !== 1 || !(form.get("file") instanceof File)) throw new AppError("INVALID_IMAGE", 422, "Choose one image.");
   return jsonData(await runtimeAssets().storeImage(ctx, form.get("file") as File, "blank"));
  });
 }
@@ -72,7 +72,7 @@ export function assetRead(request: Request, params: Promise<{ id: string }>) {
 }
 export function compositeRead(request: Request) {
  return apiResponse(async () => { const ctx = await requireActor(request), query = new URL(request.url).searchParams;
- const styleId = parseCatalog(idSchema, query.get("styleId")), setId = parseCatalog(idSchema, query.get("setId")), colorId = parseCatalog(idSchema, query.get("colorId")), side = parseCatalog(sideSchema, query.get("side"));
+ const styleId = parseCatalog(idSchema, query.get("styleId")), setId = query.get("setId") === null ? null : parseCatalog(idSchema, query.get("setId")), colorId = parseCatalog(idSchema, query.get("colorId")), side = parseCatalog(sideSchema, query.get("side"));
  const style = await db.merchandiseStyle.findUnique({ where: { id: styleId }, include: { season: true } });
  if (!style || (ctx.actor.role !== "admin" && style.season.lifecycle === "DRAFT")) { throw new AppError("NOT_FOUND", 404, "Preview not found."); }
  return jsonData(await createArtworkService().getCompositeSpec(styleId, setId, colorId, side)); });

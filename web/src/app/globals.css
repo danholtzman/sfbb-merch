@@ -360,3 +360,15 @@ p { color: var(--muted); line-height: 1.6; }
 .merch-type-list li { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid #dfe3ea; border-radius: 6px; }
 .merch-type-list li > div { display: grid; gap: 4px; margin-right: auto; min-width: 0; }
 .merch-type-list small { font-size: 12px; color: #656a72; overflow-wrap: anywhere; }
+.modal .type-choices { margin: 0 0 20px; gap: 10px; }
+.modal .type-choices legend { font-weight: 700; margin-bottom: 10px; padding: 0; }
+.modal .type-choice { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid #dfe3ea; border-radius: 6px; font-weight: 400; cursor: pointer; }
+.modal .type-choice:has(input:checked) { border-color: var(--blue); background: #edf1ff; }
+.type-choice input { width: 18px; height: 18px; margin: 0; flex-shrink: 0; }
+.type-choice span { display: grid; gap: 2px; }
+.type-choice small { color: var(--muted); }
+.chosen-type { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; background: #edf1ff; border-radius: 6px; margin: 0 0 16px; }
+.modal section.form-section { display: grid; gap: 18px; }
+.modal section.form-section > h3 { margin: 0; }
+.modal section.form-section > .field-help { margin: -8px 0 0; }
+.personalization-settings .form-row, .personalization-settings .form-row + .checkbox-label { margin-top: 14px; }

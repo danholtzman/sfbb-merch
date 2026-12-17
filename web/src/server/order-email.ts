@@ -23,7 +23,7 @@ export async function sendOrderConfirmation(order: OrderView, recipient: string,
   const text = [
    `Thanks, ${order.fullName}. Your SFBB Merch order is saved.`,
    `Order code: ${order.code}`, `Season: ${season.name}`, "",
-   ...order.lines.map(line => `${line.quantity} × ${line.styleName} — ${line.artworkSetName}, ${line.colorName} / ${line.sizeLabel}${line.personalization ? `, personalization “${line.personalization}”` : ""}: ${formatUsd(line.quantity * line.unitPriceCents)}`),
+   ...order.lines.map(line => `${line.quantity} × ${line.styleName} — ${line.artworkSetName ? `${line.artworkSetName}, ` : ""}${line.colorName} / ${line.sizeLabel}${line.personalization ? `, personalization “${line.personalization}”` : ""}: ${formatUsd(line.quantity * line.unitPriceCents)}`),
    "", `Total owed: ${formatUsd(order.amountOwedCents)}`,
    "Pay the band separately. No payment was collected.",
    `Save your code to find, edit or cancel your Open order through ${season.closesOn} (San Francisco time).`,

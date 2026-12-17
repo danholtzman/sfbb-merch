@@ -38,7 +38,7 @@ test("paired uploads and color-specific blanks persist through reload, and new s
  const first = page.getByRole("article").first();
  await expect(first.locator('svg image[data-artwork="true"]')).toHaveCount(1);
  await expect(first.getByRole("button",{name:"Edit back preview for Browser test tee",exact:true})).toHaveCount(0);
- await first.getByRole("button", { name: "Manage style", exact: true }).click();
+ await first.getByRole("button", { name: "Manage merchandise", exact: true }).click();
  await dialog.getByLabel("Upload blank front photo").setInputFiles({ name: "blank.png", mimeType: "image/png", buffer: png });
  await expect(dialog.getByText("Front blank photo saved", { exact: true })).toBeVisible();
  await dialog.getByLabel("Upload blank back photo").setInputFiles({name:"back-shirt.png",mimeType:"image/png",buffer:png});

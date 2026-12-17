@@ -14,7 +14,7 @@ import { personalizationOf } from "../merch-types/personalization";
 async function catalog(tx: DbTransaction, season: SeasonView, now: Date, preview = false): Promise<ShopData> {
  const styles = await tx.merchandiseStyle.findMany({ where: { seasonId: season.id }, orderBy: [{ position: "asc" }, { id: "asc" }], include: { type: true, colors: { orderBy: { position: "asc" } }, sizes: { orderBy: { position: "asc" } }, artworkSets: { orderBy: { position: "asc" } }, blankPhotos: { select: { side: true, colorId: true } } } });
  const sets = await tx.artworkSet.findMany({ where: { seasonId: season.id }, orderBy: [{ position: "asc" }, { id: "asc" }] });
- return { season, styles: styles.map(s => ({ id: s.id, seasonId: s.seasonId, name: s.name, description: s.description, manufacturerUrl: s.manufacturerUrl, unitPriceCents: s.unitPriceCents, cut: s.cut, typeId: s.typeId, typeName: s.type.name, personalization: personalizationOf(s.type), version: s.version, colors: s.colors.map(c => ({ id: c.id, name: c.name, hex: c.hex, position: c.position })), sizes: s.sizes.map(z => ({ id: z.id, label: z.label, position: z.position })), backPhotoColorIds: backPhotoColorIds(s.colors,s.blankPhotos), artworkSetIds: s.artworkSets.map(a => a.artworkSetId) })), artworkSets: sets.map(s => ({ id: s.id, seasonId: s.seasonId, name: s.name, frontAssetId: s.frontAssetId, backAssetId: s.backAssetId, version: s.version })), open: !preview && isOrderingOpen(season, now), preview, status: seasonStatus(season, now), confirmationEmailsEnabled: confirmationEmailsEnabled() };
+ return { season, styles: styles.map(s => ({ id: s.id, seasonId: s.seasonId, name: s.name, description: s.description, manufacturerUrl: s.manufacturerUrl, unitPriceCents: s.unitPriceCents, cut: s.cut, typeId: s.typeId, typeName: s.type.name, supportsArtwork: s.type.supportsArtwork, personalization: personalizationOf(s), version: s.version, colors: s.colors.map(c => ({ id: c.id, name: c.name, hex: c.hex, position: c.position })), sizes: s.sizes.map(z => ({ id: z.id, label: z.label, position: z.position })), backPhotoColorIds: backPhotoColorIds(s.colors,s.blankPhotos), artworkSetIds: s.artworkSets.map(a => a.artworkSetId) })), artworkSets: sets.map(s => ({ id: s.id, seasonId: s.seasonId, name: s.name, frontAssetId: s.frontAssetId, backAssetId: s.backAssetId, version: s.version })), open: !preview && isOrderingOpen(season, now), preview, status: seasonStatus(season, now), confirmationEmailsEnabled: confirmationEmailsEnabled() };
 }
 export function createMemberData(client: PrismaClient = db) { return {
  async shop(ctx: RequestContext, previewId?: string): Promise<ShopData> {
@@ -34,14 +34,14 @@ export function createMemberData(client: PrismaClient = db) { return {
    const previews: MemberOrder["previews"] = {};
    for (const line of order.lines) {
     const style = await tx.merchandiseStyle.findUniqueOrThrow({ where: { id: line.styleId } });
-    const set = await tx.artworkSet.findUniqueOrThrow({ where: { id: line.artworkSetId } });
+    const set = line.artworkSetId ? await tx.artworkSet.findUniqueOrThrow({ where: { id: line.artworkSetId } }) : null;
     const pair = {} as { front: CompositeSpec; back: CompositeSpec };
     for (const side of ["front", "back"] as const) {
      const where = { styleId: line.styleId, side, scopeKey: { in: ["all", line.colorId] } };
      const photos = await tx.blankPhoto.findMany({ where });
-     const placements = await tx.placement.findMany({ where: { ...where, artworkSetId: line.artworkSetId } });
+     const placements = set ? await tx.placement.findMany({ where: { ...where, artworkSetId: set.id } }) : [];
      const blank = photos.find(p => p.colorId === line.colorId) ?? photos.find(p => p.colorId === null);
-     const asset = side === "front" ? set.frontAssetId : set.backAssetId;
+     const asset = set && (side === "front" ? set.frontAssetId : set.backAssetId);
      pair[side] = { blankUrl: blank ? `/api/assets/${blank.assetId}` : null, artworkUrl: asset ? `/api/assets/${asset}` : null, cut: style.cut, color: line.colorHex, side, placement: resolvePlacement(placements.find(p => p.colorId === null) ?? null, placements.find(p => p.colorId === line.colorId) ?? null) };
     }
     previews[line.id] = pair;
