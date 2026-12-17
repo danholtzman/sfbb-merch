@@ -14,6 +14,9 @@ git status --short   # must print nothing
 # 2. Build the release images and archive.
 export PI_SSH_DEST="<user>@<pi-host>"
 release_tag=$(git rev-parse --short=12 HEAD)
+# A failed or interrupted build leaves an empty releases/<tag> folder, and the next build refuses it.
+# rmdir removes the folder only when it is empty; a finished release is never touched.
+rmdir releases/"$release_tag" 2>/dev/null || true
 scripts/build-release.sh "$release_tag"
 
 # 3. Check for new environment keys. Add any new key to the Pi's private env file first.
