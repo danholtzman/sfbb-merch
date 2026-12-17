@@ -2,31 +2,42 @@
 
 ## TL;DR: deploy an app update
 
-1. Merge the change into `main` and make sure the working tree is clean.
-2. On the Mac, from the repository root, build the release:
-   ```sh
-   release_tag=$(git rev-parse --short=12 HEAD)
-   scripts/build-release.sh "$release_tag"
-   ```
-3. Copy the archive, checksum, and manifest, plus `deploy/` and `scripts/` from the same commit, to the Pi:
-   ```sh
-   scp releases/"$release_tag"/sfbb-merch-"$release_tag".tar* "$PI_SSH_DEST:/srv/sfbb-merch/releases/"
-   scp -r deploy scripts "$PI_SSH_DEST:/srv/sfbb-merch/"
-   ```
-4. On the Pi, run the deployment:
-   ```sh
-   /srv/sfbb-merch/scripts/deploy-release.sh \
-     /srv/sfbb-merch/releases/sfbb-merch-<tag>.tar <tag>
-   ```
-   The script stops the app, takes a verified backup, loads the images, runs pending database migrations, and starts the app. It promotes the release only after the app reports healthy.
-5. Keep the backup that the deployment made. A migration can be undone only by restoring that backup with its matching release (see [BACKUP-RESTORE.md](BACKUP-RESTORE.md)).
-6. Sign in as admin and check the changed screens.
+Run these from the repository root on the Mac. Set `PI_SSH_DEST` once per terminal to the SSH destination of the Pi, for example `me@my-pi`.
 
-Most updates need no new environment variables. Check `deploy/.env.example` for added keys before you deploy, and add any new key to the Pi's private env file.
+```sh
+# 1. Publish main and confirm the tree is clean.
+git checkout main
+git pull --ff-only origin main
+git push origin main
+git status --short   # must print nothing
+
+# 2. Build the release images and archive.
+export PI_SSH_DEST="<user>@<pi-host>"
+release_tag=$(git rev-parse --short=12 HEAD)
+scripts/build-release.sh "$release_tag"
+
+# 3. Check for new environment keys. Add any new key to the Pi's private env file first.
+live_commit=$(ssh "$PI_SSH_DEST" "python3 -c 'import json; print(json.load(open(\"/srv/sfbb-merch/active-release.json\"))[\"commit\"])'")
+git diff "$live_commit" HEAD -- deploy/.env.example   # empty output means no new keys
+
+# 4. Copy the release and the matching deploy/scripts to the Pi.
+scp releases/"$release_tag"/sfbb-merch-"$release_tag".tar* "$PI_SSH_DEST:/srv/sfbb-merch/releases/"
+scp -r deploy scripts "$PI_SSH_DEST:/srv/sfbb-merch/"
+
+# 5. Deploy: stop, back up, load, migrate, start, and wait for health.
+ssh -t "$PI_SSH_DEST" "/srv/sfbb-merch/scripts/deploy-release.sh /srv/sfbb-merch/releases/sfbb-merch-$release_tag.tar $release_tag"
+
+# 6. Confirm the active release and the health check.
+ssh "$PI_SSH_DEST" 'cat /srv/sfbb-merch/active-release.json; curl -fsS http://127.0.0.1:3000/api/health'
+```
+
+Keep the backup that step 5 makes. A database migration can be undone only by restoring that backup with its matching release (see [BACKUP-RESTORE.md](BACKUP-RESTORE.md)). After the deployment, sign in as admin and check the changed screens.
 
 Release-specific steps after deployment:
 
 - `20261217190000_merch_types_personalization`: every existing style moves to the "T-shirt" merchandise type. Add other types (for example Pajamas or Water bottle) and their personalization settings in Merchandise → Merchandise types.
+
+## Overview
 
 Stage 11 packages releases for the Raspberry Pi 5 (8 GB, 64-bit OS, microSD). Caddy and Cloudflare Tunnel keep running on the Pi's OS. The app is one Linux ARM64 Node 24 container, SQLite and uploaded images live together in `/srv/sfbb-merch/data`, and source lives on GitHub. Builds and transfers are manual; no registry, CI, paid service, or scheduled deployment is required. Nothing in this stage has changed the Pi, Caddy, tunnel, or live domain.
 
