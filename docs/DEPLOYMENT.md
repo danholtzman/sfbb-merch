@@ -1,5 +1,33 @@
 # Manual ARM64 deployment
 
+## TL;DR: deploy an app update
+
+1. Merge the change into `main` and make sure the working tree is clean.
+2. On the Mac, from the repository root, build the release:
+   ```sh
+   release_tag=$(git rev-parse --short=12 HEAD)
+   scripts/build-release.sh "$release_tag"
+   ```
+3. Copy the archive, checksum, and manifest, plus `deploy/` and `scripts/` from the same commit, to the Pi:
+   ```sh
+   scp releases/"$release_tag"/sfbb-merch-"$release_tag".tar* "$PI_SSH_DEST:/srv/sfbb-merch/releases/"
+   scp -r deploy scripts "$PI_SSH_DEST:/srv/sfbb-merch/"
+   ```
+4. On the Pi, run the deployment:
+   ```sh
+   /srv/sfbb-merch/scripts/deploy-release.sh \
+     /srv/sfbb-merch/releases/sfbb-merch-<tag>.tar <tag>
+   ```
+   The script stops the app, takes a verified backup, loads the images, runs pending database migrations, and starts the app. It promotes the release only after the app reports healthy.
+5. Keep the backup that the deployment made. A migration can be undone only by restoring that backup with its matching release (see [BACKUP-RESTORE.md](BACKUP-RESTORE.md)).
+6. Sign in as admin and check the changed screens.
+
+Most updates need no new environment variables. Check `deploy/.env.example` for added keys before you deploy, and add any new key to the Pi's private env file.
+
+Release-specific steps after deployment:
+
+- `20261217190000_merch_types_personalization`: every existing style moves to the "T-shirt" merchandise type. Add other types (for example Pajamas or Water bottle) and their personalization settings in Merchandise → Merchandise types.
+
 Stage 11 packages releases for the Raspberry Pi 5 (8 GB, 64-bit OS, microSD). Caddy and Cloudflare Tunnel keep running on the Pi's OS. The app is one Linux ARM64 Node 24 container, SQLite and uploaded images live together in `/srv/sfbb-merch/data`, and source lives on GitHub. Builds and transfers are manual; no registry, CI, paid service, or scheduled deployment is required. Nothing in this stage has changed the Pi, Caddy, tunnel, or live domain.
 
 Backup/restore scripts are documented in [BACKUP-RESTORE.md](BACKUP-RESTORE.md), and the release gate is in [OPERATIONS.md](OPERATIONS.md). Do not deploy until the concrete release and existing Caddy/tunnel configuration are approved. `deploy-release.sh` refuses without the backup script. The tests in this stage use only temporary local data and containers.
