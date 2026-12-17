@@ -194,9 +194,18 @@ it("accepts checkout and member edits with front-only artwork and no blank photo
  expect(edited).toMatchObject({ amountOwedCents: 7530 });
 });
 async function personalize(settings: { required?: boolean; maxLength?: number } = {}) {
- const type = await database.client.merchType.create({ data: { name: "Jacket", normalizedName: "jacket", personalizable: true, personalizationLabel: "Name to add", personalizationMaxLength: settings.maxLength ?? 10, personalizationRequired: settings.required ?? false, updatedAt: new Date() } });
- await database.client.merchandiseStyle.update({ where: { id: catalog.style.id }, data: { typeId: type.id } });
+ await database.client.merchandiseStyle.update({ where: { id: catalog.style.id }, data: { personalizable: true, personalizationLabel: "Name to add", personalizationMaxLength: settings.maxLength ?? 10, personalizationRequired: settings.required ?? false } });
 }
+it("orders merchandise whose type has no artwork without an artwork set", async () => {
+ const type = await database.client.merchType.create({ data: { name: "Bottle", normalizedName: "bottle", supportsArtwork: false, updatedAt: new Date() } });
+ await database.client.styleArtworkSet.deleteMany({ where: { styleId: catalog.style.id } });
+ await database.client.merchandiseStyle.update({ where: { id: catalog.style.id }, data: { typeId: type.id } });
+ await expect(service.submitOrder(member, input(), randomUUID())).rejects.toMatchObject({ code: "INVALID_VARIANT" });
+ const order = await service.submitOrder(member, { ...input(), lines: [{ ...line(), artworkSetId: null }] }, randomUUID());
+ expect(order.lines[0]).toMatchObject({ artworkSetId: null, artworkSetName: "", quantity: 2 });
+ const edited = await service.editAdminOrder(admin, order.id, order.version, { fullName: "Alex", lines: [{ ...line(), artworkSetId: null, quantity: 3, unitPriceCents: 100, originalLineId: order.lines[0].id }] });
+ expect(edited.lines[0]).toMatchObject({ artworkSetId: null, quantity: 3, unitPriceCents: 100 });
+});
 it("saves trimmed personalization per line and keeps different text on separate lines", async () => {
  await personalize();
  const order = await service.submitOrder(member, { ...input(), lines: [{ ...line(), personalization: "  Alex   M " }, { ...line(), quantity: 1, personalization: "Alex M" }, { ...line(), quantity: 1, personalization: "Sam" }, { ...line(), quantity: 1 }] }, randomUUID());
@@ -208,7 +217,7 @@ it("saves trimmed personalization per line and keeps different text on separate 
  const admined = await service.editAdminOrder(admin, order.id, edited.version, { fullName: "Alex", lines: edited.lines.map(l => ({ styleId: l.styleId, artworkSetId: l.artworkSetId, colorId: l.colorId, sizeId: l.sizeId, quantity: l.quantity, unitPriceCents: 0, personalization: l.personalization, originalLineId: l.id })) });
  expect(admined.lines.map(l => l.personalization)).toEqual(["Alex M", "Jo"]);
 });
-it("rejects personalization that breaks the item's type rules", async () => {
+it("rejects personalization that breaks the item's rules", async () => {
  for (const bad of [{ ...line(), personalization: "Alex" }]) await expect(service.submitOrder(member, { ...input(), lines: [bad] }, randomUUID())).rejects.toMatchObject({ code: "INVALID_PERSONALIZATION" });
  await personalize({ required: true, maxLength: 5 });
  for (const bad of [line(), { ...line(), personalization: "   " }, { ...line(), personalization: "Alexander" }]) await expect(service.submitOrder(member, { ...input(), lines: [bad] }, randomUUID())).rejects.toMatchObject({ code: "INVALID_PERSONALIZATION" });

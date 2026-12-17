@@ -23,12 +23,12 @@ async function noOverlap(tx: DbTransaction, season: SeasonView) {
 }
 export async function validateSeasonReadiness(tx: DbTransaction, id: string) {
   const published = (await tx.season.findUniqueOrThrow({ where: { id } })).lifecycle === "PUBLISHED";
-  const styles = await tx.merchandiseStyle.findMany({ where: { seasonId: id }, include: { colors: true, sizes: true, artworkSets: { include: { artworkSet: { include: { frontAsset: true, backAsset: true } } } } } });
+  const styles = await tx.merchandiseStyle.findMany({ where: { seasonId: id }, include: { type: true, colors: true, sizes: true, artworkSets: { include: { artworkSet: { include: { frontAsset: true, backAsset: true } } } } } });
   const fields: Record<string, string> = {};
-  if (!styles.length) fields.styles = "Add at least one style.";
+  if (!styles.length) fields.styles = "Add at least one merchandise item.";
   for (const style of styles) {
     if (!style.colors.length || !style.sizes.length) fields[style.id] = `${style.name}: add at least one color and size.`;
-    if (!style.artworkSets.length) fields[`${style.id}.artwork`] = `${style.name}: assign an artwork set.`;
+    if (style.type.supportsArtwork && !style.artworkSets.length) fields[`${style.id}.artwork`] = `${style.name}: assign an artwork set.`;
     for (const { artworkSet: set } of style.artworkSets) {
       if (set.seasonId !== id) fields[`${set.id}.season`] = `${set.name}: artwork must belong to this season.`;
       for (const side of ["front", "back"] as const) {
@@ -53,7 +53,7 @@ export function createSeasonService(client: PrismaClient = db) {
       admin(ctx); const input = parse(createSchema, raw); validateDates(input);
       if (input.reuseArtwork && !input.copyFromSeasonId) throw new AppError("INVALID_INPUT", 422, "Choose a season to copy first.");
       return withTransaction(async tx => {
-        const source = input.copyFromSeasonId ? await tx.season.findUnique({ where: { id: input.copyFromSeasonId }, include: { artworkSets: { orderBy: { position: "asc" } }, styles: { orderBy: { position: "asc" }, include: { colors: true, sizes: true, blankPhotos: true, artworkSets: true, placements: true } } } }) : null;
+        const source = input.copyFromSeasonId ? await tx.season.findUnique({ where: { id: input.copyFromSeasonId }, include: { artworkSets: { orderBy: { position: "asc" } }, styles: { orderBy: { position: "asc" }, include: { type: true, colors: true, sizes: true, blankPhotos: true, artworkSets: true, placements: true } } } }) : null;
         if (input.copyFromSeasonId && !source) throw new AppError("NOT_FOUND", 404, "The source season no longer exists.");
         const { name, opensOn, closesOn, announcement } = input;
         const season = await tx.season.create({ data: { name, opensOn, closesOn, announcement } });
@@ -68,7 +68,7 @@ export function createSeasonService(client: PrismaClient = db) {
           freshId = (await tx.artworkSet.create({ data: { seasonId: season.id, name: "Season artwork", normalizedName: "season artwork" } })).id;
         }
         for (const style of source?.styles ?? []) {
-          const copy = await tx.merchandiseStyle.create({ data: { seasonId: season.id, name: style.name, description: style.description, manufacturerUrl: style.manufacturerUrl, unitPriceCents: style.unitPriceCents, cut: style.cut, typeId: style.typeId, position: style.position } });
+          const copy = await tx.merchandiseStyle.create({ data: { seasonId: season.id, name: style.name, description: style.description, manufacturerUrl: style.manufacturerUrl, unitPriceCents: style.unitPriceCents, cut: style.cut, typeId: style.typeId, personalizable: style.personalizable, personalizationLabel: style.personalizationLabel, personalizationMaxLength: style.personalizationMaxLength, personalizationRequired: style.personalizationRequired, position: style.position } });
           const colors = new Map<string, string>();
           for (const color of style.colors) {
             const newColor = await tx.styleColor.create({ data: { styleId: copy.id, name: color.name, normalizedName: color.normalizedName, hex: color.hex, position: color.position } }); colors.set(color.id, newColor.id);
@@ -79,11 +79,12 @@ export function createSeasonService(client: PrismaClient = db) {
             if (photo.colorId && !colorId) throw new AppError("INVALID_CATALOG", 422, "The source has a blank photo with an invalid color.");
             await tx.blankPhoto.create({ data: { styleId: copy.id, colorId, scopeKey: colorId ?? "all", side: photo.side, assetId: photo.assetId } });
           }
+          if (!style.type.supportsArtwork) continue;
           if (freshId) await tx.styleArtworkSet.create({ data: { styleId: copy.id, artworkSetId: freshId, position: 0 } });
           else {
             for (const association of style.artworkSets) {
               const artworkSetId = sets.get(association.artworkSetId);
-              if (!artworkSetId) throw new AppError("INVALID_CATALOG", 422, "The source style references artwork from another season.");
+              if (!artworkSetId) throw new AppError("INVALID_CATALOG", 422, "The source merchandise references artwork from another season.");
               await tx.styleArtworkSet.create({ data: { styleId: copy.id, artworkSetId, position: association.position } });
             }
             for (const placement of style.placements) {

@@ -4,19 +4,27 @@ Stage 5 adds production shirt style administration to the selected season's Merc
 
 ## User interface
 
-The Merchandise panel uses its full width. The collection toolbar has filled blue Manage artwork and Add shirt style actions; Manage artwork remains disabled until Stage 6. Each style's name, price, and outlined Manage style button share one header. Color/size summaries, color preview selection, and separate front/back blanks fill the section. The set selector is omitted when only one set is available for that style. If a saved color or association disappears, the preview falls back to the first remaining color/set by stable ID.
+The Merchandise panel uses its full width. The collection toolbar has Manage artwork, Merchandise types and + Add merchandise actions. Each item's name, type chip, price, and outlined Manage merchandise button share one header. Color/size summaries, color preview selection, and separate front/back blanks fill the section. The set selector is omitted when only one set is available for that item. If a saved color or association disappears, the preview falls back to the first remaining color/set by stable ID. Items whose type has no artwork show the blank product with “No artwork” and no placement links.
 
-Add shirt style is a modal. It offers New custom style, regular/fitted/long-sleeve samples, and styles from this season as value templates. Defaults are $25, Band blue, and XS through 3XL. Templates prefill editable values; they do not copy uploads, placements, orders, or IDs. The server validates the optional existing template ID belongs to the target season. Creation requires name (trimmed, 1–60 characters), description (trimmed, up to 160), nonnegative integer price cents, a sample cut, colors, and ordered sizes. The UI parses USD without floating-point rounding. Comma-separated sizes are trimmed and deduplicated ignoring case/Unicode/extra whitespace while retaining the first label and order; labels such as Youth S and 4XL are allowed. Blank labels from UI separators are ignored; the resulting list must be nonempty. Direct API input cannot contain blank labels.
+The admin screens say “merchandise” throughout. The code and API still call an item a style (`MerchandiseStyle`, `/api/admin/styles`).
 
-A new style receives every artwork set in this season and opens Manage style. Later edits to name, description, cut, or size list are not exposed, matching the established mockup. Manage style contains immediate price saving on blur/Enter, immediate artwork availability saving when multiple season sets exist, staged color rows with explicit Save colors, Done, and named Delete style confirmation. Keep style returns to the same unsaved color draft. Done discards only unsaved color edits; successful price/availability changes remain saved. Save failures remain visible inside the modal. Stage 6 will replace the labelled blank-photo placeholder with color/side-specific uploads.
+## Adding merchandise
 
-## Merchandise types and personalization
+Add merchandise is a two-step modal. Step 1 asks “What kind of merchandise?” and lists every merchandise type with whether it supports artwork. Step 2 is titled “Add <type>” and shows, in order: the chosen type with a Change type link, an optional Start from select listing this season's items of the same type, name, description, manufacturer URL and price, the item's personalization settings, Available artwork sets (only for types that support artwork), and Options (colors, sizes, placeholder shape), then blank product photos. Back and Change type return to step 1 and clear the form.
 
-Merchandise types (for example T-shirt, Pajamas, Water bottle) apply to every season. The Merchandise tab's Merchandise types dialog lists them with their personalization settings and style counts. Admins add, rename and edit types there. A type that any style uses, in any season, cannot be deleted, and the last type cannot be deleted. The migration `20261217190000_merch_types_personalization` creates the T-shirt type (`00000000-0000-4000-8000-000000000001`) and assigns every existing style to it. It is also the database default for `MerchandiseStyle.typeId`.
+Defaults are $25, Band blue, XS through 3XL, the regular short-sleeve placeholder and no personalization. Start from prefills editable values from an existing item, including its personalization and artwork sets; it does not copy uploads, placements, orders, or IDs. The server validates the optional template ID belongs to the target season. Creation requires name (trimmed, 1–60 characters), description (trimmed, up to 160), nonnegative integer price cents, a placeholder shape, colors, and ordered sizes. For a type with artwork at least one artwork set is required (default: every set in the season); for a type without artwork the set list must be empty. The UI parses USD without floating-point rounding. Comma-separated sizes are trimmed and deduplicated ignoring case/Unicode/extra whitespace while retaining the first label and order; labels such as Youth S and 4XL are allowed. Blank labels from UI separators are ignored; the resulting list must be nonempty. Direct API input cannot contain blank labels.
 
-Each style belongs to one type. Add style and Manage style both offer a Merchandise type select and a Placeholder shape select. The shapes are regular, fitted and long-sleeve shirts, a bottle, and a plain rounded rectangle for other items; uploaded blank photos replace the placeholder. Season copies keep each style's type. Use the size “One size” for items without sizes.
+Manage merchandise contains the type (only types with the same artwork setting are offered), placeholder shape, description, manufacturer URL and personalization, saved together with Save details; immediate price saving on blur/Enter; immediate artwork availability saving when the type supports artwork and multiple season sets exist; staged color rows with explicit Save colors; blank product photos; Done; and named Delete merchandise confirmation. Keep merchandise returns to the same unsaved color draft. Done discards only unsaved color edits; successful saves remain. Save failures remain visible inside the modal.
 
-A type with personalization has a field label (up to 40 characters), a character limit (1–200) and a required flag. Members see the field on that type's shop cards and the text is saved on each order line (see `ORDERS.md`). Editing a type increments the version of every season that uses it, so open bags are checked again at checkout. A bag line whose text no longer fits the type's rules is removed on that check.
+## Merchandise types, artwork and personalization
+
+Merchandise types (for example T-shirt, Pajamas, Water bottle) apply to every season. The Merchandise types dialog lists them with their artwork setting and item counts. Admins add, rename and edit types there. Each type has a Supports artwork setting (default on). Once any item in any season uses a type, its artwork setting is locked, so items and past orders never change between having and not having artwork. A type in use cannot be deleted, and the last type cannot be deleted. The migration `20261217190000_merch_types_personalization` creates the T-shirt type (`00000000-0000-4000-8000-000000000001`), which is also the database default for `MerchandiseStyle.typeId`.
+
+Items of a type without artwork have no artwork sets or placements. Members order them without choosing artwork, order lines store a null `artworkSetId` and empty `artworkSetName`, and publishing does not ask for artwork for them. The bag, orders, emails and CSVs leave the artwork out for those lines. Season copies keep each item's type and personalization, and copy artwork associations only for types with artwork.
+
+Personalization is set on each item, not on its type. An item with personalization has a field label (up to 40 characters), a character limit (1–200) and a required flag. Members see the field on that item's shop card and the text is saved on each order line (see `ORDERS.md`). Saving an item increments its season's version, so open bags are checked again at checkout. A bag line whose text no longer fits the item's rules is removed on that check. The migration `20261217210000_item_personalization_type_artwork` copied each type's former personalization settings onto its items and turned artwork on for every existing type.
+
+The placeholder shapes are regular, fitted and long-sleeve shirts, a bottle, and a plain rounded rectangle for other items; uploaded blank photos replace the placeholder. Use the size “One size” for items without sizes.
 
 ## Integrity and transactions
 
@@ -24,7 +32,7 @@ All service entry points require an admin actor; every API endpoint additionally
 
 Color identities never shift when edited or reordered. Names are unique within the style after Unicode normalization, trimming, whitespace normalization, and case folding. Each existing ID must belong to that style and appear only once. Color renames/swaps use temporary normalized names inside the transaction before applying the final names, avoiding transient uniqueness failures. Display positions are explicit.
 
-A style always retains at least one color, size, and artwork association. A removed color referenced by any order line, including cancelled orders, is protected. The UI disables its Remove button and explains why. A removed unused color cascades only its own scoped photo/placement records; shared/all-color rows and other colors remain intact. Shared asset rows/files are retained until the Stage 6 unreferenced-asset cleanup can safely remove them.
+A style always retains at least one color and size, and at least one artwork association when its type supports artwork. A removed color referenced by any order line, including cancelled orders, is protected. The UI disables its Remove button and explains why. A removed unused color cascades only its own scoped photo/placement records; shared/all-color rows and other colors remain intact. Shared asset rows/files are retained until the Stage 6 unreferenced-asset cleanup can safely remove them.
 
 An artwork association may be removed from current availability without altering historical ordered variants or deleting the season set. At least one same-season set must remain. Changed availability returns removed set IDs for unsent bag invalidation. Adding styles or offered sets in a published season runs the shared publication-readiness check inside the write transaction; incomplete front/back sets cannot become offered. Deleting the last style in a published season is blocked. Drafts remain editable with missing artwork.
 
@@ -39,14 +47,14 @@ All endpoints use the Node runtime, dynamic handlers, and `Cache-Control: no-sto
 | Endpoint | Method | Contract |
 | --- | --- | --- |
 | `/api/admin/seasons/:id/catalog` | GET | Styles, ordered color IDs, and season artwork sets |
-| `/api/admin/seasons/:id/catalog` | POST | CreateStyleInput; returns the new style |
+| `/api/admin/seasons/:id/catalog` | POST | CreateStyleInput including typeId, artworkSetIds and the personalization fields; returns the new item |
 | `/api/admin/styles/:id/price` | PATCH | expectedVersion, unitPriceCents |
 | `/api/admin/styles/:id/colors` | PATCH | expectedVersion, colors: [{id?, name, hex}] |
-| `/api/admin/styles/:id/artwork-sets` | PATCH | expectedVersion, setIds |
-| `/api/admin/styles/:id` | PATCH | expectedVersion, description, manufacturerUrl, typeId?, cut? |
+| `/api/admin/styles/:id/artwork-sets` | PATCH | expectedVersion, setIds (refused for types without artwork) |
+| `/api/admin/styles/:id` | PATCH | expectedVersion, description, manufacturerUrl, typeId?, cut?, personalizable?, personalizationLabel?, personalizationMaxLength?, personalizationRequired? |
 | `/api/admin/styles/:id` | DELETE | expectedVersion; returns deletedStyleId |
 | `/api/admin/merch-types` | GET | Merchandise types with styleCount |
-| `/api/admin/merch-types` | POST | name, personalizable, personalizationLabel?, personalizationMaxLength?, personalizationRequired? |
+| `/api/admin/merch-types` | POST | name, supportsArtwork? (default true) |
 | `/api/admin/merch-types/:id` | PATCH | expectedVersion plus the POST fields |
 | `/api/admin/merch-types/:id` | DELETE | expectedVersion; returns deletedTypeId |
 

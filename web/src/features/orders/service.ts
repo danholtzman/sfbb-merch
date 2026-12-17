@@ -37,10 +37,13 @@ function memberMayChange(ctx: RequestContext, order: LoadedOrder, now: Date) {
 }
 async function newLine(tx: DbTransaction, seasonId: string, input: OrderLineInput): Promise<Prepared> {
  const style = await tx.merchandiseStyle.findFirst({ where: { id: input.styleId, seasonId }, include: { type: true, colors: true, sizes: true, artworkSets: { include: { artworkSet: { include: { frontAsset: true, backAsset: true } } } } } });
- const color = style?.colors.find(c => c.id === input.colorId), size = style?.sizes.find(s => s.id === input.sizeId), set = style?.artworkSets.find(s => s.artworkSetId === input.artworkSetId)?.artworkSet;
- if (!style || !color || !size || !set || set.seasonId !== seasonId || set.frontAsset?.mime !== "image/png" || (set.backAssetId !== null && set.backAsset?.mime !== "image/png")) throw new AppError("INVALID_VARIANT", 422, "A selected item is no longer available in this season. Refresh your bag.");
- const personalization = assertPersonalization(personalizationOf(style.type), input.personalization, style.name);
- return { ...input, personalization, unitPriceCents: style.unitPriceCents, styleName: style.name, artworkSetName: set.name, colorName: color.name, colorHex: color.hex, sizeLabel: size.label };
+ const color = style?.colors.find(c => c.id === input.colorId), size = style?.sizes.find(s => s.id === input.sizeId), set = input.artworkSetId === null ? null : style?.artworkSets.find(s => s.artworkSetId === input.artworkSetId)?.artworkSet;
+ const unavailable = () => new AppError("INVALID_VARIANT", 422, "A selected item is no longer available in this season. Refresh your bag.");
+ if (!style || !color || !size) throw unavailable();
+ // Items of a type without artwork are ordered without an artwork set.
+ if (style.type.supportsArtwork ? !set || set.seasonId !== seasonId || set.frontAsset?.mime !== "image/png" || (set.backAssetId !== null && set.backAsset?.mime !== "image/png") : input.artworkSetId !== null) throw unavailable();
+ const personalization = assertPersonalization(personalizationOf(style), input.personalization, style.name);
+ return { ...input, personalization, unitPriceCents: style.unitPriceCents, styleName: style.name, artworkSetName: set?.name ?? "", colorName: color.name, colorHex: color.hex, sizeLabel: size.label };
 }
 export function createOrderService(client: PrismaClient = db, options: { generateCode?: () => string; now?: () => Date; address?: string } = {}) {
  const clock = (ctx: RequestContext) => options.now?.() ?? ctx.now;

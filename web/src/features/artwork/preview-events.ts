@@ -11,6 +11,6 @@ export function subscribePreviewChanges(listener: (detail?: PreviewChange)=>void
  try {channel=new BroadcastChannel(channelName);channel.onmessage=event=>listener(event.data as PreviewChange);}catch{/* Navigation/focus and same-window events remain available. */}
  return ()=>{window.removeEventListener(eventName,event);window.removeEventListener("focus",focus);document.removeEventListener("visibilitychange",visibility);channel?.close();};
 }
-export function affectsPreview(detail: PreviewChange | undefined, target: {styleId:string;setId:string;colorId:string;side:string}) {
+export function affectsPreview(detail: PreviewChange | undefined, target: {styleId:string;setId:string | null;colorId:string;side:string}) {
  return !detail || ((!detail.styleId || detail.styleId===target.styleId) && (!detail.setId || detail.setId===target.setId) && (!detail.colorId || detail.colorId===target.colorId) && (!detail.side || detail.side===target.side));
 }

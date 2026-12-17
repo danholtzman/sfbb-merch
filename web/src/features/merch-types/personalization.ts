@@ -6,9 +6,20 @@ export const MAX_PERSONALIZATION_LENGTH = 200;
 export const cuts = ["classic", "fitted", "long", "bottle", "plain"] as const;
 export const cutSchema = z.enum(cuts);
 export const cutLabels: Record<(typeof cuts)[number], string> = { classic: "Regular short sleeve", fitted: "Fitted short sleeve", long: "Long sleeve", bottle: "Bottle", plain: "Plain (other items)" };
-type TypeRecord = { personalizable: boolean; personalizationLabel: string; personalizationMaxLength: number; personalizationRequired: boolean };
-export function personalizationOf(type: TypeRecord): PersonalizationView | null {
- return type.personalizable ? { label: type.personalizationLabel || "Personalization", maxLength: type.personalizationMaxLength, required: type.personalizationRequired } : null;
+export type PersonalizationRecord = { personalizable: boolean; personalizationLabel: string; personalizationMaxLength: number; personalizationRequired: boolean };
+export function personalizationOf(item: PersonalizationRecord): PersonalizationView | null {
+ return item.personalizable ? { label: item.personalizationLabel || "Personalization", maxLength: item.personalizationMaxLength, required: item.personalizationRequired } : null;
+}
+/** Personalization settings an admin sets on each merchandise item. */
+export const personalizationFieldsSchema = z.strictObject({
+ personalizable: z.boolean().default(false),
+ personalizationLabel: z.string().trim().max(40).default(""),
+ personalizationMaxLength: z.number().int().min(1).max(MAX_PERSONALIZATION_LENGTH).default(30),
+ personalizationRequired: z.boolean().default(false),
+});
+/** An item without personalization keeps no stale settings. */
+export function personalizationData(input: z.output<typeof personalizationFieldsSchema>): PersonalizationRecord {
+ return { personalizable: input.personalizable, personalizationLabel: input.personalizable ? input.personalizationLabel : "", personalizationMaxLength: input.personalizable ? input.personalizationMaxLength : 30, personalizationRequired: input.personalizable && input.personalizationRequired };
 }
 /** Trim and collapse whitespace so equal text always matches the same bag line. */
 export function normalizePersonalization(text: string | undefined): string {

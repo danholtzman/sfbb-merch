@@ -18,7 +18,9 @@ Codes use six cryptographically random characters from ABCDEFGHJKLMNPQRSTUVWXYZ2
 
 ## Editing and history
 
-Every line may include `personalization` text. The server trims it, collapses inner whitespace, and checks it against the style's merchandise type: text is refused for a type without personalization, required text must not be empty, and the type's character limit applies. The text is part of the variant identity, so equal text merges and different text stays on separate lines. The stored line keeps the text even if the type changes later.
+Every line may include `personalization` text. The server trims it, collapses inner whitespace, and checks it against the item's own personalization settings: text is refused for an item without personalization, required text must not be empty, and the item's character limit applies. The text is part of the variant identity, so equal text merges and different text stays on separate lines. The stored line keeps the text even if the item's settings change later.
+
+`artworkSetId` is required for items whose merchandise type supports artwork and must be `null` for items whose type has none; those lines store an empty `artworkSetName`.
 
 Member rows may include originalLineId. An unchanged existing variant preserves its original unit price, style/set names, color name/hex, and size label; quantity may change. New or changed variants require current availability and current server prices. Existing unchanged variants can remain when their association has subsequently been removed from current availability. Original IDs must belong to that order and appear at most once. Admin rows additionally require explicit unitPriceCents; an override may change price while unchanged variants retain their snapshots. Changing variant IDs obtains current catalog snapshots.
 

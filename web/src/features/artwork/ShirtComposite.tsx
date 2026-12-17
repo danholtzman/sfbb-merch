@@ -11,20 +11,21 @@ export function Composite({ spec, label, children, interactive=false }: { spec: 
   {children}
  </svg>;
 }
-export function useComposite(styleId: string, setId: string, colorId: string, side: string, revision: number) {
+export function useComposite(styleId: string, setId: string | null, colorId: string, side: string, revision: number) {
  const [refresh,setRefresh]=useState(0);
  useEffect(()=>subscribePreviewChanges(detail=>{if(affectsPreview(detail,{styleId,setId,colorId,side}))setRefresh(value=>value+1);}),[styleId,setId,colorId,side]);
  const key = `${styleId}:${setId}:${colorId}:${side}:${revision}:${refresh}`;
  const [result, setResult] = useState<{ key: string; spec: CompositeSpec | null; error: boolean } | null>(null);
  useEffect(() => {
   let active = true;
-  const query = new URLSearchParams({ styleId, setId, colorId, side });
+  // Merchandise without artwork is previewed without a set.
+  const query = new URLSearchParams({ styleId, ...(setId ? { setId } : {}), colorId, side });
   fetch(`/api/composites?${query}`, { cache: "no-store" }).then(async response => { if (!response.ok) throw new Error(); return (await response.json()).data as CompositeSpec; }).then(value => { if (active) setResult({ key, spec: value, error: false }); }).catch(() => { if (active) setResult({ key, spec: null, error: true }); });
   return () => { active = false; };
  }, [styleId, setId, colorId, side, revision, refresh, key]);
  return result?.key === key ? result : { spec: null, error: false };
 }
-export function CompositePreview({ styleId, setId, colorId, side, revision, label }: { styleId: string; setId: string; colorId: string; side: string; revision: number; label: string }) {
+export function CompositePreview({ styleId, setId, colorId, side, revision, label }: { styleId: string; setId: string | null; colorId: string; side: string; revision: number; label: string }) {
  const { spec, error } = useComposite(styleId, setId, colorId, side, revision);
  return spec ? <Composite spec={spec} label={label} /> : <div className="preview-loading">{error ? "Preview unavailable. Reload to try again." : "Loading preview…"}</div>;
 }

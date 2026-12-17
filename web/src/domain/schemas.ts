@@ -18,8 +18,8 @@ export const placementSchema = z.strictObject({
   width: z.number().min(5).max(90), rotation: z.number().min(-180).max(180),
 });
 export const orderLineSchema = z.strictObject({
-  styleId: idSchema, artworkSetId: idSchema, colorId: idSchema, sizeId: idSchema, quantity: quantitySchema,
-  // The service checks the per-type rule; 200 is the largest limit a type can set.
+  styleId: idSchema, artworkSetId: idSchema.nullable(), colorId: idSchema, sizeId: idSchema, quantity: quantitySchema,
+  // The service checks the item's rule; 200 is the largest limit an item can set.
   personalization: z.string().max(1000).optional(),
 });
 export const adminOrderLineSchema = orderLineSchema.extend({ unitPriceCents: centsSchema, originalLineId: idSchema.optional() });

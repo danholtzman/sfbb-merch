@@ -8,7 +8,7 @@ import { formatUsd } from "../../domain/money";
 import { cartTotal } from "./cart";
 import { displayDate } from "./Shop";
 export function OrderSummary({ lines, amount }: { lines: Array<{ styleName: string; artworkSetName: string; colorName: string; sizeLabel: string; quantity: number; unitPriceCents: number; personalization?: string }>; amount: number }) {
- return <div className="checkout-summary">{lines.map((l, i) => <div key={i}><span>{l.quantity} × {l.styleName}<small>{l.artworkSetName} · {l.colorName} / {l.sizeLabel}</small>{l.personalization && <small className="personalization-text">Personalization: {l.personalization}</small>}</span><strong>{formatUsd(l.quantity*l.unitPriceCents)}</strong></div>)}<div className="total-line"><strong>Total owed</strong><strong>{formatUsd(amount)}</strong></div></div>;
+ return <div className="checkout-summary">{lines.map((l, i) => <div key={i}><span>{l.quantity} × {l.styleName}<small>{l.artworkSetName && `${l.artworkSetName} · `}{l.colorName} / {l.sizeLabel}</small>{l.personalization && <small className="personalization-text">Personalization: {l.personalization}</small>}</span><strong>{formatUsd(l.quantity*l.unitPriceCents)}</strong></div>)}<div className="total-line"><strong>Total owed</strong><strong>{formatUsd(amount)}</strong></div></div>;
 }
 export function CheckoutDialog({ catalog, onClose, getKey, onCatalogChanged, onSaved }: { catalog: ShopData; onClose: () => void; getKey: (input: unknown) => Promise<string>; onCatalogChanged: () => Promise<unknown>; onSaved: (order: OrderView) => void }) {
  const bag = useBag(), editing = bag.state.editing;
