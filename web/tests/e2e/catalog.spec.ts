@@ -11,7 +11,7 @@ test.beforeEach(async ({ page, isMobile }) => {
  await page.getByRole("tab", { name: "Merchandise", exact: true }).click();
 });
 test("creates a custom style, manages immediate price and explicitly saved colors, then deletes it", async ({ page }, info) => {
- await page.getByRole("button", { name: "+ Add shirt style", exact: true }).click();
+ await page.getByRole("button", { name: "+ Add style", exact: true }).click();
  const dialog = page.getByRole("dialog");
  await dialog.getByLabel("Style name", { exact: true }).fill("Youth browser tee");
  await dialog.getByLabel("Description", { exact: true }).fill("Lightweight cotton");
@@ -23,7 +23,7 @@ test("creates a custom style, manages immediate price and explicitly saved color
  await expect(dialog.getByRole("heading",{name:"Available artwork sets",exact:true})).toBeVisible();
  await dialog.getByLabel("Upload blank front photo",{exact:true}).setInputFiles({name:"front.png",mimeType:"image/png",buffer:photo});
  await dialog.getByLabel("Upload blank back photo",{exact:true}).setInputFiles({name:"back.png",mimeType:"image/png",buffer:photo});
- await dialog.getByRole("button", { name: "Add shirt style", exact: true }).click();
+ await dialog.getByRole("button", { name: "Add style", exact: true }).click();
  await expect(dialog).toHaveCount(0);
  const createdCard=page.getByRole("article").filter({has:page.getByRole("heading",{name:"Youth browser tee",exact:true})});
  await expect(createdCard.locator('svg image[data-blank="true"]')).toHaveCount(2);
@@ -36,7 +36,7 @@ test("creates a custom style, manages immediate price and explicitly saved color
  await dialog.getByLabel("Season artwork", { exact: true }).click();
  await expect(dialog.getByText("Artwork availability saved", { exact: true })).toBeVisible();
  await dialog.getByLabel("Encore", { exact: true }).click();
- await expect(dialog.getByRole("alert")).toContainText("Please check the shirt style fields");
+ await expect(dialog.getByRole("alert")).toContainText("Please check the style fields");
  await expect(dialog.getByLabel("Encore", { exact: true })).toBeChecked();
  const section = page.getByRole("article").filter({ has: page.getByRole("heading", { name: "Youth browser tee", exact: true }) });
  await dialog.getByLabel("Price ($)", { exact: true }).fill("27.50");
@@ -71,13 +71,13 @@ test("creates a custom style, manages immediate price and explicitly saved color
  await expect(section).toHaveCount(0);
 });
 test("template defaults and duplicate color errors stay in the modal", async ({ page }) => {
- await page.getByRole("button", { name: "+ Add shirt style", exact: true }).click();
+ await page.getByRole("button", { name: "+ Add style", exact: true }).click();
  const dialog = page.getByRole("dialog");
  await dialog.getByLabel("Start from").selectOption("sample:fitted");
- await expect(dialog.getByLabel("Sample shirt shape")).toHaveValue("fitted");
+ await expect(dialog.getByLabel("Placeholder shape")).toHaveValue("fitted");
  await dialog.getByRole("button", { name: "+ Add color" }).click();
  await dialog.getByLabel("Color name 2", { exact: true }).fill(" band blue ");
- await dialog.getByRole("button", { name: "Add shirt style", exact: true }).click();
+ await dialog.getByRole("button", { name: "Add style", exact: true }).click();
  await expect(dialog.getByRole("alert")).toContainText("Color names must be unique");
  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
  await expect(dialog).toHaveCount(0);

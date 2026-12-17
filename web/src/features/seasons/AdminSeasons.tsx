@@ -37,9 +37,9 @@ export function AdminSeasons({ initial, csrfToken, today, now }: { initial: Seas
     await refresh(); select(saved.id); setDialog(null); setError(null);
     if (!editing) setTab("merchandise");
   }
-  async function remove() {
+  async function remove(force?: { confirmName: string }) {
     const season = dialog!.season!;
-    const result = await request<{ selectedSeasonId: string }>(`/api/admin/seasons/${season.id}`, "DELETE", { expectedVersion: season.version });
+    const result = await request<{ selectedSeasonId: string }>(`/api/admin/seasons/${season.id}`, "DELETE", { expectedVersion: season.version, ...(force ? { force: true, confirmName: force.confirmName } : {}) });
     await refresh(); clearSeasonWork(); setSelectedId(result.selectedSeasonId); setDialog(null); setTab("seasons"); setError(null);
   }
   async function publish(season: SeasonSummary) {

@@ -102,10 +102,31 @@ describe("season mutations", () => {
     const copy = await service.createSeason(ctx, { ...input, copyFromSeasonId: c.season.id, reuseArtwork: true });
     await database.client.order.create({ data: { seasonId: c.season.id, fullName: "Cancelled", code: "ABC123", cancelled: true, lines: { create: lineData(c) } } });
     await expect(service.deleteSeason(ctx, c.season.id, 2)).rejects.toMatchObject({ code: "SEASON_HAS_ORDERS" });
-    expect(await service.deleteSeason(ctx, copy.id, 1)).toEqual({ selectedSeasonId: c.season.id });
+    expect(await service.deleteSeason(ctx, copy.id, 1)).toEqual({ selectedSeasonId: c.season.id, deletedOrderCount: 0 });
     expect(await database.client.merchandiseStyle.count({ where: { seasonId: copy.id } })).toBe(0);
     expect(await database.client.asset.count()).toBe(1);
     expect(await database.client.orderLine.count()).toBe(1);
+  });
+  it("force deletes a season whose orders are all complete or cancelled, after the typed name matches", async () => {
+    const c = await ready();
+    const other = await service.createSeason(ctx, { ...input, name: "Keep me" });
+    const session = await database.client.session.create({ data: { tokenHash: randomUUID(), csrfTokenHash: "a".repeat(64), role: "member", expiresAt: new Date("2030-01-01") } });
+    const cancelled = await database.client.order.create({ data: { seasonId: c.season.id, fullName: "Cancelled", code: "ABC123", cancelled: true, lines: { create: lineData(c) } } });
+    const open = await database.client.order.create({ data: { seasonId: c.season.id, fullName: "Open", code: "ABC124", lines: { create: lineData(c) } } });
+    await database.client.idempotencyRecord.create({ data: { sessionId: session.id, key: "k", requestHash: "h", responseJson: "{}", responseStatus: 200, orderId: cancelled.id, expiresAt: new Date("2030-01-01") } });
+    expect((await service.listSeasons(ctx)).find(s => s.id === c.season.id)).toMatchObject({ orderCount: 2, openOrderCount: 1, activeOrderCount: 1 });
+    await expect(service.deleteSeason(ctx, c.season.id, 1)).rejects.toMatchObject({ code: "SEASON_HAS_ORDERS" });
+    await expect(service.deleteSeason(ctx, c.season.id, 1, { force: true, confirmName: "Test season" })).rejects.toMatchObject({ code: "SEASON_HAS_OPEN_ORDERS" });
+    await database.client.order.update({ where: { id: open.id }, data: { progress: "DELIVERED_UNPAID" } });
+    await expect(service.deleteSeason(ctx, c.season.id, 1, { force: true, confirmName: "Test season" })).rejects.toMatchObject({ code: "SEASON_HAS_OPEN_ORDERS" });
+    await database.client.order.update({ where: { id: open.id }, data: { progress: "COMPLETE" } });
+    await expect(service.deleteSeason(ctx, c.season.id, 1, { force: true, confirmName: "test season" })).rejects.toMatchObject({ code: "CONFIRMATION_MISMATCH" });
+    await expect(service.deleteSeason(ctx, c.season.id, 1, { force: true })).rejects.toMatchObject({ code: "CONFIRMATION_MISMATCH" });
+    expect(await service.deleteSeason(ctx, c.season.id, 1, { force: true, confirmName: " Test season " })).toEqual({ selectedSeasonId: other.id, deletedOrderCount: 2 });
+    expect(await database.client.season.count({ where: { id: c.season.id } })).toBe(0);
+    expect([await database.client.order.count(), await database.client.orderLine.count(), await database.client.idempotencyRecord.count(), await database.client.merchandiseStyle.count({ where: { seasonId: c.season.id } })]).toEqual([0, 0, 0, 0]);
+    expect(await database.client.asset.count()).toBe(1);
+    await expect(service.deleteSeason({ ...ctx, actor: { ...ctx.actor, role: "member" } }, other.id, 1, { force: true, confirmName: "Keep me" })).rejects.toMatchObject({ status: 403 });
   });
 });
 

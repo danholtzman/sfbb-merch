@@ -10,6 +10,14 @@ Add shirt style is a modal. It offers New custom style, regular/fitted/long-slee
 
 A new style receives every artwork set in this season and opens Manage style. Later edits to name, description, cut, or size list are not exposed, matching the established mockup. Manage style contains immediate price saving on blur/Enter, immediate artwork availability saving when multiple season sets exist, staged color rows with explicit Save colors, Done, and named Delete style confirmation. Keep style returns to the same unsaved color draft. Done discards only unsaved color edits; successful price/availability changes remain saved. Save failures remain visible inside the modal. Stage 6 will replace the labelled blank-photo placeholder with color/side-specific uploads.
 
+## Merchandise types and personalization
+
+Merchandise types (for example T-shirt, Pajamas, Water bottle) apply to every season. The Merchandise tab's Merchandise types dialog lists them with their personalization settings and style counts. Admins add, rename and edit types there. A type that any style uses, in any season, cannot be deleted, and the last type cannot be deleted. The migration `20261217190000_merch_types_personalization` creates the T-shirt type (`00000000-0000-4000-8000-000000000001`) and assigns every existing style to it. It is also the database default for `MerchandiseStyle.typeId`.
+
+Each style belongs to one type. Add style and Manage style both offer a Merchandise type select and a Placeholder shape select. The shapes are regular, fitted and long-sleeve shirts, a bottle, and a plain rounded rectangle for other items; uploaded blank photos replace the placeholder. Season copies keep each style's type. Use the size “One size” for items without sizes; the shop selects a single size automatically.
+
+A type with personalization has a field label (up to 40 characters), a character limit (1–200) and a required flag. Members see the field on that type's shop cards and the text is saved on each order line (see `ORDERS.md`). Editing a type increments the version of every season that uses it, so open bags are checked again at checkout. A bag line whose text no longer fits the type's rules is removed on that check.
+
 ## Integrity and transactions
 
 All service entry points require an admin actor; every API endpoint additionally checks the genuine session and, for mutations, same origin and session-bound CSRF. Unknown fields are rejected. Strict UUID, version, price, name, and six-digit hex validation precedes writes. Hex values are stored uppercase. Requests are limited to 32 KiB; color/size/set arrays are capped at 100 entries.
@@ -35,7 +43,12 @@ All endpoints use the Node runtime, dynamic handlers, and `Cache-Control: no-sto
 | `/api/admin/styles/:id/price` | PATCH | expectedVersion, unitPriceCents |
 | `/api/admin/styles/:id/colors` | PATCH | expectedVersion, colors: [{id?, name, hex}] |
 | `/api/admin/styles/:id/artwork-sets` | PATCH | expectedVersion, setIds |
+| `/api/admin/styles/:id` | PATCH | expectedVersion, description, manufacturerUrl, typeId?, cut? |
 | `/api/admin/styles/:id` | DELETE | expectedVersion; returns deletedStyleId |
+| `/api/admin/merch-types` | GET | Merchandise types with styleCount |
+| `/api/admin/merch-types` | POST | name, personalizable, personalizationLabel?, personalizationMaxLength?, personalizationRequired? |
+| `/api/admin/merch-types/:id` | PATCH | expectedVersion plus the POST fields |
+| `/api/admin/merch-types/:id` | DELETE | expectedVersion; returns deletedTypeId |
 
 Style responses contain stable color/size IDs and ordered artwork IDs. Color updates add `removedColorIds`; availability updates add `removedSetIds`. The browser emits `sfbb:catalog-change` with `{seasonId, styleId, removedColorIds?, removedSetIds?, deletedStyleId?}` after successful changes. Stage 8's live cart must subscribe and remove only affected unsent variants, persist the updated bag, and reset relevant previews. It must also validate persisted variants against the current catalog when loading. No production cart exists yet, so this stage establishes the event/response contract rather than inventing a second bag format.
 

@@ -35,6 +35,8 @@ enum Cut {
   classic
   fitted
   long
+  bottle
+  plain
 }
 
 model Season {
@@ -52,10 +54,27 @@ model Season {
   orders       Order[]
 }
 
+model MerchType {
+  id                       String             @id @default(uuid())
+  name                     String
+  normalizedName           String             @unique
+  personalizable           Boolean            @default(false)
+  personalizationLabel     String             @default("")
+  personalizationMaxLength Int                @default(30)
+  personalizationRequired  Boolean            @default(false)
+  position                 Int                @default(0)
+  version                  Int                @default(1)
+  createdAt                DateTime           @default(now())
+  updatedAt                DateTime           @updatedAt
+  styles                   MerchandiseStyle[]
+}
+
 model MerchandiseStyle {
   id             String            @id @default(uuid())
   seasonId       String
   season         Season            @relation(fields: [seasonId], references: [id], onDelete: Cascade)
+  typeId         String            @default("00000000-0000-4000-8000-000000000001")
+  type           MerchType         @relation(fields: [typeId], references: [id], onDelete: Restrict)
   name           String
   description    String
   manufacturerUrl String           @default("")
@@ -73,6 +92,7 @@ model MerchandiseStyle {
   orderLines     OrderLine[]
 
   @@index([seasonId, position])
+  @@index([typeId])
 }
 
 model StyleColor {
@@ -218,6 +238,7 @@ model OrderLine {
   colorName      String
   colorHex       String
   sizeLabel      String
+  personalization String          @default("")
   position       Int
   order          Order            @relation(fields: [orderId], references: [id], onDelete: Restrict)
   style          MerchandiseStyle @relation(fields: [styleId], references: [id], onDelete: Restrict)

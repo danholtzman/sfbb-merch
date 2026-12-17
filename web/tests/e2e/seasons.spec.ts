@@ -23,7 +23,7 @@ test("creates a draft, edits only in a modal, and deletes through named confirma
   await page.getByRole("tab", { name: "Seasons", exact: true }).click();
   const card = page.getByRole("article").filter({ has: page.getByRole("heading", { name: "Spring browser test", exact: true }) });
   await card.getByRole("button", { name: "Publish season" }).click();
-  await expect(page.locator(".admin-dashboard").getByRole("alert")).toContainText("Add at least one shirt style");
+  await expect(page.locator(".admin-dashboard").getByRole("alert")).toContainText("Add at least one style");
   await card.getByRole("button", { name: "Manage", exact: true }).click();
   await dialog.getByLabel("Season name", { exact: true }).fill("Spring revised");
   await dialog.getByRole("button", { name: "Save season" }).click();

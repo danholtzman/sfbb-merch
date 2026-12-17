@@ -1,7 +1,7 @@
 import { requireActor, authorizeMutation } from "../../server/authorization";
 import { apiResponse, jsonData, readSmallJson } from "../../server/http";
 import { createSeasonService } from "./service";
-import { settingsSchema, versionInputSchema, parse } from "./validation";
+import { settingsSchema, versionInputSchema, deleteInputSchema, parse } from "./validation";
 export function seasonCollection(request: Request) {
   return apiResponse(async () => {
     const ctx = await requireActor(request, "admin");
@@ -22,7 +22,8 @@ export function seasonMutation(request: Request, params: Promise<{ id: string }>
       const { expectedVersion, ...settings } = input;
       return jsonData(await service.updateSeason(ctx, id, expectedVersion, settings));
     }
-    const { expectedVersion } = parse(versionInputSchema, raw);
-    return jsonData(await (operation === "publish" ? service.publishSeason(ctx, id, expectedVersion) : service.deleteSeason(ctx, id, expectedVersion)));
+    if (operation === "publish") { const { expectedVersion } = parse(versionInputSchema, raw); return jsonData(await service.publishSeason(ctx, id, expectedVersion)); }
+    const { expectedVersion, force, confirmName } = parse(deleteInputSchema, raw);
+    return jsonData(await service.deleteSeason(ctx, id, expectedVersion, { force, confirmName }));
   });
 }

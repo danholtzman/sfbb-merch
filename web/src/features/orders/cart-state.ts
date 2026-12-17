@@ -5,6 +5,7 @@ export type CartState = { seasonId: string; preview: boolean; lines: BagLine[]; 
 export type CartAction = { type: "ADD"; line: BagLine } | { type: "SET_QUANTITY"; key: string; quantity: number } | { type: "REMOVE"; key: string } | { type: "LOAD_ORDER"; order: MemberOrder } | { type: "CLEAR"; seasonId?: string; preview?: boolean } | { type: "REMOVE_UNAVAILABLE"; catalog: ShopData };
 import { z } from "zod";
 import { cartLineKey, cartTotal, mergeCartLines } from "./cart";
+import { checkPersonalization } from "../merch-types/personalization";
 function quantity(value: number) { if (!Number.isInteger(value) || value < 1 || value > 2147483647) throw new Error("Quantity must be a positive whole number."); }
 export function cartReducer(state: CartState, action: CartAction): CartState {
  switch (action.type) {
@@ -18,7 +19,7 @@ export function cartReducer(state: CartState, action: CartAction): CartState {
    const lines = state.lines.flatMap(l => {
     if (l.originalLineId) return [l];
     const style = action.catalog.styles.find(s => s.id === l.styleId), color = style?.colors.find(c => c.id === l.colorId), size = style?.sizes.find(s => s.id === l.sizeId), set = action.catalog.artworkSets.find(s => s.id === l.artworkSetId);
-    if (!style || !color || !size || !set || !style.artworkSetIds.includes(set.id)) return [];
+    if (!style || !color || !size || !set || !style.artworkSetIds.includes(set.id) || "error" in checkPersonalization(style.personalization, l.personalization)) return [];
     return [{ ...l, unitPriceCents: style.unitPriceCents, styleName: style.name, colorName: color.name, colorHex: color.hex, sizeLabel: size.label, artworkSetName: set.name }];
    });
    const merged = mergeCartLines(lines); cartTotal(merged); return { ...state, lines: merged };
@@ -26,7 +27,7 @@ export function cartReducer(state: CartState, action: CartAction): CartState {
  }
 }
 export function bagSignature(state: CartState): string { return JSON.stringify(state.lines.map(l => [cartLineKey(l), l.quantity])); }
-const lineSchema = z.object({ key: z.string().min(1), originalLineId: z.string().optional(), styleId: z.string().min(1), artworkSetId: z.string().min(1), colorId: z.string().min(1), sizeId: z.string().min(1), quantity: z.number().int().min(1).max(2147483647), unitPriceCents: z.number().int().min(0).max(2147483647), styleName: z.string().max(60), artworkSetName: z.string().max(60), colorName: z.string().max(40), colorHex: z.string().regex(/^#[0-9A-Fa-f]{6}$/), sizeLabel: z.string().max(40) });
+const lineSchema = z.object({ key: z.string().min(1), originalLineId: z.string().optional(), styleId: z.string().min(1), artworkSetId: z.string().min(1), colorId: z.string().min(1), sizeId: z.string().min(1), quantity: z.number().int().min(1).max(2147483647), unitPriceCents: z.number().int().min(0).max(2147483647), styleName: z.string().max(60), artworkSetName: z.string().max(60), colorName: z.string().max(40), colorHex: z.string().regex(/^#[0-9A-Fa-f]{6}$/), sizeLabel: z.string().max(40), personalization: z.string().max(1000).default("") });
 export function restoreCart(raw: string | null, sessionId: string): CartState | null {
  try {
   if (!raw || raw.length > 1500000) return null;

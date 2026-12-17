@@ -7,6 +7,7 @@ export const settingsSchema = z.strictObject({
 });
 export const createSchema = settingsSchema.extend({ copyFromSeasonId: idSchema.nullable(), reuseArtwork: z.boolean() });
 export const versionInputSchema = z.strictObject({ expectedVersion: versionSchema });
+export const deleteInputSchema = versionInputSchema.extend({ force: z.boolean().optional(), confirmName: z.string().max(200).optional() });
 export type SeasonSettingsInput = z.infer<typeof settingsSchema>;
 export type CreateSeasonInput = z.infer<typeof createSchema>;
 export function parse<T>(schema: z.ZodType<T>, input: unknown): T {

@@ -6,7 +6,7 @@ Stage 4 implements season administration in the production app under `web/`. The
 
 The desktop admin page contains Orders, Merchandise, and Seasons tabs. Orders/Merchandise share a Selected season banner showing the name, inclusive dates, status, and switcher. Seasons lists all seasons and has no selected-season banner or inline settings form. Each card shows style and non-cancelled order counts, Manage, Preview shop, and Publish season for drafts.
 
-New season opens a modal and creates a draft. Manage selects the corresponding season and opens a settings modal. Save closes it and refreshes the cards/banner. Cancel, Escape, or the close button discard unsaved changes. Delete opens a named confirmation in the same dialog; Keep season returns to the unsaved form. The server protects seasons with any orders, including cancelled orders, and the last remaining season. Successful deletion returns to Seasons and chooses an open published season, another published season, or the first remaining season in that order.
+New season opens a modal and creates a draft. Manage selects the corresponding season and opens a settings modal. Save closes it and refreshes the cards/banner. Cancel, Escape, or the close button discard unsaved changes. Delete opens a named confirmation in the same dialog; Keep season returns to the unsaved form. The server protects the last remaining season. A season with orders shows Force delete season instead. Force delete works only when every order is complete or cancelled; open and delivered-but-unpaid orders block it. The confirmation states how many orders will be removed, and the admin types the season name to enable the button. The server checks the typed name again and then deletes the season's idempotency records, order lines and orders, followed by the season and its catalog, in one transaction. Only a backup can restore them. Successful deletion returns to Seasons and chooses an open published season, another published season, or the first remaining season in that order.
 
 The reusable native dialog traps focus, restores it when dismissed, scrolls internally, and closes on a deliberate curtain click. A press inside followed by release outside, or dragging along the curtain, does not dismiss it. Buttons and fields inherit page typography and use consistent heights.
 
@@ -27,7 +27,7 @@ Admin-only endpoints, Node runtime, dynamic rendering, and `Cache-Control: no-st
 | `/api/admin/seasons` | GET | Season summaries and counts |
 | `/api/admin/seasons` | POST | Settings plus `copyFromSeasonId: UUID|null`, `reuseArtwork: boolean`; new draft |
 | `/api/admin/seasons/:id` | PATCH | Settings plus `expectedVersion`; updated season |
-| `/api/admin/seasons/:id` | DELETE | `expectedVersion`; preferred remaining `selectedSeasonId` |
+| `/api/admin/seasons/:id` | DELETE | `expectedVersion`, optional `force` and `confirmName`; preferred remaining `selectedSeasonId` and `deletedOrderCount` |
 | `/api/admin/seasons/:id/publish` | POST | `expectedVersion`; published season |
 
 Settings contain `name` (trimmed, 1–80 characters), `opensOn`, `closesOn` (real ISO calendar dates), and `announcement` (trimmed, maximum 2000 characters). Closing cannot precede opening. JSON request bodies are bounded at 16 KiB to accommodate UTF-8 announcements. Every mutation requires a verified admin session, matching origin, and session-bound CSRF token. Unknown fields are rejected. Route IDs and versions are validated; no client-supplied role or clock is trusted.

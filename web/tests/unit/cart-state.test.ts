@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { cartReducer, restoreCart, type CartState, type BagLine } from "../../src/features/orders/cart-state";
 import type { ShopData, MemberOrder } from "../../src/features/orders/member-data";
-const line: BagLine = { key: "one", styleId: "style", artworkSetId: "set", colorId: "blue", sizeId: "large", quantity: 1, unitPriceCents: 2500, styleName: "Tee", artworkSetName: "Pair", colorName: "Blue", colorHex: "#1247ED", sizeLabel: "L" };
+const line: BagLine = { key: "one", styleId: "style", artworkSetId: "set", colorId: "blue", sizeId: "large", quantity: 1, unitPriceCents: 2500, styleName: "Tee", artworkSetName: "Pair", colorName: "Blue", colorHex: "#1247ED", sizeLabel: "L", personalization: "" };
 const state: CartState = { seasonId: "season", preview: false, lines: [], editing: null };
 it("merges current variants but keeps historical snapshots separate, and rejects fractional quantities", () => {
  let bag = cartReducer(state, { type: "ADD", line }); bag = cartReducer(bag, { type: "ADD", line: { ...line, key: "two", quantity: 2 } }); expect(bag.lines).toHaveLength(1); expect(bag.lines[0].quantity).toBe(3);
@@ -29,4 +29,15 @@ it("rejects bags beyond the server line limit and unsafe repriced totals", () =>
  expect(() => cartReducer(full, { type: "ADD", line: { ...line, sizeId: "extra" } })).toThrow();
  const expensive = { season: { id: "season" }, preview: false, styles: [{ id: "style", name: "Tee", unitPriceCents: 2147483647, colors: [{ id: "blue", name: "Blue", hex: "#1247ED" }], sizes: [{ id: "large", label: "L" }], artworkSetIds: ["set"] }], artworkSets: [{ id: "set", name: "Pair" }] } as unknown as ShopData;
  expect(() => cartReducer({ ...state, lines: [{ ...line, quantity: 2147483647, unitPriceCents: 0 }] }, { type: "REMOVE_UNAVAILABLE", catalog: expensive })).toThrow();
+});
+it("keeps different personalization on separate bag lines and drops text the catalog no longer allows", () => {
+ let bag = cartReducer(state, { type: "ADD", line: { ...line, personalization: "Alex" } });
+ bag = cartReducer(bag, { type: "ADD", line: { ...line, key: "two", personalization: " Alex " } });
+ bag = cartReducer(bag, { type: "ADD", line: { ...line, key: "three", personalization: "Sam" } });
+ expect(bag.lines.map(l => [l.personalization, l.quantity])).toEqual([["Alex", 2], ["Sam", 1]]);
+ const style = { id: "style", seasonId: "season", name: "Tee", description: "", manufacturerUrl: "", unitPriceCents: 2500, cut: "classic" as const, typeId: "type", typeName: "Jacket", version: 1, colors: [{ id: "blue", name: "Blue", hex: "#1247ED", position: 0 }], sizes: [{ id: "large", label: "L", position: 0 }], artworkSetIds: ["set"] };
+ const catalog = (personalization: { label: string; maxLength: number; required: boolean } | null): ShopData => ({ season: { id: "season", name: "S", opensOn: "2026-10-01", closesOn: "2026-10-31", announcement: "", lifecycle: "PUBLISHED", version: 1 }, styles: [{ ...style, personalization }], artworkSets: [{ id: "set", seasonId: "season", name: "Pair", frontAssetId: null, backAssetId: null, version: 1 }], open: true, preview: false, status: "Open", confirmationEmailsEnabled: false });
+ expect(cartReducer(bag, { type: "REMOVE_UNAVAILABLE", catalog: catalog({ label: "Name", maxLength: 4, required: false }) }).lines.map(l => l.personalization)).toEqual(["Alex", "Sam"]);
+ expect(cartReducer(bag, { type: "REMOVE_UNAVAILABLE", catalog: catalog({ label: "Name", maxLength: 3, required: false }) }).lines.map(l => l.personalization)).toEqual(["Sam"]);
+ expect(cartReducer(bag, { type: "REMOVE_UNAVAILABLE", catalog: catalog(null) }).lines).toEqual([]);
 });

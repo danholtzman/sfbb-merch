@@ -5,7 +5,8 @@ import { notifyPreviewChange } from "../artwork/preview-events";
 import { ArtworkDialog } from "../artwork/ArtworkDialog";
 import { CompositePreview } from "../artwork/ShirtComposite";
 import { formatUsd } from "../../domain/money";
-import type { ArtworkSetView } from "../../domain/types";
+import type { ArtworkSetView, MerchTypeView } from "../../domain/types";
+import { MerchTypesDialog } from "../merch-types/MerchTypesDialog";
 import type { CatalogStyle, CatalogSnapshot } from "./service";
 import { catalogRequest, notifyCatalogChange } from "./api";
 import { CreateStyleDialog } from "./CreateStyleDialog";
@@ -24,7 +25,13 @@ export function StyleList({ seasonId, csrfToken, onCatalogChanged }: { seasonId:
  const [placement,setPlacement]=useState<PlacementTarget | null>(null), [choices,setChoices]=useState<Record<string,{colorId:string;setId:string}>>({});
  const [revision, setRevision] = useState(0);
  const [catalog, setCatalog] = useState<CatalogSnapshot | null>(null), [error, setError] = useState<SeasonError | null>(null), [dialog, setDialog] = useState<string | null>(null);
- useEffect(() => { let active = true; catalogRequest<CatalogSnapshot>(csrfToken, `/api/admin/seasons/${seasonId}/catalog`).then(data => { if (active) setCatalog(data); }).catch(e => { if (active) setError(e); }); return () => { active = false; }; }, [seasonId, csrfToken]);
+ const [types, setTypes] = useState<MerchTypeView[] | null>(null);
+ useEffect(() => { let active = true; Promise.all([catalogRequest<CatalogSnapshot>(csrfToken, `/api/admin/seasons/${seasonId}/catalog`), catalogRequest<MerchTypeView[]>(csrfToken, "/api/admin/merch-types")]).then(([data, list]) => { if (active) { setCatalog(data); setTypes(list); } }).catch(e => { if (active) setError(e); }); return () => { active = false; }; }, [seasonId, csrfToken]);
+ async function refreshTypes() {
+  // Type names and personalization rules appear on every style card.
+  const [list, next] = await Promise.all([catalogRequest<MerchTypeView[]>(csrfToken, "/api/admin/merch-types"), catalogRequest<CatalogSnapshot>(csrfToken, `/api/admin/seasons/${seasonId}/catalog`)]);
+  setTypes(list); setCatalog(next); await onCatalogChanged();
+ }
  async function refreshArtwork() {
   const next = await catalogRequest<CatalogSnapshot>(csrfToken, `/api/admin/seasons/${seasonId}/catalog`);
   setCatalog(next); notifyPreviewChange({}); setRevision(r => r + 1); await onCatalogChanged();
@@ -35,14 +42,16 @@ export function StyleList({ seasonId, csrfToken, onCatalogChanged }: { seasonId:
   notifyCatalogChange({ seasonId, styleId: style.id, removedColorIds: style.removedColorIds, removedSetIds: style.removedSetIds });
   await onCatalogChanged();
  }
- async function created(style: CatalogStyle) { setCatalog(previous => previous && { ...previous, styles: [...previous.styles, style] }); setDialog(null); await onCatalogChanged(); }
- async function deleted(id: string) { setCatalog(previous => previous && { ...previous, styles: previous.styles.filter(s => s.id !== id) }); notifyCatalogChange({ seasonId, styleId: id, deletedStyleId: id }); setDialog(null); await onCatalogChanged(); }
+ async function created(style: CatalogStyle) { setCatalog(previous => previous && { ...previous, styles: [...previous.styles, style] }); setDialog(null); await refreshTypeCounts(); await onCatalogChanged(); }
+ async function refreshTypeCounts() { setTypes(await catalogRequest<MerchTypeView[]>(csrfToken, "/api/admin/merch-types")); }
+ async function deleted(id: string) { setCatalog(previous => previous && { ...previous, styles: previous.styles.filter(s => s.id !== id) }); notifyCatalogChange({ seasonId, styleId: id, deletedStyleId: id }); setDialog(null); await refreshTypeCounts(); await onCatalogChanged(); }
  const editing = catalog?.styles.find(s => s.id === dialog);
- return <section className="merchandise-panel"><div className="merch-toolbar"><button className="primary" disabled={!catalog} onClick={() => setDialog("artwork")}>Manage artwork</button><button className="primary" disabled={!catalog} onClick={() => setDialog("new")}>+ Add shirt style</button></div><ErrorMessage error={error} />
-  {!catalog ? <p>Loading merchandise…</p> : !catalog.styles.length ? <p>No shirt styles yet. Add a shirt style to start this collection.</p> : <div className="style-list">{catalog.styles.map(style => <article className="style-section" key={style.id}><div className="style-heading"><h3>{style.name}</h3><strong>{formatUsd(style.unitPriceCents)}</strong><button className="secondary" onClick={() => setDialog(style.id)}>Manage style</button></div>{style.description && <p>{style.description}</p>}{style.manufacturerUrl && <p><a href={style.manufacturerUrl} target="_blank" rel="noopener noreferrer">View manufacturer details ↗</a></p>}<p>{style.colors.map(c => c.name).join(" · ")} / {style.sizes.map(s => s.label).join(" · ")}</p><StylePreview style={style} sets={catalog.artworkSets} revision={revision} choice={choices[style.id]} onChoice={choice=>setChoices(previous=>({...previous,[style.id]:choice}))} onEdit={setPlacement} /></article>)}</div>}
+ return <section className="merchandise-panel"><div className="merch-toolbar"><button className="primary" disabled={!catalog} onClick={() => setDialog("artwork")}>Manage artwork</button><button className="secondary" disabled={!types} onClick={() => setDialog("types")}>Merchandise types</button><button className="primary" disabled={!catalog || !types} onClick={() => setDialog("new")}>+ Add style</button></div><ErrorMessage error={error} />
+  {!catalog ? <p>Loading merchandise…</p> : !catalog.styles.length ? <p>No styles yet. Add a style to start this collection.</p> : <div className="style-list">{catalog.styles.map(style => <article className="style-section" key={style.id}><div className="style-heading"><h3>{style.name}</h3><span className="type-chip">{style.typeName}</span><strong>{formatUsd(style.unitPriceCents)}</strong><button className="secondary" onClick={() => setDialog(style.id)}>Manage style</button></div>{style.description && <p>{style.description}</p>}{style.personalization && <p className="field-help">Members can add {style.personalization.label.toLowerCase()} (up to {style.personalization.maxLength} characters{style.personalization.required ? ", required" : ""}).</p>}{style.manufacturerUrl && <p><a href={style.manufacturerUrl} target="_blank" rel="noopener noreferrer">View manufacturer details ↗</a></p>}<p>{style.colors.map(c => c.name).join(" · ")} / {style.sizes.map(s => s.label).join(" · ")}</p><StylePreview style={style} sets={catalog.artworkSets} revision={revision} choice={choices[style.id]} onChoice={choice=>setChoices(previous=>({...previous,[style.id]:choice}))} onEdit={setPlacement} /></article>)}</div>}
   {placement && catalog?.styles.find(s=>s.id===placement.styleId) && <PlacementEditor style={catalog.styles.find(s=>s.id===placement.styleId)!} sets={catalog.artworkSets} initial={placement} csrfToken={csrfToken} onClose={()=>setPlacement(null)} onSaved={target=>{setChoices(previous=>({...previous,[target.styleId]:{colorId:target.colorId,setId:target.setId}}));setPlacement(null);void refreshArtwork().catch(e=>setError(e));}} />}
   {dialog === "artwork" && catalog && <ArtworkDialog sets={catalog.artworkSets} seasonId={seasonId} csrfToken={csrfToken} onClose={() => setDialog(null)} onChanged={refreshArtwork} />}
-  {dialog === "new" && catalog && <CreateStyleDialog styles={catalog.styles} sets={catalog.artworkSets} seasonId={seasonId} csrfToken={csrfToken} onClose={() => setDialog(null)} onCreated={created} />}
-  {editing && catalog && <StyleDialog key={editing.id} style={editing} sets={catalog.artworkSets} csrfToken={csrfToken} onClose={() => setDialog(null)} onUpdated={updated} onDeleted={deleted} />}
+  {dialog === "types" && types && <MerchTypesDialog types={types} csrfToken={csrfToken} onClose={() => setDialog(null)} onChanged={refreshTypes} />}
+  {dialog === "new" && catalog && types && <CreateStyleDialog types={types} styles={catalog.styles} sets={catalog.artworkSets} seasonId={seasonId} csrfToken={csrfToken} onClose={() => setDialog(null)} onCreated={created} />}
+  {editing && catalog && types && <StyleDialog key={editing.id} types={types} style={editing} sets={catalog.artworkSets} csrfToken={csrfToken} onClose={() => setDialog(null)} onUpdated={async style => { await updated(style); await refreshTypeCounts(); }} onDeleted={deleted} />}
  </section>;
 }

@@ -3,13 +3,15 @@ import { useState } from "react";
 import { BlankPhotos } from "../artwork/BlankPhotos";
 import { Modal } from "../../components/Modal";
 import { parseUsd } from "../../domain/money";
-import type { ArtworkSetView } from "../../domain/types";
+import type { ArtworkSetView, Cut, MerchTypeView } from "../../domain/types";
+import { cutLabels, cuts } from "../merch-types/personalization";
 import { ColorRows, type ColorDraft } from "./ColorRows";
 import { ErrorMessage, type SeasonError } from "../seasons/SeasonDialog";
 import { catalogRequest } from "./api";
 import type { CatalogStyle } from "./service";
-export function StyleDialog({ style, sets, csrfToken, onClose, onUpdated, onDeleted }: { style: CatalogStyle; sets: ArtworkSetView[]; csrfToken: string; onClose: () => void; onUpdated: (style: CatalogStyle) => Promise<void>; onDeleted: (id: string) => Promise<void> }) {
+export function StyleDialog({ types, style, sets, csrfToken, onClose, onUpdated, onDeleted }: { types: MerchTypeView[]; style: CatalogStyle; sets: ArtworkSetView[]; csrfToken: string; onClose: () => void; onUpdated: (style: CatalogStyle) => Promise<void>; onDeleted: (id: string) => Promise<void> }) {
  const [description, setDescription] = useState(style.description), [manufacturerUrl, setManufacturerUrl] = useState(style.manufacturerUrl);
+ const [typeId, setTypeId] = useState(style.typeId), [cut, setCut] = useState<Cut>(style.cut);
  const [price, setPrice] = useState((style.unitPriceCents / 100).toFixed(2));
  const [colors, setColors] = useState<ColorDraft[]>(style.colors.map(c => ({ id: c.id, key: c.id, name: c.name, hex: c.hex })));
  const [busy, setBusy] = useState(false), [error, setError] = useState<SeasonError | null>(null), [message, setMessage] = useState("");
@@ -20,7 +22,7 @@ export function StyleDialog({ style, sets, csrfToken, onClose, onUpdated, onDele
  }
  async function saveDetails(event: React.FormEvent<HTMLFormElement>) {
   event.preventDefault();
-  await run(async () => { const next = await catalogRequest<CatalogStyle>(csrfToken, `/api/admin/styles/${style.id}`, "PATCH", { expectedVersion: style.version, description, manufacturerUrl }); await onUpdated(next); setDescription(next.description); setManufacturerUrl(next.manufacturerUrl); setMessage("Style details saved"); });
+  await run(async () => { const next = await catalogRequest<CatalogStyle>(csrfToken, `/api/admin/styles/${style.id}`, "PATCH", { expectedVersion: style.version, description, manufacturerUrl, typeId, cut }); await onUpdated(next); setDescription(next.description); setManufacturerUrl(next.manufacturerUrl); setTypeId(next.typeId); setCut(next.cut); setMessage("Style details saved"); });
  }
  async function saveColors() {
   await run(async () => { const next = await catalogRequest<CatalogStyle>(csrfToken, `/api/admin/styles/${style.id}/colors`, "PATCH", { expectedVersion: style.version, colors: colors.map(({ id, name, hex }) => ({ ...(id ? { id } : {}), name, hex })) }); await onUpdated(next); setColors(next.colors.map(c => ({ id: c.id, key: c.id, name: c.name, hex: c.hex }))); setMessage("Colors saved"); });
@@ -31,6 +33,7 @@ export function StyleDialog({ style, sets, csrfToken, onClose, onUpdated, onDele
  return <Modal title={confirm ? `Delete ${style.name}?` : `Manage ${style.name}`} onClose={onClose} busy={busy}>
   {confirm ? <><p>Delete “{style.name}” and its blank photos, placements, and unsent bag items? Artwork sets remain available to other styles. Styles used by any order, including cancelled orders, cannot be deleted.</p><ErrorMessage error={error} /><div className="dialog-actions"><button className="danger" disabled={busy} onClick={() => void run(async () => { await catalogRequest(csrfToken, `/api/admin/styles/${style.id}`, "DELETE", { expectedVersion: style.version }); await onDeleted(style.id); })}>Yes, delete style</button><button className="secondary" disabled={busy} onClick={() => { setConfirm(false); setError(null); }}>Keep style</button></div></> : <>
    <form onSubmit={saveDetails}><fieldset disabled={busy}>
+    <div className="form-row"><label>Merchandise type<select value={typeId} onChange={e => setTypeId(e.target.value)}>{types.map(t => <option key={t.id} value={t.id}>{t.name}{t.personalizable ? " (personalized)" : ""}</option>)}</select></label><label>Placeholder shape<select value={cut} onChange={e => setCut(e.target.value as Cut)}>{cuts.map(c => <option key={c} value={c}>{cutLabels[c]}</option>)}</select></label></div>
     <label>Description<input maxLength={160} value={description} onChange={e => setDescription(e.target.value)} /></label>
     <label>Manufacturer URL (optional)<input type="url" maxLength={2048} placeholder="https://" value={manufacturerUrl} onChange={e => setManufacturerUrl(e.target.value)} /></label>
     <button className="secondary" type="submit">Save style details</button>

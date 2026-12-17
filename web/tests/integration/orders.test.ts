@@ -193,3 +193,25 @@ it("accepts checkout and member edits with front-only artwork and no blank photo
  const edited = await service.editMemberOrder(member, order.code, order.version, { fullName: order.fullName, note: order.note, lines: [{ ...line(), quantity: 3 }] });
  expect(edited).toMatchObject({ amountOwedCents: 7530 });
 });
+async function personalize(settings: { required?: boolean; maxLength?: number } = {}) {
+ const type = await database.client.merchType.create({ data: { name: "Jacket", normalizedName: "jacket", personalizable: true, personalizationLabel: "Name to add", personalizationMaxLength: settings.maxLength ?? 10, personalizationRequired: settings.required ?? false, updatedAt: new Date() } });
+ await database.client.merchandiseStyle.update({ where: { id: catalog.style.id }, data: { typeId: type.id } });
+}
+it("saves trimmed personalization per line and keeps different text on separate lines", async () => {
+ await personalize();
+ const order = await service.submitOrder(member, { ...input(), lines: [{ ...line(), personalization: "  Alex   M " }, { ...line(), quantity: 1, personalization: "Alex M" }, { ...line(), quantity: 1, personalization: "Sam" }, { ...line(), quantity: 1 }] }, randomUUID());
+ expect(order.lines.map(l => [l.personalization, l.quantity])).toEqual([["Alex M", 3], ["Sam", 1], ["", 1]]);
+ expect(order.amountOwedCents).toBe(2510 * 5);
+ const edited = await service.editMemberOrder(member, order.code, order.version, { fullName: "Alex", lines: [{ ...line(), quantity: 3, personalization: "Alex M", originalLineId: order.lines[0].id }, { ...line(), quantity: 1, personalization: "Jo", originalLineId: order.lines[1].id }] });
+ expect(edited.lines.map(l => [l.personalization, l.quantity])).toEqual([["Alex M", 3], ["Jo", 1]]);
+ expect(edited.lines[0].id).toBe(order.lines[0].id);
+ const admined = await service.editAdminOrder(admin, order.id, edited.version, { fullName: "Alex", lines: edited.lines.map(l => ({ styleId: l.styleId, artworkSetId: l.artworkSetId, colorId: l.colorId, sizeId: l.sizeId, quantity: l.quantity, unitPriceCents: 0, personalization: l.personalization, originalLineId: l.id })) });
+ expect(admined.lines.map(l => l.personalization)).toEqual(["Alex M", "Jo"]);
+});
+it("rejects personalization that breaks the item's type rules", async () => {
+ for (const bad of [{ ...line(), personalization: "Alex" }]) await expect(service.submitOrder(member, { ...input(), lines: [bad] }, randomUUID())).rejects.toMatchObject({ code: "INVALID_PERSONALIZATION" });
+ await personalize({ required: true, maxLength: 5 });
+ for (const bad of [line(), { ...line(), personalization: "   " }, { ...line(), personalization: "Alexander" }]) await expect(service.submitOrder(member, { ...input(), lines: [bad] }, randomUUID())).rejects.toMatchObject({ code: "INVALID_PERSONALIZATION" });
+ expect((await service.submitOrder(member, { ...input(), lines: [{ ...line(), personalization: "Zoë🎺" }] }, randomUUID())).lines[0].personalization).toBe("Zoë🎺");
+ expect(await database.client.order.count()).toBe(1);
+});

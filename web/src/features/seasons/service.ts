@@ -6,7 +6,9 @@ import { idSchema, versionSchema } from "../../domain/schemas";
 import { createSchema, settingsSchema, parse, validateDates, type CreateSeasonInput, type SeasonSettingsInput } from "./validation";
 import { preferredSeason, seasonStatus } from "./clock";
 export { isOrderingOpen, seasonStatus } from "./clock";
-export type SeasonSummary = SeasonView & { status: string; styleCount: number; activeOrderCount: number };
+export type SeasonSummary = SeasonView & { status: string; styleCount: number; activeOrderCount: number; orderCount: number; openOrderCount: number };
+/** Open and delivered-but-unpaid orders still need work, so they block a force delete. */
+const unfinished = { cancelled: false, progress: { not: "COMPLETE" } } as const;
 function admin(ctx: RequestContext) { if (ctx.actor.role !== "admin") throw new AppError("FORBIDDEN", 403, "Administrator access is required."); }
 async function current(tx: DbTransaction, id: string, expectedVersion: number) {
   parse(idSchema, id); parse(versionSchema, expectedVersion);
@@ -23,7 +25,7 @@ export async function validateSeasonReadiness(tx: DbTransaction, id: string) {
   const published = (await tx.season.findUniqueOrThrow({ where: { id } })).lifecycle === "PUBLISHED";
   const styles = await tx.merchandiseStyle.findMany({ where: { seasonId: id }, include: { colors: true, sizes: true, artworkSets: { include: { artworkSet: { include: { frontAsset: true, backAsset: true } } } } } });
   const fields: Record<string, string> = {};
-  if (!styles.length) fields.styles = "Add at least one shirt style.";
+  if (!styles.length) fields.styles = "Add at least one style.";
   for (const style of styles) {
     if (!style.colors.length || !style.sizes.length) fields[style.id] = `${style.name}: add at least one color and size.`;
     if (!style.artworkSets.length) fields[`${style.id}.artwork`] = `${style.name}: assign an artwork set.`;
@@ -43,7 +45,9 @@ export function createSeasonService(client: PrismaClient = db) {
     async listSeasons(ctx: RequestContext): Promise<SeasonSummary[]> {
       admin(ctx);
       const seasons = await client.season.findMany({ orderBy: [{ createdAt: "asc" }, { id: "asc" }], include: { _count: { select: { styles: true, orders: { where: { cancelled: false } } } } } });
-      return seasons.map(s => ({ id: s.id, name: s.name, opensOn: s.opensOn, closesOn: s.closesOn, announcement: s.announcement, lifecycle: s.lifecycle, version: s.version, status: seasonStatus(s, ctx.now), styleCount: s._count.styles, activeOrderCount: s._count.orders }));
+      const counts = async (where: object) => new Map((await client.order.groupBy({ by: ["seasonId"], where, _count: { _all: true } })).map(row => [row.seasonId, row._count._all]));
+      const all = await counts({}), open = await counts(unfinished);
+      return seasons.map(s => ({ id: s.id, name: s.name, opensOn: s.opensOn, closesOn: s.closesOn, announcement: s.announcement, lifecycle: s.lifecycle, version: s.version, status: seasonStatus(s, ctx.now), styleCount: s._count.styles, activeOrderCount: s._count.orders, orderCount: all.get(s.id) ?? 0, openOrderCount: open.get(s.id) ?? 0 }));
     },
     async createSeason(ctx: RequestContext, raw: unknown): Promise<SeasonView> {
       admin(ctx); const input = parse(createSchema, raw); validateDates(input);
@@ -64,7 +68,7 @@ export function createSeasonService(client: PrismaClient = db) {
           freshId = (await tx.artworkSet.create({ data: { seasonId: season.id, name: "Season artwork", normalizedName: "season artwork" } })).id;
         }
         for (const style of source?.styles ?? []) {
-          const copy = await tx.merchandiseStyle.create({ data: { seasonId: season.id, name: style.name, description: style.description, manufacturerUrl: style.manufacturerUrl, unitPriceCents: style.unitPriceCents, cut: style.cut, position: style.position } });
+          const copy = await tx.merchandiseStyle.create({ data: { seasonId: season.id, name: style.name, description: style.description, manufacturerUrl: style.manufacturerUrl, unitPriceCents: style.unitPriceCents, cut: style.cut, typeId: style.typeId, position: style.position } });
           const colors = new Map<string, string>();
           for (const color of style.colors) {
             const newColor = await tx.styleColor.create({ data: { styleId: copy.id, name: color.name, normalizedName: color.normalizedName, hex: color.hex, position: color.position } }); colors.set(color.id, newColor.id);
@@ -110,15 +114,26 @@ export function createSeasonService(client: PrismaClient = db) {
         return tx.season.findUniqueOrThrow({ where: { id } });
       }, client);
     },
-    async deleteSeason(ctx: RequestContext, id: string, expectedVersion: number): Promise<{ selectedSeasonId: string }> {
+    async deleteSeason(ctx: RequestContext, id: string, expectedVersion: number, options: { force?: boolean; confirmName?: string } = {}): Promise<{ selectedSeasonId: string; deletedOrderCount: number }> {
       admin(ctx); return withTransaction(async tx => {
-        await current(tx, id, expectedVersion);
-        if (await tx.order.count({ where: { seasonId: id } })) throw new AppError("SEASON_HAS_ORDERS", 409, "This season has orders, including any cancelled orders, and cannot be deleted.");
+        const season = await current(tx, id, expectedVersion);
+        if (options.force && options.confirmName?.trim() !== season.name) throw new AppError("CONFIRMATION_MISMATCH", 422, "Type the season name exactly to confirm the force delete.", { confirmName: `Type “${season.name}”.` });
         if (await tx.season.count() <= 1) throw new AppError("LAST_SEASON", 409, "Keep at least one season. The last season cannot be deleted.");
+        const orderCount = await tx.order.count({ where: { seasonId: id } });
+        if (orderCount && !options.force) throw new AppError("SEASON_HAS_ORDERS", 409, "This season has orders, including any cancelled orders. Use Force delete to remove the season and all of its orders.");
+        const open = await tx.order.count({ where: { seasonId: id, ...unfinished } });
+        if (open) throw new AppError("SEASON_HAS_OPEN_ORDERS", 409, `This season has ${open} order${open === 1 ? "" : "s"} that ${open === 1 ? "is" : "are"} not complete or cancelled. Complete or cancel ${open === 1 ? "it" : "them"} before you force delete the season.`);
+        if (orderCount) {
+          // Force delete: orders restrict their parents, so remove them first.
+          const orders = { order: { seasonId: id } };
+          await tx.idempotencyRecord.deleteMany({ where: orders });
+          await tx.orderLine.deleteMany({ where: orders });
+          await tx.order.deleteMany({ where: { seasonId: id } });
+        }
         const result = await tx.season.deleteMany({ where: { id, version: expectedVersion } }); assertVersionWrite(result.count);
         const remaining = await tx.season.findMany({ orderBy: [{ createdAt: "asc" }, { id: "asc" }] });
         // Asset files are shared across copies. Unreferenced-file cleanup belongs to the asset service.
-        return { selectedSeasonId: preferredSeason(remaining, ctx.now)!.id };
+        return { selectedSeasonId: preferredSeason(remaining, ctx.now)!.id, deletedOrderCount: orderCount };
       }, client);
     },
   };
@@ -126,4 +141,4 @@ export function createSeasonService(client: PrismaClient = db) {
 export const createSeason = (ctx: RequestContext, input: CreateSeasonInput) => createSeasonService().createSeason(ctx, input);
 export const updateSeason = (ctx: RequestContext, id: string, version: number, input: SeasonSettingsInput) => createSeasonService().updateSeason(ctx, id, version, input);
 export const publishSeason = (ctx: RequestContext, id: string, version: number) => createSeasonService().publishSeason(ctx, id, version);
-export const deleteSeason = (ctx: RequestContext, id: string, version: number) => createSeasonService().deleteSeason(ctx, id, version);
+export const deleteSeason = (ctx: RequestContext, id: string, version: number, options?: { force?: boolean; confirmName?: string }) => createSeasonService().deleteSeason(ctx, id, version, options);

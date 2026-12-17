@@ -19,6 +19,8 @@ export const placementSchema = z.strictObject({
 });
 export const orderLineSchema = z.strictObject({
   styleId: idSchema, artworkSetId: idSchema, colorId: idSchema, sizeId: idSchema, quantity: quantitySchema,
+  // The service checks the per-type rule; 200 is the largest limit a type can set.
+  personalization: z.string().max(1000).optional(),
 });
 export const adminOrderLineSchema = orderLineSchema.extend({ unitPriceCents: centsSchema, originalLineId: idSchema.optional() });
 export function normalizedName(name: string): string {
