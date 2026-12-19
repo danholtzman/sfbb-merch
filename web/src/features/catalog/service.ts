@@ -9,6 +9,7 @@ import { colorsSchema, sizesSchema, validateSizeLabels, type SizeInput, createSt
 import { designInclude, designView, DEFAULT_DESIGN_NAME } from "../artwork/designs";
 import { backPhotoColorIds } from "../artwork/photo-sides";
 import { personalizationData, personalizationOf } from "../merch-types/personalization";
+import { typeOptionsOf } from "../merch-types/options";
 const include = { type: true, colors: { orderBy: { position: "asc" } }, sizes: { orderBy: { position: "asc" } }, designs: designInclude, orderLines: { select: { colorId: true, designId: true, sizeId: true } }, blankPhotos: { select: { side: true, colorId: true, assetId: true } } } as const;
 type LoadedStyle = Prisma.MerchandiseStyleGetPayload<{ include: typeof include }>;
 /** A product photo: colorId null applies to every color. */
@@ -16,12 +17,17 @@ export type StylePhoto = { colorId: string | null; side: "front" | "back"; asset
 export type CatalogStyle = StyleView & { photos: StylePhoto[]; orderedColorIds: string[]; orderedSizeIds: string[]; orderedDesignIds: string[]; removedColorIds?: string[]; removedDesignIds?: string[] };
 export type CatalogSnapshot = { styles: CatalogStyle[] };
 function view(style: LoadedStyle): CatalogStyle {
- return { id: style.id, seasonId: style.seasonId, name: style.name, description: style.description, manufacturerUrl: style.manufacturerUrl, unitPriceCents: style.unitPriceCents, cut: style.cut, typeId: style.typeId, typeName: style.type.name, supportsArtwork: style.type.supportsArtwork, personalization: personalizationOf(style), version: style.version, colors: style.colors.map(c => ({ id: c.id, name: c.name, hex: c.hex, position: c.position })), sizes: style.sizes.map(s => ({ id: s.id, label: s.label, position: s.position, priceCents: s.priceCents })), designs: style.designs.map(designView), backPhotoColorIds: backPhotoColorIds(style.colors,style.blankPhotos), photos: style.blankPhotos.map(p => ({ colorId: p.colorId, side: p.side, assetId: p.assetId })), orderedColorIds: [...new Set(style.orderLines.map(l => l.colorId))], orderedSizeIds: [...new Set(style.orderLines.map(l => l.sizeId))], orderedDesignIds: [...new Set(style.orderLines.flatMap(l => l.designId ? [l.designId] : []))] };
+ return { id: style.id, seasonId: style.seasonId, name: style.name, description: style.description, manufacturerUrl: style.manufacturerUrl, unitPriceCents: style.unitPriceCents, cut: style.cut, typeId: style.typeId, typeName: style.type.name, supportsArtwork: style.type.supportsArtwork, ...typeOptionsOf(style.type), personalization: personalizationOf(style), version: style.version, colors: style.colors.map(c => ({ id: c.id, name: c.name, hex: c.hex, position: c.position })), sizes: style.sizes.map(s => ({ id: s.id, label: s.label, position: s.position, priceCents: s.priceCents })), designs: style.designs.map(designView), backPhotoColorIds: backPhotoColorIds(style.colors,style.blankPhotos), photos: style.blankPhotos.map(p => ({ colorId: p.colorId, side: p.side, assetId: p.assetId })), orderedColorIds: [...new Set(style.orderLines.map(l => l.colorId))], orderedSizeIds: [...new Set(style.orderLines.map(l => l.sizeId))], orderedDesignIds: [...new Set(style.orderLines.flatMap(l => l.designId ? [l.designId] : []))] };
 }
 function admin(ctx: RequestContext) { if (ctx.actor.role !== "admin") throw new AppError("FORBIDDEN", 403, "Administrator access is required."); }
 async function season(tx: DbTransaction, id: string) {
  parseCatalog(idSchema, id); const record = await tx.season.findUnique({ where: { id } });
  if (!record) throw new AppError("NOT_FOUND", 404, "Season not found."); return record;
+}
+/** A type without sizes or colors keeps exactly one of each on every item. */
+function singleOptions(type: { name: string; hasSizes: boolean; hasColors: boolean }, sizes: number, colors: number) {
+ if (!type.hasSizes && sizes > 1) throw new AppError("INVALID_SIZE", 422, `${type.name} merchandise has one size, so it can't have more.`, { sizes: "Keep one size." });
+ if (!type.hasColors && colors > 1) throw new AppError("INVALID_COLOR", 422, `${type.name} merchandise has one version, so it can't have more colors.`, { colors: "Keep one color." });
 }
 async function merchType(tx: DbTransaction, id: string) {
  const type = await tx.merchType.findUnique({ where: { id } });
@@ -62,6 +68,7 @@ export function createCatalogService(client: PrismaClient = db) {
    admin(ctx); const input = parseCatalog(createStyleSchema, raw); validateColorNames(input.colors);
    return withTransaction(async tx => {
     const parent = await season(tx, seasonId), type = await merchType(tx, input.typeId);
+    singleOptions(type, uniqueSizes(input.sizes).length, input.colors.length);
     // Sizes given by name alone that match a template size's name keep its own price.
     const templatePrices = new Map<string, number | null>();
     if (input.templateStyleId) {
@@ -104,6 +111,7 @@ export function createCatalogService(client: PrismaClient = db) {
      const type = await merchType(tx, input.typeId);
      // Artwork sets, placements and past orders depend on whether the type has artwork.
      if (type.supportsArtwork !== style.type.supportsArtwork) throw new AppError("INVALID_TYPE", 422, `Choose a type that ${style.type.supportsArtwork ? "supports" : "doesn't support"} artwork, like ${style.type.name}.`, { typeId: "Types with and without artwork can't be swapped." });
+     singleOptions(type, style.sizes.length, style.colors.length);
     }
     const { personalizable, personalizationLabel, personalizationMaxLength, personalizationRequired, ...details } = input;
     const personalization = personalizable === undefined ? {} : personalizationData({ personalizable, personalizationLabel: personalizationLabel ?? style.personalizationLabel, personalizationMaxLength: personalizationMaxLength ?? style.personalizationMaxLength, personalizationRequired: personalizationRequired ?? style.personalizationRequired });
@@ -117,7 +125,7 @@ export function createCatalogService(client: PrismaClient = db) {
   async saveStyleColors(ctx: RequestContext, id: string, version: number, raw: unknown): Promise<CatalogStyle> {
    admin(ctx); const colors = parseCatalog(colorsSchema, raw); validateColorNames(colors);
    return withTransaction(async tx => {
-    const style = await current(tx, id, version);
+    const style = await current(tx, id, version); singleOptions(style.type, 1, colors.length);
     for (const color of colors) if (color.id && !style.colors.some(c => c.id === color.id)) throw new AppError("INVALID_COLOR", 422, "A color no longer belongs to this merchandise.");
     const retained = new Set(colors.flatMap(c => c.id ? [c.id] : []));
     const removedColorIds = style.colors.filter(c => !retained.has(c.id)).map(c => c.id);
@@ -138,7 +146,7 @@ export function createCatalogService(client: PrismaClient = db) {
   async saveStyleSizes(ctx: RequestContext, id: string, version: number, raw: unknown): Promise<CatalogStyle> {
    admin(ctx); const sizes = parseCatalog(sizesSchema, raw); validateSizeLabels(sizes);
    return withTransaction(async tx => {
-    const style = await current(tx, id, version);
+    const style = await current(tx, id, version); singleOptions(style.type, sizes.length, 1);
     for (const size of sizes) if (size.id && !style.sizes.some(s => s.id === size.id)) throw new AppError("INVALID_SIZE", 422, "A size no longer belongs to this merchandise.");
     const retained = new Set(sizes.flatMap(s => s.id ? [s.id] : []));
     const removedSizeIds = style.sizes.filter(s => !retained.has(s.id)).map(s => s.id);
