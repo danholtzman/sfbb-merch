@@ -355,7 +355,7 @@ Admin pages are functional: no removed marketing intros or slogans. Admin tab la
 
 ### Mobile
 
-At widths of 600px and below, show only the member experience. Use a compact sticky header with logo, Sign out, Bag, and a second navigation row containing Season shop and Find my order. Collapse product cards into one column. Hide the decorative hero artwork, preserve the season announcement/status, and allow vertical scrolling without horizontal overflow.
+At widths of 600px and below, show only the member experience. Use a compact sticky header with logo, Sign out, Bag, and a second navigation row containing Season shop and Find my order. Collapse product cards into one column. The shop has no hero banner at any width: it opens with the season name as its heading, then one line with the ordering status and closing date and the season announcement below it, and allow vertical scrolling without horizontal overflow.
 
 Mobile size, quantity, and Add controls align on the same baseline and are **46px tall**, with **14px Arial/Helvetica typography and 20px line height**. Fields use normal weight; Add uses weight 600. The design dropdown uses matching field typography. Do not apply a lower-priority mobile rule that loses to an older desktop selector.
 
