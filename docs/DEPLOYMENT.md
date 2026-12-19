@@ -2,39 +2,27 @@
 
 ## TL;DR: deploy an app update
 
-Run these from the repository root on the Mac. Set `PI_SSH_DEST` once per terminal to the SSH destination of the Pi, for example `me@my-pi`.
+Run this from the repository root on the Mac:
 
 ```sh
-# 1. Publish main and confirm the tree is clean.
-git checkout main
-git pull --ff-only origin main
-git push origin main
-git status --short   # must print nothing
-
-# 2. Build the release images and archive.
-export PI_SSH_DEST="<user>@<pi-host>"
-release_tag=$(git rev-parse --short=12 HEAD)
-# A failed or interrupted build leaves an empty releases/<tag> folder, and the next build refuses it.
-# rmdir removes the folder only when it is empty; a finished release is never touched.
-rmdir releases/"$release_tag" 2>/dev/null || true
-scripts/build-release.sh "$release_tag"
-
-# 3. Check for new environment keys. Add any new key to the Pi's private env file first.
-live_commit=$(ssh "$PI_SSH_DEST" "python3 -c 'import json; print(json.load(open(\"/srv/sfbb-merch/active-release.json\"))[\"commit\"])'")
-git diff "$live_commit" HEAD -- deploy/.env.example   # empty output means no new keys
-
-# 4. Copy the release and the matching deploy/scripts to the Pi.
-scp releases/"$release_tag"/sfbb-merch-"$release_tag".tar* "$PI_SSH_DEST:/srv/sfbb-merch/releases/"
-scp -r deploy scripts "$PI_SSH_DEST:/srv/sfbb-merch/"
-
-# 5. Deploy: stop, back up, load, migrate, start, and wait for health.
-ssh -t "$PI_SSH_DEST" "/srv/sfbb-merch/scripts/deploy-release.sh /srv/sfbb-merch/releases/sfbb-merch-$release_tag.tar $release_tag"
-
-# 6. Confirm the active release and the health check.
-ssh "$PI_SSH_DEST" 'cat /srv/sfbb-merch/active-release.json; curl -fsS http://127.0.0.1:3000/api/health'
+scripts/deploy.sh
 ```
 
-Keep the backup that step 5 makes. A database migration can be undone only by restoring that backup with its matching release (see [BACKUP-RESTORE.md](BACKUP-RESTORE.md)). After the deployment, sign in as admin and check the changed screens.
+The first run asks for the Pi's SSH destination (for example `me@my-pi`) and saves it in `.deploy-target`, which Git ignores. You can also set `PI_SSH_DEST` instead. The script uses one SSH connection, so a password or key passphrase is asked for at most once.
+
+It does every step of a manual update, in order, and stops at the first problem:
+
+1. Checks that the Pi and its private `.env` are reachable.
+2. Switches to `main` if needed, pulls, pushes, and refuses uncommitted changes.
+3. Compares the key names in `deploy/.env.example` with the Pi's `.env` (only names are read, never values). If a key is missing it stops before building or changing anything, and lists the keys to add.
+4. Builds the release for the current commit. A release that is already built and verified is reused; an unfinished build of the same commit is removed and rebuilt.
+5. Copies the archive, its `.sha256` and `.manifest.json`, and the matching `deploy/` and `scripts/` to the Pi.
+6. Runs `deploy-release.sh` on the Pi: stop, back up, load, migrate, start, and wait for health.
+7. Prints the active release and the health check, and lists any database migrations this release adds so you can check the release-specific steps below.
+
+The manual commands it replaces are in [Build on the Mac](#build-on-the-mac) and [Deploy on the Pi](#deploy-on-the-pi-after-stage-12-and-approval).
+
+Keep the backup that the deploy makes. A database migration can be undone only by restoring that backup with its matching release (see [BACKUP-RESTORE.md](BACKUP-RESTORE.md)). After the deployment, sign in as admin and check the changed screens.
 
 Release-specific steps after deployment:
 
