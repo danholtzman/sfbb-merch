@@ -107,6 +107,11 @@ p { color: var(--muted); line-height: 1.6; }
 .style-heading { display: flex; align-items: center; gap: 16px; }
 .style-heading h3 { margin: 0; margin-right: auto; font-size: 20px; }
 .style-heading > strong { font-size: 18px; }
+.style-meta { margin: 6px 0 16px; }
+.style-meta p { margin: 0; }
+.style-meta p + p { margin-top: 4px; }
+.style-facts { display: flex; flex-wrap: wrap; column-gap: 8px; font-size: 14px; }
+.style-facts span + span::before { content: "·"; margin-right: 8px; }
 .preview-selectors { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin: 24px 0 12px; }
 .preview-selectors label { display: grid; gap: 8px; color: var(--muted); font-size: 12px; }
 .style-previews { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }

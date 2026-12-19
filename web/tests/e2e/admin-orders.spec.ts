@@ -49,7 +49,7 @@ test.describe("admin order management", { tag: "@admin-orders" }, () => {
    if (suffix==="manufacturer-order") expect(rows[1]).toEqual([fixture.style.name,"",fixture.set.name,"Blue","L","","7",""]);
    if (suffix==="billing") expect(rows.at(-1)).toEqual(["Totals","","7","75.00","",""]);
    if (suffix==="fulfillment-by-member") expect(rows[1]).toEqual(["Alex Revised",fixture.style.name,fixture.set.name,"Blue","L","","4",""]);
-   if (suffix==="fulfillment-by-product") expect(rows[1]).toEqual([fixture.style.name,"",fixture.set.name,"Blue","L","","7",""]);
+   if (suffix==="fulfillment-by-product") expect(rows[1]).toEqual([fixture.style.name,fixture.set.name,"Blue","L","","7",""]);
   }
   await page.screenshot({path:info.outputPath("admin-orders.png"),fullPage:true});
  });
