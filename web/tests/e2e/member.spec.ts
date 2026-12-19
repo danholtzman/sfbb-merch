@@ -139,4 +139,27 @@ test.describe("size prices and pinned bag", { tag: "@member-ui" }, () => {
   const orders = (await (await request.get(`/api/admin/orders?seasonId=${fixture.season.id}`)).json()).data;
   expect(orders.find((o: { code: string }) => o.code === code).lines[0]).toMatchObject({ sizeLabel: "5XL", unitPriceCents: style.unitPriceCents + 300 });
  });
+ test("members can zoom in on a product preview, drag around it and switch sides", async ({ page, request }, info) => {
+  await memberFixture(request); await memberLogin(page);
+  const card = page.getByRole("article").first();
+  await card.getByRole("button", { name: /^Zoom in on .* front in / }).click();
+  const zoom = page.getByRole("dialog").filter({ has: page.getByTestId("zoom-frame") }); await expect(zoom).toBeVisible();
+  const frame = zoom.getByTestId("zoom-frame"); await expect(zoom.getByRole("img", { name: / front in / })).toBeVisible();
+  await expect(frame).toHaveAttribute("data-scale", "1.00"); await expect(zoom.getByRole("button", { name: "Zoom out" })).toBeDisabled();
+  // A tap zooms in on that spot, and a drag then moves the close-up without zooming back out.
+  const box = (await frame.boundingBox())!; await frame.click({ position: { x: box.width / 2, y: box.height / 3 } });
+  await expect(frame).toHaveAttribute("data-scale", "2.50"); await expect(zoom.getByText("250%", { exact: true })).toBeVisible();
+  const transform = () => zoom.locator(".zoom-content").evaluate(el => (el as HTMLElement).style.transform);
+  const before = await transform();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await page.mouse.down(); await page.mouse.move(box.x + box.width / 2 + 60, box.y + box.height / 2 + 40, { steps: 5 }); await page.mouse.up();
+  await expect(frame).toHaveAttribute("data-scale", "2.50"); expect(await transform()).not.toBe(before);
+  await page.screenshot({ path: info.outputPath("zoomed.png") });
+  await zoom.getByRole("button", { name: "Zoom in", exact: true }).click(); await expect(frame).toHaveAttribute("data-scale", "3.75");
+  await zoom.getByRole("button", { name: "Reset" }).click(); await expect(frame).toHaveAttribute("data-scale", "1.00");
+  await zoom.getByRole("button", { name: "Zoom in", exact: true }).click(); await zoom.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(zoom.getByRole("img", { name: / back in / })).toBeVisible(); await expect(frame).toHaveAttribute("data-scale", "1.00");
+  await zoom.getByRole("button", { name: "Close dialog" }).click(); await expect(zoom).toHaveCount(0);
+  // The card keeps the side last viewed in the zoom.
+  await expect(card.getByRole("img", { name: / back in / })).toBeVisible();
+ });
 });
