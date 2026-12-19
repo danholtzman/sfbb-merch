@@ -18,3 +18,6 @@ web/*.tsbuildinfo
 releases/
 
 __pycache__/
+
+# The Pi SSH destination used by scripts/deploy.sh
+.deploy-target
