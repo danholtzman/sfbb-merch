@@ -1,4 +1,4 @@
-:root { --blue: #1349df; --ink: #15191f; --muted: #71757c; --line: #e1e3e7; --paper: #f8f9fb; }
+:root { --blue: #1349df; --ink: #15191f; --muted: #71757c; --line: #e1e3e7; --paper: #f8f9fb; --art-bg: #3d424a; }
 * { box-sizing: border-box; }
 body { margin: 0; color: var(--ink); background: white; font-family: Arial, Helvetica, sans-serif; font-size: 14px; }
 button, input, select, textarea { font: inherit; }
@@ -164,6 +164,7 @@ p { color: var(--muted); line-height: 1.6; }
 .artwork-slots, .blank-photo-slots { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .artwork-slot { min-width: 0; }
 .artwork-slot img, .empty-upload { width: 100%; height: 160px; object-fit: contain; background-color: #eff1f5; border: 1px solid var(--line); border-radius: 5px; }
+.artwork-slot img { background-color: var(--art-bg); }
 .empty-upload { display: flex; align-items: center; justify-content: center; font-size: 12px; color: var(--muted); }
 .upload-field { margin-top: 14px; font-size: 12px; }
 .upload-field input { min-width: 0; font-weight: 400; padding: 8px; font-size: 11px; }
@@ -386,14 +387,14 @@ p { color: var(--muted); line-height: 1.6; }
 .gallery-upload:focus-within { outline: 2px solid var(--blue); outline-offset: 2px; }
 .gallery-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 16px; }
 .gallery-card { border: 1px solid var(--line); border-radius: 6px; padding: 12px; display: grid; gap: 6px; align-content: start; min-width: 0; }
-.gallery-card img { width: 100%; height: 160px; object-fit: contain; background-color: #eff1f5; border-radius: 4px; }
+.gallery-card img { width: 100%; height: 160px; object-fit: contain; background-color: var(--art-bg); border-radius: 4px; }
 .gallery-card h3 { margin: 4px 0 0; font-size: 15px; overflow-wrap: anywhere; }
 .gallery-card p { margin: 0; }
 .gallery-card-actions { display: flex; gap: 12px; }
 .gallery-card-actions .text-button { min-height: 32px; padding: 0; }
 .danger-text { color: #b42323; }
 .gallery-rename { display: grid; gap: 8px; }
-.gallery-delete-preview { width: 100%; max-height: 180px; object-fit: contain; background-color: #eff1f5; border-radius: 5px; }
+.gallery-delete-preview { width: 100%; max-height: 180px; object-fit: contain; background-color: var(--art-bg); border-radius: 5px; }
 .gallery-usage { margin: 0 0 12px; padding-left: 20px; font-size: 14px; }
 .design-rows { display: grid; gap: 14px; }
 .design-row { border: 1px solid var(--line); border-radius: 6px; padding: 14px; margin: 0; min-width: 0; }
@@ -428,7 +429,7 @@ p { color: var(--muted); line-height: 1.6; }
 .inline-confirm h4 { margin: 0 0 6px; }
 /* Compact artwork slot that opens the chooser */
 .picked-artwork { display: flex; gap: 12px; align-items: center; border: 1px solid var(--line); border-radius: 8px; padding: 8px; min-width: 0; }
-.artwork-picker .picked-artwork img { width: 72px; height: 72px; flex: none; object-fit: contain; background: #eff1f5; border: 0; border-radius: 5px; }
+.artwork-picker .picked-artwork img { width: 72px; height: 72px; flex: none; object-fit: contain; background: var(--art-bg); border: 0; border-radius: 5px; }
 .picked-artwork div { display: grid; gap: 2px; min-width: 0; }
 .picked-artwork strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
 .picker-actions { display: flex; gap: 14px; font-size: 13px; }
@@ -447,7 +448,7 @@ p { color: var(--muted); line-height: 1.6; }
 .chooser-sort select { min-height: 44px; width: auto; padding: 0 10px; }
 .chooser-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 12px; max-height: min(52vh, 520px); overflow: auto; padding: 3px; }
 .chooser-item, .chooser-upload { display: flex; flex-direction: column; gap: 4px; padding: 7px; border: 1px solid var(--line); border-radius: 8px; background: white; text-align: left; min-width: 0; cursor: pointer; font-size: 13px; }
-.chooser-item img { width: 100%; aspect-ratio: 1; object-fit: contain; background: #eff1f5; border-radius: 5px; }
+.chooser-item img { width: 100%; aspect-ratio: 1; object-fit: contain; background: var(--art-bg); border-radius: 5px; }
 .chooser-item strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chooser-item small, .chooser-upload small { color: var(--muted); font-size: 12px; font-weight: 400; }
 .chooser-item[aria-pressed="true"] { border: 3px solid var(--blue); padding: 5px; }
