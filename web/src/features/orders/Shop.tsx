@@ -7,6 +7,7 @@ import { useBag } from "./BagProvider";
 import { CompositePreview } from "../artwork/ShirtComposite";
 import { formatUsd } from "../../domain/money";
 import { checkPersonalization } from "../merch-types/personalization";
+import { ImageZoomDialog } from "./ImageZoom";
 export function displayDate(date: string) { return new Intl.DateTimeFormat("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" }).format(new Date(`${date}T00:00:00Z`)); }
 export function Shop({ initial }: { initial: ShopData }) {
  const bag = useBag();
@@ -36,10 +37,10 @@ export function Shop({ initial }: { initial: ShopData }) {
  </section>;
 }
 function Product({ style, data, hidden = false }: { style: StyleView; data: ShopData; hidden?: boolean }) {
- const bag = useBag(); const [colorId, setColorId] = useState(style.colors[0]?.id ?? ""), [designId, setDesignId] = useState(style.designs[0]?.id ?? ""), [sizeId, setSizeId] = useState(""), [personalization, setPersonalization] = useState(""), [quantity, setQuantity] = useState("1"), [side, setSide] = useState<Side>("front"), [error, setError] = useState(""), [message, setMessage] = useState("");
+ const bag = useBag(); const [colorId, setColorId] = useState(style.colors[0]?.id ?? ""), [designId, setDesignId] = useState(style.designs[0]?.id ?? ""), [sizeId, setSizeId] = useState(""), [personalization, setPersonalization] = useState(""), [quantity, setQuantity] = useState("1"), [side, setSide] = useState<Side>("front"), [error, setError] = useState(""), [message, setMessage] = useState(""), [zooming, setZooming] = useState(false);
  const color = style.colors.find(c => c.id === colorId) ?? style.colors[0], design = style.supportsArtwork ? style.designs.find(d => d.id === designId) ?? style.designs[0] : null;
  const range = priceRange(style), variesBySize = range.min !== range.max;
- const hasBack=!!color && !!style.backPhotoColorIds?.includes(color.id), previewSide=side === "back" && hasBack ? "back" : "front";
+ const hasBack=!!color && !!style.backPhotoColorIds?.includes(color.id), previewSide=side === "back" && hasBack ? "back" : "front", sides=hasBack ? ["front","back"] as const : ["front"] as const;
  function add() {
   setError(""); setMessage(""); const size = style.sizes.find(s => s.id === sizeId), qty = Number(quantity);
   if (!size) { setError("Select your size before adding this item."); return; }
@@ -51,7 +52,7 @@ function Product({ style, data, hidden = false }: { style: StyleView; data: Shop
   catch (e) { setError((e as Error).message); }
  }
  return <article className="product" aria-label={style.name} hidden={hidden}>
-  <div className="product-image">{color && design !== undefined && <CompositePreview styleId={style.id} designId={design?.id ?? null} colorId={color.id} side={previewSide} revision={data.season?.version ?? 0} label={`${style.name} ${previewSide} in ${color.name}`} />}<div className="shirt-view-toggle" aria-label="Product view">{(hasBack ? ["front","back"] as const : ["front"] as const).map(s => <button key={s} aria-pressed={previewSide === s} onClick={() => setSide(s)}>{s === "front" ? "Front" : "Back"}</button>)}</div></div>
+  <div className="product-image">{color && design !== undefined && <><CompositePreview styleId={style.id} designId={design?.id ?? null} colorId={color.id} side={previewSide} revision={data.season?.version ?? 0} label={`${style.name} ${previewSide} in ${color.name}`} /><button type="button" className="zoom-trigger" aria-label={`Zoom in on ${style.name} ${previewSide} in ${color.name}`} onClick={() => setZooming(true)}><span aria-hidden="true"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="7" cy="7" r="5" /><path d="m11 11 4 4M7 5v4M5 7h4" /></svg>Zoom</span></button></>}<div className="shirt-view-toggle" aria-label="Product view">{sides.map(s => <button key={s} aria-pressed={previewSide === s} onClick={() => setSide(s)}>{s === "front" ? "Front" : "Back"}</button>)}</div></div>
   <span className="product-type">{style.typeName}</span><div className="product-head"><h3>{style.name}</h3><strong>{variesBySize ? `From ${formatUsd(range.min)}` : formatUsd(range.min)}</strong></div><p>{style.description}</p>
   <div className="color-row" role="group" aria-label="Color">{style.colors.map(c => <button key={c.id} className="swatch" style={{ backgroundColor: c.hex }} aria-label={c.name} aria-pressed={color?.id === c.id} onClick={() => setColorId(c.id)} />)}<span>{color?.name}</span></div>
   {style.supportsArtwork && style.designs.length > 1 && <label className="product-design">Design<select value={design?.id ?? ""} onChange={e => setDesignId(e.target.value)}>{style.designs.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}</select></label>}
@@ -59,5 +60,6 @@ function Product({ style, data, hidden = false }: { style: StyleView; data: Shop
   <div className="product-controls"><select aria-label="Size" value={sizeId} onChange={e => setSizeId(e.target.value)}><option value="">Select your size</option>{style.sizes.map(s => <option key={s.id} value={s.id}>{variesBySize ? `${s.label} · ${formatUsd(sizePrice(style, s))}` : s.label}</option>)}</select><label className="product-quantity">Qty<input type="number" min="1" max="2147483647" step="1" inputMode="numeric" value={quantity} onChange={e => setQuantity(e.target.value)} /></label><button className="add-button" disabled={!bag.ready || (!data.open && !data.preview)} onClick={add}>Add +</button></div>
   {style.manufacturerUrl && <p><a href={style.manufacturerUrl} target="_blank" rel="noopener noreferrer">View manufacturer details ↗</a></p>}
   {error && <p className="form-error" role="alert">{error}</p>}<span className="add-message" role="status">{message}</span>
+  {zooming && color && design !== undefined && <ImageZoomDialog title={style.name} preview={{ styleId: style.id, designId: design?.id ?? null, colorId: color.id, colorName: color.name, revision: data.season?.version ?? 0 }} side={previewSide} sides={sides} onSide={setSide} onClose={() => setZooming(false)} />}
  </article>;
 }
