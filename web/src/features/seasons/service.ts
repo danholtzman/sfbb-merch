@@ -63,7 +63,7 @@ export function createSeasonService(client: PrismaClient = db) {
         const { name, opensOn, closesOn, announcement } = input;
         const season = await tx.season.create({ data: { name, opensOn, closesOn, announcement } });
         for (const style of source?.styles ?? []) {
-          const copy = await tx.merchandiseStyle.create({ data: { seasonId: season.id, name: style.name, description: style.description, manufacturerUrl: style.manufacturerUrl, unitPriceCents: style.unitPriceCents, cut: style.cut, typeId: style.typeId, personalizable: style.personalizable, personalizationLabel: style.personalizationLabel, personalizationMaxLength: style.personalizationMaxLength, personalizationRequired: style.personalizationRequired, position: style.position } });
+          const copy = await tx.merchandiseStyle.create({ data: { seasonId: season.id, name: style.name, description: style.description, manufacturerUrl: style.manufacturerUrl, productCode: style.productCode, unitPriceCents: style.unitPriceCents, cut: style.cut, typeId: style.typeId, personalizable: style.personalizable, personalizationLabel: style.personalizationLabel, personalizationMaxLength: style.personalizationMaxLength, personalizationRequired: style.personalizationRequired, position: style.position } });
           const colors = new Map<string, string>();
           for (const color of style.colors) {
             const newColor = await tx.styleColor.create({ data: { styleId: copy.id, name: color.name, normalizedName: color.normalizedName, hex: color.hex, position: color.position } }); colors.set(color.id, newColor.id);

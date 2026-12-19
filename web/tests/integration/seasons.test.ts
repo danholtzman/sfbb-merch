@@ -77,7 +77,7 @@ describe("season mutations", () => {
   });
   it("copies definitions/photos/designs with new IDs, no artwork by default; explicit reuse keeps gallery artwork and maps placements without orders", async () => {
     const c = await ready();
-    await database.client.merchandiseStyle.update({ where: { id: c.style.id }, data: { manufacturerUrl: "https://example.com/tee" } });
+    await database.client.merchandiseStyle.update({ where: { id: c.style.id }, data: { manufacturerUrl: "https://example.com/tee", productCode: "G500" } });
     await database.client.blankPhoto.create({ data: { styleId: c.style.id, colorId: c.color.id, scopeKey: c.color.id, side: "back", assetId: c.asset.id } });
     await database.client.placement.create({ data: { styleId: c.style.id, designId: c.design.id, colorId: c.color.id, scopeKey: c.color.id, side: "back", x: 50, y: 40, width: 30, rotation: 5 } });
     await database.client.order.create({ data: { seasonId: c.season.id, fullName: "Test", code: "ABC123", lines: { create: lineData(c) } } });
@@ -85,7 +85,7 @@ describe("season mutations", () => {
       const copy = await service.createSeason(ctx, { ...input, copyFromSeasonId: c.season.id, reuseArtwork });
       const style = await database.client.merchandiseStyle.findFirstOrThrow({ where: { seasonId: copy.id }, include: { colors: true, sizes: true, blankPhotos: true, placements: true, designs: true } });
       expect(style.id).not.toBe(c.style.id);
-      expect(style).toMatchObject({ name: c.style.name, manufacturerUrl: "https://example.com/tee", unitPriceCents: 2510, cut: "classic" });
+      expect(style).toMatchObject({ name: c.style.name, manufacturerUrl: "https://example.com/tee", productCode: "G500", unitPriceCents: 2510, cut: "classic" });
       expect(style.colors[0].id).not.toBe(c.color.id);
       expect(style.sizes[0].id).not.toBe(c.size.id);
       expect(style.blankPhotos.find(p => p.colorId !== null)).toMatchObject({ assetId: c.asset.id, colorId: style.colors[0].id, scopeKey: style.colors[0].id });
