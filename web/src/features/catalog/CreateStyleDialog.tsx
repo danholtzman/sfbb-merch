@@ -18,7 +18,7 @@ import { SizeRows, nextSizeName, type SizeDraft } from "./SizeRows";
 import { DEFAULT_DESIGN_NAME } from "../artwork/designs";
 import { createStyleSchema, parseCatalog, validateColorNames, validateSizeLabels } from "./colors";
 import { PersonalizationFields, blankPersonalization, personalizationDraft, personalizationInput, type PersonalizationDraft } from "./PersonalizationFields";
-const defaults = { name: "", description: "", manufacturerUrl: "", price: "25" };
+const defaults = { name: "", description: "", manufacturerUrl: "", productCode: "", price: "25" };
 const defaultSizes = (): SizeDraft[] => ["XS", "S", "M", "L", "XL", "2XL", "3XL"].map(label => ({ key: label, label, price: "" }));
 const defaultColors = (): ColorDraft[] => [{ key: "initial", name: "Band blue", hex: "#1349DF" }];
 const defaultDesigns = (): DesignDraft[] => [{ key: "initial", name: DEFAULT_DESIGN_NAME, frontArtworkId: null, backArtworkId: null }];
@@ -47,7 +47,7 @@ export function CreateStyleDialog({ types, styles, seasonId, csrfToken, onClose,
   setTemplate(id); setPhotos({});
   const style = styles.find(s => s.id === id);
   if (!style) { setValues(defaults); setColors(defaultColors()); setSizes(defaultSizes()); setPersonalization(blankPersonalization); setDesigns(defaultDesigns()); return; }
-  setValues({ name: style.name, description: style.description, manufacturerUrl: style.manufacturerUrl, price: (style.unitPriceCents / 100).toFixed(2) });
+  setValues({ name: style.name, description: style.description, manufacturerUrl: style.manufacturerUrl, productCode: style.productCode, price: (style.unitPriceCents / 100).toFixed(2) });
   setSizes(style.sizes.map(s => ({ key: s.id, label: s.label, price: s.priceCents == null ? "" : (s.priceCents / 100).toFixed(2) })));
   setColors(style.colors.map(c => ({ key: c.id, name: c.name, hex: c.hex }))); setPersonalization(personalizationDraft(style.personalization));
   setDesigns(style.designs.length ? style.designs.map(d => ({ key: d.id, name: d.name, frontArtworkId: d.frontArtworkId, backArtworkId: d.backArtworkId, frontAssetId: d.frontAssetId, backAssetId: d.backAssetId })) : defaultDesigns());
@@ -55,7 +55,7 @@ export function CreateStyleDialog({ types, styles, seasonId, csrfToken, onClose,
  async function submit(event: FormEvent) {
   event.preventDefault(); if (!type) return; setBusy(true); setError(null);
   try {
-   const input = { name: values.name, description: values.description, manufacturerUrl: values.manufacturerUrl, unitPriceCents: parseUsd(values.price), typeId: type.id, ...personalizationInput(personalization), colors: colors.map(({ name, hex }) => ({ name, hex })), sizes: sizes.map(s => ({ label: s.label.trim(), priceCents: s.price.trim() === "" ? null : parseUsd(s.price.trim()) })), designs: type.supportsArtwork ? designs.map(({ name, frontArtworkId, backArtworkId }) => ({ name, frontArtworkId, backArtworkId })) : [], ...(styles.some(s => s.id === template) ? { templateStyleId: template } : {}) };
+   const input = { name: values.name, description: values.description, manufacturerUrl: values.manufacturerUrl, productCode: values.productCode, unitPriceCents: parseUsd(values.price), typeId: type.id, ...personalizationInput(personalization), colors: colors.map(({ name, hex }) => ({ name, hex })), sizes: sizes.map(s => ({ label: s.label.trim(), priceCents: s.price.trim() === "" ? null : parseUsd(s.price.trim()) })), designs: type.supportsArtwork ? designs.map(({ name, frontArtworkId, backArtworkId }) => ({ name, frontArtworkId, backArtworkId })) : [], ...(styles.some(s => s.id === template) ? { templateStyleId: template } : {}) };
    parseCatalog(createStyleSchema, input); validateColorNames(input.colors); validateSizeLabels(input.sizes);
    const blankPhotos: Array<{ colorPosition: number; side: "front" | "back"; assetId: string }> = [];
    for (const [colorPosition, color] of colors.entries()) for (const side of ["front", "back"] as const) {
@@ -81,6 +81,7 @@ export function CreateStyleDialog({ types, styles, seasonId, csrfToken, onClose,
   <label>Merchandise name<input autoFocus required maxLength={60} value={values.name} onChange={e => setValues({ ...values, name: e.target.value })} /></label>
   <label>Description<input maxLength={160} value={values.description} onChange={e => setValues({ ...values, description: e.target.value })} /></label>
   <label>Manufacturer URL (optional)<input type="url" maxLength={2048} placeholder="https://" value={values.manufacturerUrl} onChange={e => setValues({ ...values, manufacturerUrl: e.target.value })} /></label>
+  <label>Product code (optional)<input maxLength={60} placeholder="SKU or style number" value={values.productCode} onChange={e => setValues({ ...values, productCode: e.target.value })} /></label>
   <PersonalizationFields draft={personalization} onChange={setPersonalization} />
   {type.supportsArtwork && <DesignRows rows={designs} gallery={gallery.items} itemName={values.name} seasonId={seasonId} onUpload={file => gallery.upload(file)}
    onChange={(row, patch) => setDesigns(current => current.map(d => d.key === row.key ? { ...d, ...patch } : d))}

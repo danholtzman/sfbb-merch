@@ -74,6 +74,8 @@ model MerchandiseStyle {
   name           String
   description    String
   manufacturerUrl String           @default("")
+  /// The manufacturer's product code (SKU or style number), for placing orders. Admin-only.
+  productCode    String            @default("")
   unitPriceCents Int
   cut            Cut
   personalizable           Boolean @default(false)

@@ -31,7 +31,7 @@ export function AdminOrders({ season, csrfToken, onOrdersChanged }: { season: Se
    ["billing","Billing CSV","One row per order: full name, order code, item total, amount owed, comments, and a blank Paid? checklist. Excludes cancelled orders."],
    ["member-delivery","Fulfillment by customer CSV","Item variants grouped by customer, with personalization, quantities, and a blank Fulfilled checklist."],
    ["product-delivery","Fulfillment by product CSV","Quantities grouped by merchandise and design, sorted by color and size, with personalization and a blank Fulfilled checklist."],
-   ["manufacturer-order","Manufacturer ordering CSV","Total quantities per item variant and personalization, with a blank Ordered? checklist. Excludes cancelled orders."]
+   ["manufacturer-order","Manufacturer ordering CSV","Total quantities per item variant and personalization, with each item’s product code and a blank Ordered? checklist. Excludes cancelled orders."]
   ] as const).map(([report,label,description])=><div key={report}><button className="secondary" aria-busy={exporting===report} disabled={exporting!==null || !orders} onClick={()=>void download(report)}>↓ {label}</button><p>{description}</p></div>)}</div>
   <div className="table-toolbar"><h2>Member orders</h2><input aria-label="Search orders" placeholder="Search member or order code" maxLength={128} value={search} onChange={e=>setSearch(e.target.value)} /></div>
   {!dialog && <ErrorMessage error={error} />}
