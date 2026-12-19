@@ -3,7 +3,7 @@ import credentials from "../fixtures/credentials.json" with { type: "json" };
 
 test("shared member login, Show/Hide and server logout", async ({ page, context }, testInfo) => {
   await page.goto("/login");
-  await expect(page.getByRole("heading", { name: "Welcome, band." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Sign in", level: 1 })).toBeVisible();
   await expect(page.getByText(/Try the mockup accounts|band2026|admin2026|Create account|Sign up/i)).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath("login.png"), fullPage: true });
   await page.getByLabel("Username", { exact: true }).fill("user");
