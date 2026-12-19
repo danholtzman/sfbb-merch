@@ -152,3 +152,19 @@ it("returns back-photo availability after creating a style with optional per-col
  expect(both.backPhotoColorIds).toEqual([both.colors[0].id]);
  expect((await service.getCatalog(ctx,c.season.id)).styles.find(s=>s.id===both.id)?.backPhotoColorIds).toEqual([both.colors[0].id]);
 });
+it("lists product photos per color and removes them, keeping a published season's front photos", async () => {
+  const c = await seedCatalog(database.client), asset = await database.client.asset.create({ data: { mime: "image/jpeg", width: 30, height: 40, byteSize: 100, storageKey: `${randomUUID()}.jpg`, sha256: "e".repeat(64) } });
+  for (const side of ["front", "back"] as const) await database.client.blankPhoto.create({ data: { styleId: c.style.id, colorId: c.color.id, scopeKey: c.color.id, side, assetId: asset.id } });
+  const listed = (await service.getCatalog(ctx, c.season.id)).styles[0];
+  expect(listed.photos).toEqual(expect.arrayContaining([{ colorId: c.color.id, side: "front", assetId: asset.id }, { colorId: c.color.id, side: "back", assetId: asset.id }]));
+  const style = await service.removeBlankPhoto(ctx, c.style.id, 1, c.color.id, "back");
+  expect(style).toMatchObject({ version: 2, photos: [{ side: "front" }], backPhotoColorIds: [] });
+  await expect(service.removeBlankPhoto(ctx, c.style.id, 1, c.color.id, "front")).rejects.toMatchObject({ code: "STALE_VERSION" });
+  await expect(service.removeBlankPhoto(ctx, c.style.id, 2, randomUUID(), "front")).rejects.toMatchObject({ code: "INVALID_COLOR" });
+  await database.client.season.update({ where: { id: c.season.id }, data: { lifecycle: "PUBLISHED" } });
+  await expect(service.removeBlankPhoto(ctx, c.style.id, 2, c.color.id, "front")).rejects.toMatchObject({ code: "PHOTO_REQUIRED", status: 409 });
+});
+it("adds merchandise without a placeholder shape", async () => {
+  const c = await seedCatalog(database.client), { cut: _cut, ...rest } = input; void _cut;
+  expect(await service.createStyle(ctx, c.season.id, rest)).toMatchObject({ cut: "classic" });
+});

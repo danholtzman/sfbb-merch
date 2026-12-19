@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import { readFile, mkdir, symlink } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import sharp from "sharp";
-import { testDatabase, seedCatalog, lineData } from "../fixtures/database";
+import { testDatabase, seedCatalog, lineData, productPhotos } from "../fixtures/database";
 import { createAssetStore } from "../../src/features/artwork/assets";
 import { createArtworkService, artworkName } from "../../src/features/artwork/service";
 import { createCatalogService } from "../../src/features/catalog/service";
@@ -98,6 +98,7 @@ it("adds, lists, renames and deletes gallery artwork, clearing it from designs",
 it("published seasons keep their front artwork but may lose back artwork", async () => {
  const c = await seedCatalog(database.client), front = await service.addArtwork(ctx, (await store.storeImage(ctx, await png(), "artwork")).id, "Front"), back = await service.addArtwork(ctx, (await store.storeImage(ctx, await png(), "artwork")).id, "Back");
  await database.client.design.update({ where: { id: c.design.id }, data: { frontArtworkId: front.id, backArtworkId: back.id } });
+ await productPhotos(database.client, c.style.id);
  await createSeasonService(database.client).publishSeason(ctx, c.season.id, 1);
  await expect(service.deleteArtwork(ctx, front.id)).rejects.toMatchObject({ code: "ARTWORK_IN_USE", status: 409 });
  await expect(service.deleteArtwork({ ...ctx, actor: { ...ctx.actor, role: "member" } }, back.id)).rejects.toMatchObject({ status: 403 });

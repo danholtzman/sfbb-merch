@@ -61,6 +61,15 @@ export function imageUpload(request: Request, params: Promise<{ id: string; side
   return jsonData((await createCatalogService().getCatalog(ctx, style.seasonId)).styles.find(s => s.id === id));
  });
 }
+/** Removes a product photo (JSON expectedVersion, colorId). */
+export function blankPhotoRemoval(request: Request, params: Promise<{ id: string; side: string }>) {
+ return apiResponse(async () => {
+  const ctx = await requireActor(request, "admin"); await authorizeMutation(request, ctx);
+  const { id, side: rawSide } = await params; parseCatalog(idSchema, id); const side = parseCatalog(sideSchema, rawSide);
+  const input = parseCatalog(z.strictObject({ expectedVersion: versionSchema, colorId: idSchema.nullable() }), await readSmallJson(request));
+  return jsonData(await createCatalogService().removeBlankPhoto(ctx, id, input.expectedVersion, input.colorId, side));
+ });
+}
 export function draftBlankUpload(request: Request) {
  return apiResponse(async () => {
   const ctx = await requireActor(request, "admin"); await authorizeMutation(request, ctx);

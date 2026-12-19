@@ -2,21 +2,22 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Modal } from "../../components/Modal";
 import { parseUsd } from "../../domain/money";
-import { ColorRows, type ColorDraft } from "./ColorRows";
+import { ColorRows, nextColorName, type ColorDraft } from "./ColorRows";
 import { ErrorMessage, type SeasonError } from "../seasons/SeasonDialog";
 import { catalogRequest } from "./api";
 import type { CatalogStyle } from "./service";
 import type { MerchTypeView } from "../../domain/types";
-import { cutLabels, cuts } from "../merch-types/personalization";
 import { artworkSummary } from "../merch-types/MerchTypesDialog";
-import { DraftBlankPhotos, type DraftPhotos } from "./DraftBlankPhotos";
+import { PhotoSlot } from "./PhotoSlot";
+type DraftPhoto = { file: File; url: string };
+type DraftPhotos = Record<string, Partial<Record<"front" | "back", DraftPhoto>>>;
 import { uploadImage } from "../artwork/UploadField";
 import { useGallery } from "../artwork/gallery-client";
 import { DesignRows, nextDesignName, type DesignDraft } from "./DesignRows";
 import { DEFAULT_DESIGN_NAME } from "../artwork/designs";
 import { createStyleSchema, parseCatalog, validateColorNames } from "./colors";
 import { PersonalizationFields, blankPersonalization, personalizationDraft, personalizationInput, type PersonalizationDraft } from "./PersonalizationFields";
-const defaults = { name: "", description: "", manufacturerUrl: "", price: "25", cut: "classic", sizes: "XS, S, M, L, XL, 2XL, 3XL" };
+const defaults = { name: "", description: "", manufacturerUrl: "", price: "25", sizes: "XS, S, M, L, XL, 2XL, 3XL" };
 const defaultColors = (): ColorDraft[] => [{ key: "initial", name: "Band blue", hex: "#1349DF" }];
 const defaultDesigns = (): DesignDraft[] => [{ key: "initial", name: DEFAULT_DESIGN_NAME, frontArtworkId: null, backArtworkId: null }];
 /** Adding merchandise starts with its type; the type decides whether artwork applies. */
@@ -44,14 +45,14 @@ export function CreateStyleDialog({ types, styles, seasonId, csrfToken, onClose,
   setTemplate(id); setPhotos({});
   const style = styles.find(s => s.id === id);
   if (!style) { setValues(defaults); setColors(defaultColors()); setPersonalization(blankPersonalization); setDesigns(defaultDesigns()); return; }
-  setValues({ name: style.name, description: style.description, manufacturerUrl: style.manufacturerUrl, price: (style.unitPriceCents / 100).toFixed(2), cut: style.cut, sizes: style.sizes.map(s => s.label).join(", ") });
+  setValues({ name: style.name, description: style.description, manufacturerUrl: style.manufacturerUrl, price: (style.unitPriceCents / 100).toFixed(2), sizes: style.sizes.map(s => s.label).join(", ") });
   setColors(style.colors.map(c => ({ key: c.id, name: c.name, hex: c.hex }))); setPersonalization(personalizationDraft(style.personalization));
   setDesigns(style.designs.length ? style.designs.map(d => ({ key: d.id, name: d.name, frontArtworkId: d.frontArtworkId, backArtworkId: d.backArtworkId, frontAssetId: d.frontAssetId, backAssetId: d.backAssetId })) : defaultDesigns());
  }
  async function submit(event: FormEvent) {
   event.preventDefault(); if (!type) return; setBusy(true); setError(null);
   try {
-   const input = { name: values.name, description: values.description, manufacturerUrl: values.manufacturerUrl, unitPriceCents: parseUsd(values.price), cut: values.cut, typeId: type.id, ...personalizationInput(personalization), colors: colors.map(({ name, hex }) => ({ name, hex })), sizes: values.sizes.split(",").map(s => s.trim()).filter(Boolean), designs: type.supportsArtwork ? designs.map(({ name, frontArtworkId, backArtworkId }) => ({ name, frontArtworkId, backArtworkId })) : [], ...(styles.some(s => s.id === template) ? { templateStyleId: template } : {}) };
+   const input = { name: values.name, description: values.description, manufacturerUrl: values.manufacturerUrl, unitPriceCents: parseUsd(values.price), typeId: type.id, ...personalizationInput(personalization), colors: colors.map(({ name, hex }) => ({ name, hex })), sizes: values.sizes.split(",").map(s => s.trim()).filter(Boolean), designs: type.supportsArtwork ? designs.map(({ name, frontArtworkId, backArtworkId }) => ({ name, frontArtworkId, backArtworkId })) : [], ...(styles.some(s => s.id === template) ? { templateStyleId: template } : {}) };
    parseCatalog(createStyleSchema, input); validateColorNames(input.colors);
    const blankPhotos: Array<{ colorPosition: number; side: "front" | "back"; assetId: string }> = [];
    for (const [colorPosition, color] of colors.entries()) for (const side of ["front", "back"] as const) {
@@ -79,17 +80,20 @@ export function CreateStyleDialog({ types, styles, seasonId, csrfToken, onClose,
   <label>Manufacturer URL (optional)<input type="url" maxLength={2048} placeholder="https://" value={values.manufacturerUrl} onChange={e => setValues({ ...values, manufacturerUrl: e.target.value })} /></label>
   <label>Price ($)<input type="number" min="0" step="0.01" required value={values.price} onChange={e => setValues({ ...values, price: e.target.value })} /></label>
   <PersonalizationFields draft={personalization} onChange={setPersonalization} />
-  {type.supportsArtwork && <DesignRows rows={designs} gallery={gallery.items} onUpload={file => gallery.upload(file)}
+  {type.supportsArtwork && <DesignRows rows={designs} gallery={gallery.items} itemName={values.name} seasonId={seasonId} onUpload={file => gallery.upload(file)}
    onChange={(row, patch) => setDesigns(current => current.map(d => d.key === row.key ? { ...d, ...patch } : d))}
    onAdd={() => setDesigns(current => [...current, { key: crypto.randomUUID(), name: nextDesignName(current), frontArtworkId: null, backArtworkId: null }])}
    onRemove={row => setDesigns(current => current.filter(d => d.key !== row.key))} />}
-  <section className="form-section"><h3>Options</h3>
-   <ColorRows rows={colors} setRows={setColors} />
-   <label>Sizes<input required maxLength={1000} value={values.sizes} onChange={e => setValues({ ...values, sizes: e.target.value })} /></label><p className="field-help">Separate labels with commas, such as Youth S or 4XL. Use “One size” for items without sizes.</p>
-   <label>Placeholder shape<select value={values.cut} onChange={e => setValues({ ...values, cut: e.target.value })}>{cuts.map(cut => <option key={cut} value={cut}>{cutLabels[cut]}</option>)}</select></label>
-   <p className="field-help">The placeholder shape shows until real blank product photos are uploaded.</p>
+  <section className="form-section"><h3>Colors and product photos</h3>
+   <ColorRows rows={colors} onEdit={(row, patch) => setColors(current => current.map(c => c.key === row.key ? { ...c, ...patch } : c))}
+    onAdd={() => setColors(current => [...current, { key: crypto.randomUUID(), name: nextColorName(current), hex: "#1349DF" }])}
+    onRemove={row => { for (const side of ["front", "back"] as const) changePhoto(row.key, side, null); setColors(current => current.filter(c => c.key !== row.key)); }}
+    photos={row => <div className="color-photos">{(["front", "back"] as const).map(side => <PhotoSlot key={side} colorName={row.name} side={side} url={photos[row.key]?.[side]?.url ?? null} required={side === "front" || (type.supportsArtwork && designs.some(d => d.backArtworkId))} onFile={file => changePhoto(row.key, side, file)} onRemove={() => changePhoto(row.key, side, null)} />)}</div>} />
+   <p className="field-help">Product photos can also be added later in Manage merchandise. Front photos are needed before the season is published.</p>
   </section>
-  <DraftBlankPhotos colors={colors} photos={photos} onChange={changePhoto} supportsArtwork={type.supportsArtwork} />
+  <section className="form-section"><h3>Sizes</h3>
+   <label>Sizes<input required maxLength={1000} value={values.sizes} onChange={e => setValues({ ...values, sizes: e.target.value })} /></label><p className="field-help">Separate labels with commas, such as Youth S or 4XL. Use “One size” for items without sizes.</p>
+  </section>
  </fieldset><ErrorMessage error={error} /><div className="dialog-actions"><button className="primary" disabled={busy} type="submit">{busy ? "Adding…" : "Add merchandise"}</button><button className="secondary" type="button" disabled={busy} onClick={() => setType(null)}>Back</button></div>
  </form></Modal>;
 }

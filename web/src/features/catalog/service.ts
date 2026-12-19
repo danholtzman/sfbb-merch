@@ -9,12 +9,14 @@ import { colorsSchema, createStyleSchema, designInputSchema, styleDetailsSchema,
 import { designInclude, designView, DEFAULT_DESIGN_NAME } from "../artwork/designs";
 import { backPhotoColorIds } from "../artwork/photo-sides";
 import { personalizationData, personalizationOf } from "../merch-types/personalization";
-const include = { type: true, colors: { orderBy: { position: "asc" } }, sizes: { orderBy: { position: "asc" } }, designs: designInclude, orderLines: { select: { colorId: true, designId: true } }, blankPhotos: { select: { side: true, colorId: true } } } as const;
+const include = { type: true, colors: { orderBy: { position: "asc" } }, sizes: { orderBy: { position: "asc" } }, designs: designInclude, orderLines: { select: { colorId: true, designId: true } }, blankPhotos: { select: { side: true, colorId: true, assetId: true } } } as const;
 type LoadedStyle = Prisma.MerchandiseStyleGetPayload<{ include: typeof include }>;
-export type CatalogStyle = StyleView & { orderedColorIds: string[]; orderedDesignIds: string[]; removedColorIds?: string[]; removedDesignIds?: string[] };
+/** A product photo: colorId null applies to every color. */
+export type StylePhoto = { colorId: string | null; side: "front" | "back"; assetId: string };
+export type CatalogStyle = StyleView & { photos: StylePhoto[]; orderedColorIds: string[]; orderedDesignIds: string[]; removedColorIds?: string[]; removedDesignIds?: string[] };
 export type CatalogSnapshot = { styles: CatalogStyle[] };
 function view(style: LoadedStyle): CatalogStyle {
- return { id: style.id, seasonId: style.seasonId, name: style.name, description: style.description, manufacturerUrl: style.manufacturerUrl, unitPriceCents: style.unitPriceCents, cut: style.cut, typeId: style.typeId, typeName: style.type.name, supportsArtwork: style.type.supportsArtwork, personalization: personalizationOf(style), version: style.version, colors: style.colors.map(c => ({ id: c.id, name: c.name, hex: c.hex, position: c.position })), sizes: style.sizes.map(s => ({ id: s.id, label: s.label, position: s.position })), designs: style.designs.map(designView), backPhotoColorIds: backPhotoColorIds(style.colors,style.blankPhotos), orderedColorIds: [...new Set(style.orderLines.map(l => l.colorId))], orderedDesignIds: [...new Set(style.orderLines.flatMap(l => l.designId ? [l.designId] : []))] };
+ return { id: style.id, seasonId: style.seasonId, name: style.name, description: style.description, manufacturerUrl: style.manufacturerUrl, unitPriceCents: style.unitPriceCents, cut: style.cut, typeId: style.typeId, typeName: style.type.name, supportsArtwork: style.type.supportsArtwork, personalization: personalizationOf(style), version: style.version, colors: style.colors.map(c => ({ id: c.id, name: c.name, hex: c.hex, position: c.position })), sizes: style.sizes.map(s => ({ id: s.id, label: s.label, position: s.position })), designs: style.designs.map(designView), backPhotoColorIds: backPhotoColorIds(style.colors,style.blankPhotos), photos: style.blankPhotos.map(p => ({ colorId: p.colorId, side: p.side, assetId: p.assetId })), orderedColorIds: [...new Set(style.orderLines.map(l => l.colorId))], orderedDesignIds: [...new Set(style.orderLines.flatMap(l => l.designId ? [l.designId] : []))] };
 }
 function admin(ctx: RequestContext) { if (ctx.actor.role !== "admin") throw new AppError("FORBIDDEN", 403, "Administrator access is required."); }
 async function season(tx: DbTransaction, id: string) {
@@ -161,6 +163,17 @@ export function createCatalogService(client: PrismaClient = db) {
     // Placements for the design cascade; its gallery artwork stays in the gallery.
     assertVersionWrite((await tx.design.deleteMany({ where: { id, version } })).count);
     await publishedCheck(tx, style.seasonId); return { ...await bump(tx, style), removedDesignIds: [id] };
+   }, client);
+  },
+  /** Removes one product photo (colorId null: the photo shared by every color). */
+  async removeBlankPhoto(ctx: RequestContext, id: string, version: number, colorId: string | null, side: "front" | "back"): Promise<CatalogStyle> {
+   admin(ctx); if (colorId !== null) parseCatalog(idSchema, colorId);
+   return withTransaction(async tx => {
+    const style = await current(tx, id, version);
+    if (colorId && !style.colors.some(c => c.id === colorId)) throw new AppError("INVALID_COLOR", 422, "The color does not belong to this merchandise.");
+    if (side === "front" && (await season(tx, style.seasonId)).lifecycle === "PUBLISHED") throw new AppError("PHOTO_REQUIRED", 409, "A published season needs a front photo for every color. Upload a new photo to replace this one.");
+    await tx.blankPhoto.deleteMany({ where: { styleId: id, side, scopeKey: colorId ?? "all" } });
+    await publishedCheck(tx, style.seasonId); return bump(tx, style);
    }, client);
   },
   async deleteStyle(ctx: RequestContext, id: string, version: number): Promise<void> {

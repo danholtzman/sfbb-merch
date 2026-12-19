@@ -20,10 +20,20 @@ export async function memberFixture(request: APIRequestContext) {
   const response = await request.post("/api/admin/artwork", { headers, multipart: { file: { name: `${side}.png`, mimeType: "image/png", buffer: png } } }); expect(response.status()).toBe(200); artwork[side] = (await response.json()).data.id;
  }
  const designed = await request.patch(`/api/admin/designs/${set.id}`, { headers, data: { expectedVersion: set.version, name: set.name, frontArtworkId: artwork.front, backArtworkId: artwork.back } }); expect(designed.status()).toBe(200);
- const style = (await designed.json()).data;
+ const style = await uploadProductPhotos(request, headers, (await designed.json()).data);
  const latest = (await (await request.get("/api/admin/seasons")).json()).data.find((s: { id: string }) => s.id === season.id);
  expect((await request.post(`/api/admin/seasons/${season.id}/publish`, { headers, data: { expectedVersion: latest.version } })).status()).toBe(200);
  return { season, style, set, headers, artwork };
+}
+/** Uploads front and back product photos that every color of the item shares, and returns the updated item. */
+export async function uploadProductPhotos<T extends { id: string; version: number }>(request: APIRequestContext, headers: Record<string, string>, style: T): Promise<T> {
+ let current = style;
+ for (const side of ["front", "back"]) {
+  const buffer = await sharp({ create: { width: 40, height: 40, channels: 4, background: "#dfe3ea" } }).png().toBuffer();
+  const response = await request.post(`/api/admin/styles/${current.id}/blank-photos/${side}`, { headers, multipart: { file: { name: `${side}-photo.png`, mimeType: "image/png", buffer }, expectedVersion: String(current.version) } }); expect(response.status()).toBe(200);
+  current = (await response.json()).data;
+ }
+ return current;
 }
 /** Uploads a PNG to the artwork gallery and returns its gallery ID. */
 export async function uploadArtwork(request: APIRequestContext, headers: Record<string, string>, buffer: Buffer, name = "artwork.png"): Promise<string> {

@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import SQLite from "better-sqlite3";
-import { testDatabase, seedCatalog } from "../fixtures/database";
+import { testDatabase, seedCatalog, productPhotos } from "../fixtures/database";
 import { createMerchTypeService } from "../../src/features/merch-types/service";
 import { createCatalogService } from "../../src/features/catalog/service";
 import { createSeasonService } from "../../src/features/seasons/service";
@@ -71,6 +71,8 @@ it("adds merchandise without artwork only for types that have none, and keeps pe
   await database.client.design.update({ where: { id: c.design.id }, data: { frontArtworkId: artwork.id } });
   // Every design in the season needs front artwork to publish.
   for (const design of await database.client.design.findMany({ where: { frontArtworkId: null } })) await database.client.design.update({ where: { id: design.id }, data: { frontArtworkId: artwork.id } });
+  // Every color needs a front product photo, including merchandise without artwork.
+  for (const style of await database.client.merchandiseStyle.findMany({ where: { seasonId: c.season.id } })) await productPhotos(database.client, style.id, ["front"], asset.id);
   await expect(createSeasonService(database.client).publishSeason(ctx, c.season.id, (await database.client.season.findUniqueOrThrow({ where: { id: c.season.id } })).version)).resolves.toBeTruthy();
 });
 

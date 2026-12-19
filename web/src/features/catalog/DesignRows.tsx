@@ -7,8 +7,8 @@ export type DesignDraft = { key: string; id?: string; name: string; frontArtwork
  * The designs an item offers. Each design has a name and front/back artwork
  * picked from the gallery. Members choose a design only when there are several.
  */
-export function DesignRows({ rows, gallery, disabled = false, lockedIds = [], onChange, onRename, onAdd, onRemove, onUpload }: {
- rows: DesignDraft[]; gallery: ArtworkView[] | null; disabled?: boolean; lockedIds?: string[];
+export function DesignRows({ rows, gallery, disabled = false, lockedIds = [], itemName, seasonId, onChange, onRename, onAdd, onRemove, onUpload }: {
+ rows: DesignDraft[]; gallery: ArtworkView[] | null; disabled?: boolean; lockedIds?: string[]; itemName?: string; seasonId?: string;
  onChange: (row: DesignDraft, patch: Partial<DesignDraft>) => Promise<void> | void;
  /** Called when a name edit is finished; defaults to onChange. */
  onRename?: (row: DesignDraft, name: string) => Promise<void> | void;
@@ -16,7 +16,7 @@ export function DesignRows({ rows, gallery, disabled = false, lockedIds = [], on
  onUpload: (file: File) => Promise<ArtworkView>;
 }) {
  return <section className="form-section design-rows"><h3>Designs</h3>
-  <p className="field-help">Pick artwork from the gallery or upload new artwork. Front artwork is required before a season is published; back artwork is optional. With more than one design, members choose a design when they order.</p>
+  <p className="field-help">Members choose a design when there is more than one. Front artwork is needed before the season is published; back artwork is optional. Choose artwork from the gallery or upload new artwork there.</p>
   {rows.map((row, index) => <fieldset className="design-row" key={row.key} aria-label={`Design ${index + 1}`}>
    <div className="design-row-heading">
     <NameField row={row} disabled={disabled} onCommit={name => (onRename ?? ((r, n) => onChange(r, { name: n })))(row, name)} />
@@ -24,8 +24,8 @@ export function DesignRows({ rows, gallery, disabled = false, lockedIds = [], on
    </div>
    {row.id && lockedIds.includes(row.id) && rows.length > 1 && <p className="field-help">This design is used by an order, so it can’t be removed.</p>}
    <div className="artwork-slots">
-    <ArtworkPicker label="Front artwork" value={row.frontArtworkId} assetId={row.frontAssetId} gallery={gallery} disabled={disabled} onChange={id => onChange(row, { frontArtworkId: id })} onUpload={onUpload} />
-    <ArtworkPicker label="Back artwork" optional value={row.backArtworkId} assetId={row.backAssetId} gallery={gallery} disabled={disabled} onChange={id => onChange(row, { backArtworkId: id })} onUpload={onUpload} />
+    <ArtworkPicker label="Front artwork" value={row.frontArtworkId} assetId={row.frontAssetId} gallery={gallery} disabled={disabled} seasonId={seasonId} context={[itemName, row.name].filter(Boolean).join(" · ")} onChange={id => onChange(row, { frontArtworkId: id })} onUpload={onUpload} />
+    <ArtworkPicker label="Back artwork" optional value={row.backArtworkId} assetId={row.backAssetId} gallery={gallery} disabled={disabled} seasonId={seasonId} context={[itemName, row.name].filter(Boolean).join(" · ")} onChange={id => onChange(row, { backArtworkId: id })} onUpload={onUpload} />
    </div>
   </fieldset>)}
   <button type="button" className="text-button add-design" disabled={disabled || rows.length >= 100} onClick={() => void onAdd()}>+ Add design</button>

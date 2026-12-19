@@ -36,7 +36,6 @@ test("admin adds a type without artwork, adds personalized merchandise of that t
  await dialog.getByLabel("Field label", { exact: true }).fill("Name on the side");
  await dialog.getByLabel("Character limit", { exact: true }).fill("12");
  await dialog.getByLabel("Sizes", { exact: true }).fill("One size");
- await dialog.getByLabel("Placeholder shape").selectOption("bottle");
  await page.screenshot({ path: info.outputPath("add-merchandise-form.png"), fullPage: true });
  await dialog.getByRole("button", { name: "Add merchandise", exact: true }).click();
  await expect(dialog).toHaveCount(0);
@@ -55,8 +54,8 @@ test("admin adds a type without artwork, adds personalized merchandise of that t
  await card.getByRole("button", { name: "Manage merchandise", exact: true }).click();
  await expect(dialog.getByLabel("Field label", { exact: true })).toHaveValue("Name on the side");
  await dialog.getByLabel("Members can personalize this item", { exact: true }).uncheck();
- await dialog.getByRole("button", { name: "Save details", exact: true }).click();
- await expect(dialog.getByText("Merchandise details saved", { exact: true })).toBeVisible();
+ await expect(dialog.getByRole("status")).toHaveText("All changes saved");
+ await expect(dialog.getByLabel("Field label", { exact: true })).toHaveCount(0);
  await dialog.getByRole("button", { name: "Delete merchandise", exact: true }).click();
  await dialog.getByRole("button", { name: "Yes, delete merchandise", exact: true }).click();
  await expect(card).toHaveCount(0);

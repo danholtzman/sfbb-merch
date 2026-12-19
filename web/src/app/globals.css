@@ -6,7 +6,7 @@ button { cursor: pointer; border: 0; background: none; color: inherit; }
 button:disabled { opacity: .55; cursor: not-allowed; }
 a { color: inherit; text-decoration: none; }
 button:focus-visible, a:focus-visible { outline: 3px solid #8aabff; outline-offset: 4px; }
-input, select, textarea { border: 1px solid #d6d9df; background: white; padding: 12px; border-radius: 5px; width: 100%; color: var(--ink); }
+input, select, textarea { border: 1px solid #d6d9df; background: white; padding: 12px; border-radius: 5px; width: 100%; color: var(--ink); font-weight: 400; }
 input:focus { outline: 2px solid #c9d8ff; border-color: var(--blue); }
 p { color: var(--muted); line-height: 1.6; }
 .eyebrow { color: var(--blue); font-size: 10px; font-weight: 700; letter-spacing: 2px; }
@@ -143,7 +143,11 @@ p { color: var(--muted); line-height: 1.6; }
 .preview-caption strong { letter-spacing: 1px; font-size: 12px; }
 .preview-caption span { font-size: 12px; color: var(--muted); }
 .color-editor { display: grid; gap: 14px; }
-.color-editor-row { display: grid; grid-template-columns: minmax(0,1fr) 80px auto; gap: 12px; align-items: end; }
+.color-editor-row { display: grid; gap: 12px; }
+.color-editor-row.with-photos { grid-template-columns: minmax(0,1fr) minmax(0,1.6fr); border: 1px solid var(--line); border-radius: 8px; padding: 14px; align-items: start; }
+.color-fields { display: grid; grid-template-columns: minmax(0,1fr) 80px; gap: 10px; align-items: end; }
+.color-fields .text-button, .color-fields .color-protection { grid-column: 1 / -1; justify-self: start; }
+.with-photos .color-fields { grid-template-columns: minmax(0,1fr) 64px; }
 .color-editor-row input { height: 46px; }
 .color-editor-row input[type="color"] { padding: 4px; }
 .color-protection { grid-column: 1 / -1; font-size: 12px; margin: -4px 0 0; }
@@ -401,8 +405,63 @@ p { color: var(--muted); line-height: 1.6; }
 .artwork-name { margin: 6px 0 0; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
 .picker-actions { display: flex; gap: 10px; align-items: center; margin-top: 10px; flex-wrap: wrap; }
 .picker-actions .secondary { min-height: 38px; padding: 8px 12px; font-size: 13px; }
-.gallery-choices { margin-top: 12px; display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; max-height: 260px; overflow: auto; padding: 4px; border: 1px solid var(--line); border-radius: 5px; }
-.gallery-choice { display: grid; gap: 4px; padding: 4px; border: 2px solid transparent; border-radius: 5px; font-size: 11px; text-align: left; min-width: 0; }
-.gallery-choice img { width: 100%; height: 64px; object-fit: contain; background-color: #eff1f5; border-radius: 3px; }
-.gallery-choice span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.gallery-choice[aria-pressed="true"] { border-color: var(--blue); }
+
+/* Product photos in each color row */
+.color-photos { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; min-width: 0; }
+.photo-slot { display: grid; gap: 6px; min-width: 0; align-content: start; }
+.photo-slot-label { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.photo-slot-label .optional { text-transform: none; font-weight: 400; letter-spacing: 0; }
+.photo-slot img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 6px; border: 1px solid var(--line); background: #eff1f5; }
+.photo-actions { display: flex; gap: 14px; font-size: 13px; }
+.photo-actions label { cursor: pointer; position: relative; }
+.photo-slot input[type="file"] { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; }
+.photo-slot label:focus-within, .chooser-upload:focus-within { outline: 2px solid var(--blue); outline-offset: 2px; }
+.photo-empty { position: relative; aspect-ratio: 1; border: 2px dashed #c9ced6; border-radius: 6px; background: #fafbfc; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: var(--blue); font-weight: 600; font-size: 14px; cursor: pointer; text-align: center; padding: 8px; }
+.photo-empty span { font-size: 24px; line-height: 1; }
+.photo-empty small { font-weight: 400; font-size: 12px; color: var(--muted); }
+.photo-empty.required { border-color: #d97706; background: #fff8eb; color: #92400e; }
+.photo-empty.required small { color: #7a3a0a; }
+.text-button.muted { color: var(--muted); }
+.save-state { margin: -6px 0 0; min-height: 20px; font-size: 13px; color: var(--muted); }
+.save-state.saved { color: #207347; }
+.inline-confirm { border: 1px solid var(--line); border-radius: 8px; padding: 14px; }
+.inline-confirm h4 { margin: 0 0 6px; }
+/* Compact artwork slot that opens the chooser */
+.picked-artwork { display: flex; gap: 12px; align-items: center; border: 1px solid var(--line); border-radius: 8px; padding: 8px; min-width: 0; }
+.artwork-picker .picked-artwork img { width: 72px; height: 72px; flex: none; object-fit: contain; background: #eff1f5; border: 0; border-radius: 5px; }
+.picked-artwork div { display: grid; gap: 2px; min-width: 0; }
+.picked-artwork strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+.picker-actions { display: flex; gap: 14px; font-size: 13px; }
+.choose-artwork { width: 100%; min-height: 90px; border: 2px dashed #c9ced6; border-radius: 8px; background: #fafbfc; color: var(--blue); font-weight: 600; cursor: pointer; }
+/* Artwork chooser dialog */
+.modal.artwork-chooser { width: min(920px, calc(100vw - 32px)); }
+.chooser-subtitle { margin: -8px 0 14px; color: var(--muted); font-size: 14px; }
+.chooser-tools { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 14px; }
+.chooser-search { flex: 1 1 260px; }
+.chooser-search input { min-height: 44px; }
+.chooser-filters { display: flex; border: 1px solid #c9ced6; border-radius: 6px; overflow: hidden; }
+.chooser-filters button { min-height: 44px; padding: 0 12px; border: 0; background: white; font-size: 13px; cursor: pointer; }
+.chooser-filters button + button { border-left: 1px solid #c9ced6; }
+.chooser-filters button[aria-pressed="true"] { background: var(--ink); color: white; font-weight: 600; }
+.modal .chooser-sort { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); font-weight: 400; }
+.chooser-sort select { min-height: 44px; width: auto; padding: 0 10px; }
+.chooser-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 12px; max-height: min(52vh, 520px); overflow: auto; padding: 3px; }
+.chooser-item, .chooser-upload { display: flex; flex-direction: column; gap: 4px; padding: 7px; border: 1px solid var(--line); border-radius: 8px; background: white; text-align: left; min-width: 0; cursor: pointer; font-size: 13px; }
+.chooser-item img { width: 100%; aspect-ratio: 1; object-fit: contain; background: #eff1f5; border-radius: 5px; }
+.chooser-item strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chooser-item small, .chooser-upload small { color: var(--muted); font-size: 12px; font-weight: 400; }
+.chooser-item[aria-pressed="true"] { border: 3px solid var(--blue); padding: 5px; }
+.chooser-upload { position: relative; align-items: center; justify-content: center; text-align: center; border: 2px dashed #9fb3f2; background: #f3f6ff; color: var(--blue); font-weight: 600; min-height: 150px; }
+.chooser-upload input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.chooser-upload span { font-size: 24px; }
+.chooser-footer { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-top: 14px; border-top: 1px solid var(--line); padding-top: 14px; }
+.chooser-footer .dialog-actions { margin: 0; align-items: center; }
+.chooser-selected { font-size: 14px; }
+@media (max-width: 640px) { .color-editor-row.with-photos { grid-template-columns: 1fr; } }
+.manage-fields { display: grid; gap: 18px; }
+.manage-fields > .field-help { margin: -8px 0 0; }
+.manage-fields .personalization-settings h3 { margin-bottom: 12px; }
+.text-button.link { color: var(--blue); font-weight: 600; }
+.photo-actions .text-button, .picker-actions .text-button { min-height: 32px; padding: 0; }
+.modal .photo-actions label { display: inline-flex; align-items: center; gap: 0; }
+.photo-actions { align-items: center; }

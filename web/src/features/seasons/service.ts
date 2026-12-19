@@ -23,12 +23,18 @@ async function noOverlap(tx: DbTransaction, season: SeasonView) {
 }
 export async function validateSeasonReadiness(tx: DbTransaction, id: string) {
   const published = (await tx.season.findUniqueOrThrow({ where: { id } })).lifecycle === "PUBLISHED";
-  const styles = await tx.merchandiseStyle.findMany({ where: { seasonId: id }, include: { type: true, colors: true, sizes: true, designs: { include: { frontArtwork: { include: { asset: true } }, backArtwork: { include: { asset: true } } } } } });
+  const styles = await tx.merchandiseStyle.findMany({ where: { seasonId: id }, include: { type: true, colors: { orderBy: { position: "asc" } }, sizes: true, blankPhotos: true, designs: { include: { frontArtwork: { include: { asset: true } }, backArtwork: { include: { asset: true } } } } } });
   const fields: Record<string, string> = {};
   if (!styles.length) fields.styles = "Add at least one merchandise item.";
   for (const style of styles) {
     if (!style.colors.length || !style.sizes.length) fields[style.id] = `${style.name}: add at least one color and size.`;
     if (style.type.supportsArtwork && !style.designs.length) fields[`${style.id}.artwork`] = `${style.name}: add a design.`;
+    // Every color needs its own product photo: there are no sample shapes. A back
+    // photo is needed only when a design has back artwork to show on it.
+    if (!published) {
+      const sides = style.designs.some(d => d.backArtwork) ? ["front", "back"] as const : ["front"] as const;
+      for (const color of style.colors) for (const side of sides) if (!style.blankPhotos.some(p => p.side === side && (p.colorId === color.id || p.colorId === null))) fields[`${color.id}.${side}Photo`] = `${style.name}, ${color.name}: upload a ${side} product photo.`;
+    }
     for (const design of style.designs) {
       for (const side of ["front", "back"] as const) {
         const asset = (side === "front" ? design.frontArtwork : design.backArtwork)?.asset;

@@ -12,11 +12,13 @@ Delete lists every season · item · design (side) that uses the artwork and rem
 
 ### Designs
 
-Each item whose type supports artwork has one or more **designs**. A design has a name (unique per item, ignoring case and spaces, at most 60 characters), front artwork and optional back artwork, both picked from the gallery. Members choose a design only when an item has more than one; order lines snapshot the design name. In Add merchandise and Manage merchandise, each design shows its Front artwork and Back artwork slots with **Choose from gallery** (an inline grid of gallery thumbnails), **Remove**, and **Or upload new artwork (PNG)**, which uploads into the gallery and selects it. A new item starts with one design named “Main design”. Designs used by any order, including cancelled orders, and an item's last design can't be removed.
+Each item whose type supports artwork has one or more **designs**. A design has a name (unique per item, ignoring case and spaces, at most 60 characters), front artwork and optional back artwork, both picked from the gallery. Members choose a design only when an item has more than one; order lines snapshot the design name. In Add merchandise and Manage merchandise, each design shows a Front artwork and a Back artwork slot. An empty slot has **Choose artwork…**; a filled one shows the thumbnail and name with **Change…** and **Remove**. Choosing opens the **artwork chooser**, a dialog of its own so the editor stays the same size however large the gallery grows: search by name, filters **All**, **This season** (artwork used by an item in the season being edited) and **Not used yet**, sorting (Newest first or Name A–Z), 24 thumbnails at a time with **Show more**, and an **Upload new** tile that uploads a PNG into the gallery and selects it. **Use artwork** applies the selection; in Manage merchandise it saves immediately.
 
 Publishing a season requires front artwork on every design. As before, artwork can change after publication; a design whose front artwork is removed can't be ordered until it has front artwork again. Copying a season copies every item's designs by name; their gallery artwork and placements carry over only with **Also copy each design’s artwork and placements**.
 
-Manage style now contains Blank shirt photos, a color selector only when multiple colors exist, and separate Upload blank front photo / Upload blank back photo controls. These accept unprinted PNG/JPEG shirts; season artwork is applied separately. Each upload targets the selected style/color/side. A shared blank is supported by the service as a fallback, but the UI uploads to explicit colors. Uploads save immediately and refresh the style version. Unsaved color rows remain staged until Save colors.
+### Product photos
+
+Every color has its own unprinted product photos (PNG or JPEG), shown in that color's row under **Colors and product photos** in Add merchandise and Manage merchandise: a Front slot and a Back slot, each with **Upload photo** when empty and **Replace** / **Remove** when filled. In Manage merchandise they save immediately. There are no placeholder or sample shapes: a preview without a photo shows a plain “No product photo” panel. Publishing a season requires a front photo for every color, and a back photo for every color when any design of the item has back artwork (otherwise the back view could never show). A published season's front photos can be replaced but not removed. The service still accepts one shared photo per side (no color) as a fallback that covers every color; the UI always uploads per color.
 
 ## Validation and durable storage
 
@@ -37,6 +39,7 @@ The assets directory must resolve directly under the configured data directory; 
 | `/api/admin/artwork/:id` | PATCH | JSON name |
 | `/api/admin/artwork/:id` | DELETE | Removes it from the gallery and from designs using it |
 | `/api/admin/styles/:id/blank-photos/:side` | POST | Multipart file, expectedVersion, colorId |
+| `/api/admin/styles/:id/blank-photos/:side` | DELETE | JSON expectedVersion, colorId (null for the shared photo) |
 | `/api/admin/styles/:id/placements` | GET | designId, colorId, side query; admin-only spec and scoped placement versions |
 | `/api/admin/styles/:id/placements` | PATCH | JSON designId, colorId (nullable), side, values, optional expectedVersion |
 | `/api/assets/:id` | GET | Authenticated canonical image bytes |
@@ -48,7 +51,7 @@ Design changes use expected design versions and increment design/style/season ve
 
 ## Shared composition
 
-`CompositeSpec` holds blank URL or sample cut/color, artwork URL or null, side, and effective placement. `ShirtComposite.tsx` is the only renderer; `composite.ts` supplies deterministic geometry. Blank resolution is selected style/color/side, then shared style/side, then sample shape. Placement resolution is selected style/design/color/side, then shared style/design/side, then `(50,47.7,25,0)`.
+`CompositeSpec` holds the blank URL (or null), color, artwork URL or null, side, and effective placement. `ShirtComposite.tsx` is the only renderer; `composite.ts` supplies deterministic geometry. Blank resolution is selected style/color/side, then shared style/side, then the “No product photo” panel. The stored `cut` field is no longer shown or required. Placement resolution is selected style/design/color/side, then shared style/design/side, then `(50,47.7,25,0)`.
 
 The normalized canvas is 320 × 310. Blank images contain within the full canvas. Artwork contains within an 80 × 136 box centered at `(160,148)` before transformation. Transform is `translate(x*3.2,y*3.1) rotate(rotation) scale(width*3.2/80) translate(-160,-148)`. Numeric geometry uses the spec's ranges. Transparent PNG padding remains part of image fitting. Back composition never borrows the front PNG.
 

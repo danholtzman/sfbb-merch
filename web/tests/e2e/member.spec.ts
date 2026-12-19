@@ -5,7 +5,9 @@ test.describe("member ordering", { tag: "@member-ui" }, () => {
  test("back view requires a back shirt photo for the selected color, rather than back artwork alone",async({page,request})=>{
   const fixture=await memberFixture(request);
   const before=(await(await request.get(`/api/admin/seasons/${fixture.season.id}/catalog`)).json()).data;
-  const updated=await request.patch(`/api/admin/styles/${fixture.style.id}/colors`,{headers:fixture.headers,data:{expectedVersion:before.styles[0].version,colors:[{id:fixture.style.colors[0].id,name:"Blue",hex:"#1247ED"},{name:"Black",hex:"#000000"}]}});expect(updated.ok()).toBe(true);const style=(await updated.json()).data;
+  const updated=await request.patch(`/api/admin/styles/${fixture.style.id}/colors`,{headers:fixture.headers,data:{expectedVersion:before.styles[0].version,colors:[{id:fixture.style.colors[0].id,name:"Blue",hex:"#1247ED"},{name:"Black",hex:"#000000"}]}});expect(updated.ok()).toBe(true);
+  // Remove the back photo the fixture shares across colors, so only Blue gets one.
+  const removed=await request.delete(`/api/admin/styles/${fixture.style.id}/blank-photos/back`,{headers:fixture.headers,data:{expectedVersion:(await updated.json()).data.version,colorId:null}});expect(removed.ok()).toBe(true);const style=(await removed.json()).data;
   const png=await sharp({create:{width:40,height:60,channels:4,background:"blue"}}).png().toBuffer();
   expect((await request.post(`/api/admin/styles/${style.id}/blank-photos/back`,{headers:fixture.headers,multipart:{file:{name:"back.png",mimeType:"image/png",buffer:png},expectedVersion:String(style.version),colorId:style.colors[0].id}})).ok()).toBe(true);
   await memberLogin(page);const card=page.getByRole("article").first();

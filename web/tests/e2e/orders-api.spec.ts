@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { uploadArtwork } from "./member-setup";
+import { uploadArtwork, uploadProductPhotos } from "./member-setup";
 import { randomUUID } from "node:crypto";
 import sharp from "sharp";
 import credentials from "../fixtures/credentials.json" with { type: "json" };
@@ -14,7 +14,8 @@ test("order APIs enforce prices, replay, preview, member edit gates, and admin c
  const style = catalog.styles[0], set = style.designs[0];
  const png = await sharp({ create: { width: 10, height: 10, channels: 4, background: "white" } }).png().toBuffer();
  const artworkId = await uploadArtwork(request, headers, png);
- expect((await request.patch(`/api/admin/designs/${set.id}`, { headers, data: { expectedVersion: set.version, name: set.name, frontArtworkId: artworkId, backArtworkId: artworkId } })).status()).toBe(200);
+ const designed = await request.patch(`/api/admin/designs/${set.id}`, { headers, data: { expectedVersion: set.version, name: set.name, frontArtworkId: artworkId, backArtworkId: artworkId } }); expect(designed.status()).toBe(200);
+ await uploadProductPhotos(request, headers, (await designed.json()).data);
  const current = (await (await request.get("/api/admin/seasons")).json()).data.find((s: { id: string }) => s.id === season.id);
  expect((await request.post(`/api/admin/seasons/${season.id}/publish`, { headers, data: { expectedVersion: current.version } })).status()).toBe(200);
  headers = await login("user", credentials.memberPassword);

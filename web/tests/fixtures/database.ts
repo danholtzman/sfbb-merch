@@ -42,3 +42,10 @@ export async function galleryArtwork(client: ReturnType<typeof createDatabase>, 
   const asset = await client.asset.create({ data: { mime: "image/png", width: 30, height: 40, byteSize: 100, storageKey: `${randomUUID()}.png`, sha256: "a".repeat(64) } });
   return client.artwork.create({ data: { name, assetId: asset.id } });
 }
+
+/** Adds one product photo per side that every color of the item shares (metadata only). */
+export async function productPhotos(client: ReturnType<typeof createDatabase>, styleId: string, sides: Array<"front" | "back"> = ["front", "back"], assetId?: string) {
+  const id = assetId ?? (await client.asset.create({ data: { mime: "image/png", width: 30, height: 40, byteSize: 100, storageKey: `${randomUUID()}.png`, sha256: "b".repeat(64) } })).id;
+  for (const side of sides) await client.blankPhoto.create({ data: { styleId, colorId: null, scopeKey: "all", side, assetId: id } });
+  return id;
+}

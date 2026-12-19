@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { randomUUID } from "node:crypto";
-import { testDatabase, seedCatalog, lineData } from "../fixtures/database";
+import { testDatabase, seedCatalog, lineData, productPhotos } from "../fixtures/database";
 import { createSeasonService, isOrderingOpen, seasonStatus } from "../../src/features/seasons/service";
 import type { RequestContext, SeasonView } from "../../src/domain/types";
 const ctx: RequestContext = { actor: { role: "admin", sessionId: randomUUID() }, now: new Date("2026-10-14T12:00:00Z") };
@@ -14,6 +14,7 @@ async function ready() {
   const asset = await database.client.asset.create({ data: { mime: "image/png", width: 400, height: 400, byteSize: 1024, storageKey: randomUUID(), sha256: "a".repeat(64) } });
   const artwork = await database.client.artwork.create({ data: { name: "Logo", assetId: asset.id } });
   await database.client.design.update({ where: { id: c.design.id }, data: { frontArtworkId: artwork.id, backArtworkId: artwork.id } });
+  await productPhotos(database.client, c.style.id, ["front", "back"], asset.id);
   return { ...c, asset, artwork };
 }
 describe("season ordering clock", () => {
@@ -49,7 +50,7 @@ describe("season mutations", () => {
     const extra = await database.client.design.create({ data: { styleId: c.style.id, name: "Encore", normalizedName: "encore", position: 1 } });
     await expect(service.publishSeason(ctx, c.season.id, 1)).rejects.toMatchObject({ fields: expect.objectContaining({ [`${c.design.id}.front`]: expect.any(String), [`${extra.id}.front`]: expect.any(String) }) });
   });
-  it("publishes without blank photos; JPEG artwork blocks", async () => {
+  it("JPEG artwork blocks publishing", async () => {
     const c = await ready();
     await database.client.asset.update({ where: { id: c.asset.id }, data: { mime: "image/jpeg" } });
     await expect(service.publishSeason(ctx, c.season.id, 1)).rejects.toMatchObject({ status: 422 });
@@ -87,7 +88,7 @@ describe("season mutations", () => {
       expect(style).toMatchObject({ name: c.style.name, manufacturerUrl: "https://example.com/tee", unitPriceCents: 2510, cut: "classic" });
       expect(style.colors[0].id).not.toBe(c.color.id);
       expect(style.sizes[0].id).not.toBe(c.size.id);
-      expect(style.blankPhotos[0]).toMatchObject({ assetId: c.asset.id, colorId: style.colors[0].id, scopeKey: style.colors[0].id });
+      expect(style.blankPhotos.find(p => p.colorId !== null)).toMatchObject({ assetId: c.asset.id, colorId: style.colors[0].id, scopeKey: style.colors[0].id });
       expect(style.designs).toMatchObject([{ name: "Season artwork", frontArtworkId: reuseArtwork ? c.artwork.id : null }]);
       expect(style.designs[0].id).not.toBe(c.design.id);
       expect(style.placements).toHaveLength(reuseArtwork ? 1 : 0);
@@ -130,7 +131,21 @@ describe("season mutations", () => {
   });
 });
 
-it("publishes with front artwork and no back artwork or blank shirt photos", async () => {
+it("needs a front product photo for every color, and a back photo only when a design has back artwork", async () => {
+ const c = await seedCatalog(database.client);
+ const artwork = await database.client.artwork.create({ data: { name: "Logo", assetId: (await database.client.asset.create({ data: { mime: "image/png", width: 40, height: 40, byteSize: 10, storageKey: randomUUID(), sha256: "c".repeat(64) } })).id } });
+ await database.client.design.update({ where: { id: c.design.id }, data: { frontArtworkId: artwork.id, backArtworkId: artwork.id } });
+ const gold = await database.client.styleColor.create({ data: { styleId: c.style.id, name: "Gold", normalizedName: "gold", hex: "#E0A526", position: 1 } });
+ await expect(service.publishSeason(ctx, c.season.id, 1)).rejects.toMatchObject({ fields: { [`${c.color.id}.frontPhoto`]: "Classic Tee, Blue: upload a front product photo.", [`${gold.id}.frontPhoto`]: "Classic Tee, Gold: upload a front product photo.", [`${gold.id}.backPhoto`]: "Classic Tee, Gold: upload a back product photo." } });
+ // A photo for one color does not cover another; a shared photo covers every color.
+ const asset = await database.client.asset.create({ data: { mime: "image/jpeg", width: 40, height: 40, byteSize: 10, storageKey: randomUUID(), sha256: "d".repeat(64) } });
+ await database.client.blankPhoto.create({ data: { styleId: c.style.id, colorId: c.color.id, scopeKey: c.color.id, side: "front", assetId: asset.id } });
+ await expect(service.publishSeason(ctx, c.season.id, 1)).rejects.toMatchObject({ fields: expect.not.objectContaining({ [`${c.color.id}.frontPhoto`]: expect.any(String) }) });
+ await database.client.blankPhoto.create({ data: { styleId: c.style.id, colorId: null, scopeKey: "all", side: "front", assetId: asset.id } });
+ await database.client.design.update({ where: { id: c.design.id }, data: { backArtworkId: null } });
+ expect(await service.publishSeason(ctx, c.season.id, 1)).toMatchObject({ lifecycle: "PUBLISHED" });
+});
+it("publishes with front artwork and no back artwork", async () => {
  const c = await ready();
  await database.client.design.update({ where: { id: c.design.id }, data: { backArtworkId: null } });
  expect(await service.publishSeason(ctx, c.season.id, 1)).toMatchObject({ lifecycle: "PUBLISHED" });

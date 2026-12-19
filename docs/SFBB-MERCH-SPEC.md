@@ -135,29 +135,28 @@ Provide:
 - Required Style name, maximum 60 characters.
 - Optional Description, maximum 160 characters.
 - Required nonnegative USD price, cent precision.
-- Sample shirt shape: Regular short sleeve, Fitted short sleeve, or Long sleeve.
 - Color rows with required names and color-picker swatches; Add color and removal of rows during creation.
 - Required Available sizes, entered as comma-separated labels; trim and deduplicate them while preserving order.
 - Designs (for types with artwork): each with a name and front/back artwork picked from the gallery or uploaded; starts with one design.
-- Optional front/back blank shirt photos per color, with local previews and removal before saving.
+- Front/back product photos in each color row, with local previews and removal before saving (they can also be added later).
 
-Defaults: USD 25, one Band blue color, and `XS, S, M, L, XL, 2XL, 3XL`. Sizes are not fixed: labels such as Youth S and 4XL are permitted. Color names are unique within the style, case-insensitively, and limited to 40 characters. The sample shape is explicitly a fallback until real blank photos are uploaded.
+Defaults: USD 25, one Band blue color, and `XS, S, M, L, XL, 2XL, 3XL`. Sizes are not fixed: labels such as Youth S and 4XL are permitted. Color names are unique within the style, case-insensitively, and limited to 40 characters. There are no sample shapes; a color without a photo previews as a plain “No product photo” panel.
 
-Stage selected shirt photos first, then create the style with its designs and per-color photo associations in one database transaction. On success, close the creation modal and show the new style; do not open a second setup modal. Keep form inputs and selected files on validation/upload failures, without creating a partial style. Name, description, shape, and size-list editing after creation are not currently exposed by the mockup; do not assume those extra controls are established UI requirements.
+Stage selected shirt photos first, then create the style with its designs and per-color photo associations in one database transaction. On success, close the creation modal and show the new style; do not open a second setup modal. Keep form inputs and selected files on validation/upload failures, without creating a partial style. Name and size-list editing after creation are not currently exposed by the mockup; do not assume those extra controls are established UI requirements.
 
 ### Merchandise tab and Manage style
 
 The tab begins with Merchandise types and Add merchandise buttons; artwork is managed on the Artwork tab. Each style has its own section with name, price, and outlined Manage style button in the same header/container, its color/size summary, preview selectors, and front/back previews. Use the available section width; do not leave a fixed narrow preview area with a large empty right-hand region.
 
-Manage style opens a modal containing price, available-set checkboxes when applicable, color management, blank shirt photos, Done, and Delete style. Price, available sets, and uploads save immediately. Colors use their own explicit Save colors action. Price changes affect new lines/orders, not historical order prices.
+Manage style opens a modal containing type, price, description, manufacturer URL, personalization, colors with their product photos, designs, Done, and Delete style. There are no Save buttons: every field saves when it is left, and the dialog shows “All changes saved”. Price changes affect new lines/orders, not historical order prices.
 
 Every style whose type supports artwork keeps at least one design. Manage merchandise lists its designs; name and artwork changes save immediately, and designs can be added or removed there.
 
 ### Colors
 
-Manage style → Available colors has editable Color name and Swatch controls, Add color, Remove on each row, and Save colors. Names are trimmed, required, and unique ignoring case. Swatches are six-digit hex RGB values.
+Manage style → Colors and product photos has editable Color name and Swatch controls that save on blur, Add color (saves a new color at once), and Remove color with confirmation on each row. Names are trimmed, required, and unique ignoring case. Swatches are six-digit hex RGB values.
 
-Remove stages deletion until Save colors. Closing without saving leaves the previous color collection unchanged. Protect the last color and any color referenced by an order in that season, including cancelled orders. Give a clear inline explanation when removal is blocked.
+Protect the last color and any color referenced by an order in that season, including cancelled orders. Give a clear inline explanation when removal is blocked.
 
 On saved removal, remove its color-specific photos and placements, remove unsent bag items using it, and keep all remaining selections, photos, placements, order references, and cart references associated with the correct colors. The mockup remaps array indices. Production should use stable color IDs instead.
 
@@ -185,15 +184,15 @@ This replaces the earlier season-wide **artwork sets**. Existing sets were migra
 
 ### Blank shirt photos
 
-Both Add shirt style and Manage style contain **Blank shirt photos** with a color selector and separate **Upload blank front photo** and **Upload blank back photo** controls. These photos must be unprinted shirts. Explain that season artwork is applied separately.
+Both Add shirt style and Manage style show each color's **Front** and **Back** product photo slots in that color's row. These photos must be unprinted shirts; artwork is applied separately.
 
-Back shirt photos are optional in Add shirt style and Manage style. Only show a Back shop view, admin back preview, or Back placement-editor option when the selected style/color has an uploaded back shirt photo, including a shared photo fallback. Back artwork alone must not expose a synthetic back view. Switching to a color without a back photo returns the preview to Front. Keep the back-photo upload control available so an admin can add it later.
+Back shirt photos are optional unless a design of the style has back artwork. Only show a Back shop view, admin back preview, or Back placement-editor option when the selected style/color has an uploaded back shirt photo, including a shared photo fallback. Back artwork alone must not expose a synthetic back view. Switching to a color without a back photo returns the preview to Front. Keep the back-photo upload control available so an admin can add it later.
 
-Blank photos are specific to shirt style, color, and side. Uploading a front photo never overwrites the back or another color. Show uploaded thumbnails or a labelled sample-blank fallback. There is no style selector inside a style-specific modal.
+Blank photos are specific to shirt style, color, and side. Uploading a front photo never overwrites the back or another color. Show uploaded thumbnails, or an upload target marked “Needed to publish” when the photo is required. There is no style selector inside a style-specific modal.
 
 Artwork accepts PNG; blank photos accept PNG or JPEG. The mockup's limit is 8 MB per uploaded file. Validate type, actual decoded image content, size, and safe server paths in production. Store assets durably on the Pi; do not depend on browser data URLs.
 
-Missing artwork during setup is allowed and labelled. The sample front drawing is a mockup fallback, not real band artwork; a missing back must not reuse the front artwork. Require a valid front PNG when initially publishing each offered set; back artwork is optional. After publication, explicit removal of either side is permitted while ordering stays available with that side blank. Unassigned additional sets do not block publication. The mockup currently lacks this check; its sample artwork does not satisfy it. Blank shirt photos remain optional because fallback shirt shapes are supported.
+Missing artwork during setup is allowed and labelled. The sample front drawing is a mockup fallback, not real band artwork; a missing back must not reuse the front artwork. Require a valid front PNG when initially publishing each offered set; back artwork is optional. After publication, explicit removal of either side is permitted while ordering stays available with that side blank. Unassigned additional sets do not block publication. The mockup currently lacks this check; its sample artwork does not satisfy it. Publishing also requires a front product photo for every color, and a back photo for every color when any design of the style has back artwork. A published season's front photos can be replaced but not removed.
 
 ## 7. Preview composition and placement editor
 
@@ -439,7 +438,7 @@ The earlier Basic Auth architecture note predates the designed login page; recon
 - Season creation/copy, settings Save/Cancel, inclusive dates, publication, and overlap rejection work.
 - Settings and management live in modals; no settings form remains below the season list.
 - A preview bag works for drafts but cannot submit an order.
-- Custom styles support named colors/swatches, arbitrary sizes, prices, and sample shapes.
+- Custom styles support named colors/swatches with per-color product photos, arbitrary sizes, and prices.
 - Add/edit/remove colors validate correctly; historical color details and asset associations survive.
 - Front/back artwork uploads are independent and paired; blank-photo uploads are clearly separate.
 - Both preview images and Edit actions open the correct side with the selected set/color.
