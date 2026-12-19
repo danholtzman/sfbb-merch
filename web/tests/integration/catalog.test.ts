@@ -168,3 +168,23 @@ it("adds merchandise without a placeholder shape", async () => {
   const c = await seedCatalog(database.client), { cut: _cut, ...rest } = input; void _cut;
   expect(await service.createStyle(ctx, c.season.id, rest)).toMatchObject({ cut: "classic" });
 });
+it("adds, renames, reprices and removes sizes, keeping sizes used by orders", async () => {
+  const c = await seedCatalog(database.client);
+  const saved = await service.saveStyleSizes(ctx, c.style.id, 1, [{ id: c.size.id, label: " Large ", priceCents: null }, { label: "2XL", priceCents: 2800 }, { label: "One size", priceCents: null }]);
+  expect(saved.sizes.map(s => [s.label, s.priceCents])).toEqual([["Large", null], ["2XL", 2800], ["One size", null]]);
+  expect(saved.sizes[0].id).toBe(c.size.id);
+  const trimmed = await service.saveStyleSizes(ctx, c.style.id, saved.version, [{ id: saved.sizes[1].id, label: "2XL", priceCents: 3000 }, { id: c.size.id, label: "L", priceCents: 2600 }]);
+  expect(trimmed.sizes.map(s => [s.label, s.priceCents])).toEqual([["2XL", 3000], ["L", 2600]]);
+  await expect(service.saveStyleSizes(ctx, c.style.id, trimmed.version, [{ label: "S", priceCents: null }, { label: " s ", priceCents: null }])).rejects.toMatchObject({ status: 422 });
+  await expect(service.saveStyleSizes(ctx, c.style.id, trimmed.version, [])).rejects.toMatchObject({ status: 422 });
+  await expect(service.saveStyleSizes({ ...ctx, actor: { ...ctx.actor, role: "member" } }, c.style.id, trimmed.version, [{ label: "S", priceCents: null }])).rejects.toMatchObject({ status: 403 });
+  await database.client.order.create({ data: { seasonId: c.season.id, fullName: "Cancelled", code: "ABC123", cancelled: true, lines: { create: lineData(c) } } });
+  const latest = await database.client.merchandiseStyle.findUniqueOrThrow({ where: { id: c.style.id } });
+  await expect(service.saveStyleSizes(ctx, c.style.id, latest.version, [{ id: saved.sizes[1].id, label: "2XL", priceCents: 3000 }])).rejects.toMatchObject({ code: "SIZE_IN_USE" });
+});
+it("copies a template's size prices to sizes with the same name", async () => {
+  const c = await seedCatalog(database.client);
+  await service.saveStyleSizes(ctx, c.style.id, 1, [{ id: c.size.id, label: "L", priceCents: 2700 }]);
+  const copy = await service.createStyle(ctx, c.season.id, { ...input, sizes: ["M", "l"], templateStyleId: c.style.id });
+  expect(copy.sizes.map(s => [s.label, s.priceCents])).toEqual([["M", null], ["l", 2700]]);
+});

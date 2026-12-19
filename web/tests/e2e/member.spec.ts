@@ -114,3 +114,29 @@ test.describe("restored page session", { tag: "@member-ui" }, () => {
   await expect(page.getByRole("button", { name: /Bag 0/ })).toBeVisible();
  });
 });
+test.describe("size prices and pinned bag", { tag: "@member-ui" }, () => {
+ test("a size's own price shows in the shop and is charged, and the bag stays in view while scrolling", async ({ page, request, isMobile }, info) => {
+  const fixture = await memberFixture(request);
+  const style = (await (await request.get(`/api/admin/seasons/${fixture.season.id}/catalog`)).json()).data.styles[0];
+  const saved = await request.patch(`/api/admin/styles/${style.id}/sizes`, { headers: fixture.headers, data: { expectedVersion: style.version, sizes: [...style.sizes.map((s: { id: string; label: string }) => ({ id: s.id, label: s.label, priceCents: null })), { label: "5XL", priceCents: style.unitPriceCents + 300 }] } });
+  expect(saved.status()).toBe(200);
+  const price = (cents: number) => `$${(cents / 100).toFixed(2)}`, big = price(style.unitPriceCents + 300);
+  await memberLogin(page);
+  const card = page.getByRole("article").first();
+  await expect(card.getByRole("heading", { level: 3 }).locator("xpath=..")).toContainText(`From ${price(style.unitPriceCents)}`);
+  await card.getByRole("combobox", { name: "Size" }).selectOption({ label: `5XL · ${big}` });
+  await card.getByRole("button", { name: "Add +", exact: true }).click();
+  await expect(card.getByRole("status")).toHaveText("1 added to your bag.");
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  const bagButton = page.getByRole("button", { name: /Bag 1/ });
+  await expect(bagButton).toContainText(big); await expect(bagButton).toBeInViewport();
+  if (isMobile) expect((await bagButton.boundingBox())!.y).toBeGreaterThan(page.viewportSize()!.height / 2);
+  await page.screenshot({ path: info.outputPath("size-price-bag.png") });
+  await bagButton.click(); const bag = page.getByRole("dialog", { name: "Your bag" });
+  await expect(bag).toContainText(`5XL · ${big} each`);
+  await page.getByRole("button", { name: "Continue to checkout" }).click(); await page.getByLabel("Full name", { exact: true }).fill("Size Price Member"); await page.getByRole("button", { name: "Place order", exact: true }).click();
+  const code = await page.getByTestId("order-code").textContent();
+  const orders = (await (await request.get(`/api/admin/orders?seasonId=${fixture.season.id}`)).json()).data;
+  expect(orders.find((o: { code: string }) => o.code === code).lines[0]).toMatchObject({ sizeLabel: "5XL", unitPriceCents: style.unitPriceCents + 300 });
+ });
+});

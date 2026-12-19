@@ -1,5 +1,6 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { priceRange, sizePrice } from "../../domain/pricing";
 import type { StyleView, Side } from "../../domain/types";
 import type { ShopData } from "./member-data";
 import { useBag } from "./BagProvider";
@@ -11,20 +12,33 @@ export function Shop({ initial }: { initial: ShopData }) {
  const bag = useBag();
  useEffect(() => { if (bag.ready) bag.configure(initial.preview ? initial : bag.state.editing?.catalog ?? initial); }, [initial, bag.ready]); // eslint-disable-line react-hooks/exhaustive-deps
  const data = bag.state.editing ? bag.data ?? bag.state.editing.catalog : bag.data ?? initial;
+ // One tab per merchandise type. Older saved catalogs carry no type list, so it falls back to the items' own types.
+ const types = data.types ?? [...new Map(data.styles.map(s => [s.typeId, { id: s.typeId, name: s.typeName }])).values()];
+ const [chosenType, setChosenType] = useState("");
+ const activeType = types.some(t => t.id === chosenType) ? chosenType : types[0]?.id ?? "";
+ const tabsRef = useRef<HTMLDivElement>(null), lineupRef = useRef<HTMLDivElement>(null);
+ function chooseType(id: string) {
+  setChosenType(id);
+  // When the tabs are pinned, jump back to the top of the lineup so the new type starts in view.
+  const tabs = tabsRef.current, lineup = lineupRef.current;
+  if (tabs && lineup && lineup.getBoundingClientRect().top < tabs.getBoundingClientRect().bottom) window.scrollTo({ top: window.scrollY + lineup.getBoundingClientRect().top - tabs.getBoundingClientRect().bottom - 16 });
+ }
  return <section className="member-shop">
   {bag.state.editing && <div className="preview-notice"><strong>Editing order {bag.state.editing.code}</strong><p>Adjust your bag, then check out to save changes to this order.</p><button className="text-button" onClick={() => { bag.dispatch({ type: "CLEAR" }); bag.configure(initial); }}>Discard changes</button></div>}
   {data.preview && <div className="preview-notice"><strong>Preview only — checkout unavailable</strong><p>Try a test bag for this season. Members can order once it is published and its ordering window is open.</p></div>}
   {data.season ? <>
    <section className="member-hero"><div className="hero-copy"><span className="eyebrow">{data.season.name}</span><h1>Wear the music.</h1>{data.season.announcement && <p>{data.season.announcement}</p>}<div className="hero-bottom"><span className="status-badge">{data.preview ? "Season preview" : data.status}</span><span>Through {displayDate(data.season.closesOn)}</span></div></div><div className="hero-art" aria-hidden="true"><span>SAN FRANCISCO</span><b>BRASS<br /><em>&</em> BOLD.</b><small>ONE BAND. ONE BIG SOUND.</small></div></section>
    <div className="section-heading lineup-heading"><h2>The season lineup <small>{String(data.styles.length).padStart(2,"0")}</small></h2><p>Pick your fit. Find your color. Make it yours.</p></div>
-   <div className="product-grid">{data.styles.map(style => <Product key={`${data.season!.id}:${style.id}`} style={style} data={data} />)}</div>
+   {types.length > 1 && <div className="type-tabs" ref={tabsRef} role="tablist" aria-label="Merchandise types">{types.map(t => <button key={t.id} type="button" role="tab" id={`type-tab-${t.id}`} aria-controls="type-panel" aria-selected={t.id === activeType} className="type-tab" onClick={() => chooseType(t.id)}>{t.name}</button>)}</div>}
+   <div className="product-grid" ref={lineupRef} {...(types.length > 1 ? { id: "type-panel", role: "tabpanel", "aria-labelledby": `type-tab-${activeType}` } : {})}>{data.styles.map(style => <Product key={`${data.season!.id}:${style.id}`} style={style} data={data} hidden={types.length > 1 && style.typeId !== activeType} />)}</div>
    {!data.styles.length && <p className="empty-state">No items have been added to this collection.</p>}
   </> : <><h1>Season shop</h1><p>No collection is available yet.</p></>}
  </section>;
 }
-function Product({ style, data }: { style: StyleView; data: ShopData }) {
+function Product({ style, data, hidden = false }: { style: StyleView; data: ShopData; hidden?: boolean }) {
  const bag = useBag(); const [colorId, setColorId] = useState(style.colors[0]?.id ?? ""), [designId, setDesignId] = useState(style.designs[0]?.id ?? ""), [sizeId, setSizeId] = useState(""), [personalization, setPersonalization] = useState(""), [quantity, setQuantity] = useState("1"), [side, setSide] = useState<Side>("front"), [error, setError] = useState(""), [message, setMessage] = useState("");
  const color = style.colors.find(c => c.id === colorId) ?? style.colors[0], design = style.supportsArtwork ? style.designs.find(d => d.id === designId) ?? style.designs[0] : null;
+ const range = priceRange(style), variesBySize = range.min !== range.max;
  const hasBack=!!color && !!style.backPhotoColorIds?.includes(color.id), previewSide=side === "back" && hasBack ? "back" : "front";
  function add() {
   setError(""); setMessage(""); const size = style.sizes.find(s => s.id === sizeId), qty = Number(quantity);
@@ -33,16 +47,16 @@ function Product({ style, data }: { style: StyleView; data: ShopData }) {
   if (!color || design === undefined) { setError("This item is currently unavailable."); return; }
   const text = checkPersonalization(style.personalization, personalization);
   if ("error" in text) { setError(text.error); return; }
-  try { bag.dispatch({ type: "ADD", line: { key: crypto.randomUUID(), styleId: style.id, designId: design?.id ?? null, colorId: color.id, sizeId: size.id, quantity: qty, unitPriceCents: style.unitPriceCents, styleName: style.name, designName: design?.name ?? "", colorName: color.name, colorHex: color.hex, sizeLabel: size.label, personalization: text.text } }); setPersonalization(""); setMessage(`${qty} added to your bag.`); }
+  try { bag.dispatch({ type: "ADD", line: { key: crypto.randomUUID(), styleId: style.id, designId: design?.id ?? null, colorId: color.id, sizeId: size.id, quantity: qty, unitPriceCents: sizePrice(style, size), styleName: style.name, designName: design?.name ?? "", colorName: color.name, colorHex: color.hex, sizeLabel: size.label, personalization: text.text } }); setPersonalization(""); setMessage(`${qty} added to your bag.`); }
   catch (e) { setError((e as Error).message); }
  }
- return <article className="product" aria-label={style.name}>
+ return <article className="product" aria-label={style.name} hidden={hidden}>
   <div className="product-image">{color && design !== undefined && <CompositePreview styleId={style.id} designId={design?.id ?? null} colorId={color.id} side={previewSide} revision={data.season?.version ?? 0} label={`${style.name} ${previewSide} in ${color.name}`} />}<div className="shirt-view-toggle" aria-label="Product view">{(hasBack ? ["front","back"] as const : ["front"] as const).map(s => <button key={s} aria-pressed={previewSide === s} onClick={() => setSide(s)}>{s === "front" ? "Front" : "Back"}</button>)}</div></div>
-  <span className="product-type">{style.typeName}</span><div className="product-head"><h3>{style.name}</h3><strong>{formatUsd(style.unitPriceCents)}</strong></div><p>{style.description}</p>
+  <span className="product-type">{style.typeName}</span><div className="product-head"><h3>{style.name}</h3><strong>{variesBySize ? `From ${formatUsd(range.min)}` : formatUsd(range.min)}</strong></div><p>{style.description}</p>
   <div className="color-row" role="group" aria-label="Color">{style.colors.map(c => <button key={c.id} className="swatch" style={{ backgroundColor: c.hex }} aria-label={c.name} aria-pressed={color?.id === c.id} onClick={() => setColorId(c.id)} />)}<span>{color?.name}</span></div>
   {style.supportsArtwork && style.designs.length > 1 && <label className="product-design">Design<select value={design?.id ?? ""} onChange={e => setDesignId(e.target.value)}>{style.designs.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}</select></label>}
   {style.personalization && <div className="product-personalization"><label>{style.personalization.label}{style.personalization.required ? "" : " (optional)"}<input maxLength={style.personalization.maxLength} required={style.personalization.required} aria-describedby={`personalization-help-${style.id}`} placeholder="Example: Alex M." value={personalization} onChange={e => setPersonalization(e.target.value)} /></label><small id={`personalization-help-${style.id}`}>Up to {style.personalization.maxLength} characters. We add this text to your item.</small></div>}
-  <div className="product-controls"><select aria-label="Size" value={sizeId} onChange={e => setSizeId(e.target.value)}><option value="">Select your size</option>{style.sizes.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}</select><label className="product-quantity">Qty<input type="number" min="1" max="2147483647" step="1" inputMode="numeric" value={quantity} onChange={e => setQuantity(e.target.value)} /></label><button className="add-button" disabled={!bag.ready || (!data.open && !data.preview)} onClick={add}>Add +</button></div>
+  <div className="product-controls"><select aria-label="Size" value={sizeId} onChange={e => setSizeId(e.target.value)}><option value="">Select your size</option>{style.sizes.map(s => <option key={s.id} value={s.id}>{variesBySize ? `${s.label} · ${formatUsd(sizePrice(style, s))}` : s.label}</option>)}</select><label className="product-quantity">Qty<input type="number" min="1" max="2147483647" step="1" inputMode="numeric" value={quantity} onChange={e => setQuantity(e.target.value)} /></label><button className="add-button" disabled={!bag.ready || (!data.open && !data.preview)} onClick={add}>Add +</button></div>
   {style.manufacturerUrl && <p><a href={style.manufacturerUrl} target="_blank" rel="noopener noreferrer">View manufacturer details ↗</a></p>}
   {error && <p className="form-error" role="alert">{error}</p>}<span className="add-message" role="status">{message}</span>
  </article>;

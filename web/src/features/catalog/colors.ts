@@ -4,6 +4,10 @@ import { AppError } from "../../domain/errors";
 import { cutSchema, DEFAULT_MERCH_TYPE_ID, MAX_PERSONALIZATION_LENGTH, personalizationFieldsSchema } from "../merch-types/personalization";
 export const colorSchema = z.strictObject({ id: idSchema.optional(), name: z.string().trim().min(1).max(40), hex: z.string().regex(/^#[0-9a-fA-F]{6}$/).transform(s => s.toUpperCase()) });
 export const colorsSchema = z.array(colorSchema).min(1).max(100);
+/** One size of an item. A null price uses the item's default price. */
+export const sizeSchema = z.strictObject({ id: idSchema.optional(), label: z.string().trim().min(1).max(40), priceCents: centsSchema.nullable() });
+export const sizesSchema = z.array(sizeSchema).min(1, "Keep at least one size.").max(100);
+export type SizeInput = z.input<typeof sizeSchema>;
 export const manufacturerUrlSchema = z.string().trim().max(2048).refine(value => { if (!value) return true; try { return ["https:", "http:"].includes(new URL(value).protocol); } catch { return false; } }, "Enter a valid HTTP or HTTPS URL.");
 export const styleDetailsSchema = z.strictObject({ description: z.string().trim().max(160), manufacturerUrl: manufacturerUrlSchema, typeId: idSchema.optional(), cut: cutSchema.optional(), personalizable: z.boolean().optional(), personalizationLabel: z.string().trim().max(40).optional(), personalizationMaxLength: z.number().int().min(1).max(MAX_PERSONALIZATION_LENGTH).optional(), personalizationRequired: z.boolean().optional() });
 /** One design of an item: a name members choose by, and front/back artwork from the gallery. */
@@ -27,3 +31,12 @@ export function validateColorNames(colors: ColorInput[]) {
  }
 }
 export function uniqueSizes(labels: string[]) { const seen = new Set<string>(); return labels.filter(label => { const key = normalizedName(label); if (seen.has(key)) return false; seen.add(key); return true; }); }
+export function validateSizeLabels(sizes: SizeInput[]) {
+ const labels = new Set<string>(), ids = new Set<string>();
+ for (const size of sizes) {
+  const normalized = normalizedName(size.label);
+  if (labels.has(normalized)) throw new AppError("INVALID_INPUT", 422, "Size names must be unique, ignoring case and extra spaces.");
+  if (size.id && ids.has(size.id)) throw new AppError("INVALID_INPUT", 422, "Each size may appear only once.");
+  labels.add(normalized); if (size.id) ids.add(size.id);
+ }
+}
