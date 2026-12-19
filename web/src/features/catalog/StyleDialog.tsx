@@ -1,55 +1,125 @@
 "use client";
-import { useState } from "react";
-import { BlankPhotos } from "../artwork/BlankPhotos";
+import { useEffect, useRef, useState } from "react";
 import { Modal } from "../../components/Modal";
 import { parseUsd } from "../../domain/money";
-import type { ArtworkSetView, Cut, MerchTypeView } from "../../domain/types";
-import { cutLabels, cuts } from "../merch-types/personalization";
-import { ColorRows, type ColorDraft } from "./ColorRows";
+import type { MerchTypeView } from "../../domain/types";
+import { ColorRows, nextColorName, type ColorDraft } from "./ColorRows";
 import { ErrorMessage, type SeasonError } from "../seasons/SeasonDialog";
 import { catalogRequest } from "./api";
+import { useGallery } from "../artwork/gallery-client";
+import { uploadImage } from "../artwork/UploadField";
+import { DesignRows, nextDesignName, type DesignDraft } from "./DesignRows";
+import { PhotoSlot } from "./PhotoSlot";
 import type { CatalogStyle } from "./service";
 import { PersonalizationFields, personalizationDraft, personalizationInput, type PersonalizationDraft } from "./PersonalizationFields";
-export function StyleDialog({ types, style, sets, csrfToken, onClose, onUpdated, onDeleted }: { types: MerchTypeView[]; style: CatalogStyle; sets: ArtworkSetView[]; csrfToken: string; onClose: () => void; onUpdated: (style: CatalogStyle) => Promise<void>; onDeleted: (id: string) => Promise<void> }) {
- const [description, setDescription] = useState(style.description), [manufacturerUrl, setManufacturerUrl] = useState(style.manufacturerUrl);
- const [typeId, setTypeId] = useState(style.typeId), [cut, setCut] = useState<Cut>(style.cut);
- const [personalization, setPersonalization] = useState<PersonalizationDraft>(personalizationDraft(style.personalization));
+type Details = { description: string; manufacturerUrl: string; typeId: string; personalization: PersonalizationDraft };
+type SaveState = "idle" | "saving" | "saved" | "error";
+const detailsOf = (style: CatalogStyle): Details => ({ description: style.description, manufacturerUrl: style.manufacturerUrl, typeId: style.typeId, personalization: personalizationDraft(style.personalization) });
+const sameDetails = (a: Details, b: Details) => JSON.stringify(a) === JSON.stringify(b);
+/** Whether a back photo is needed: only when a design has back artwork to show on it. */
+const needsBack = (style: CatalogStyle) => style.designs.some(d => d.backArtworkId);
+/**
+ * Manage merchandise. Every field saves when it is left (checkboxes and menus as
+ * soon as they change), one save at a time, so there are no Save buttons.
+ */
+export function StyleDialog({ types, style, csrfToken, onClose, onUpdated, onDeleted }: { types: MerchTypeView[]; style: CatalogStyle; csrfToken: string; onClose: () => void; onUpdated: (style: CatalogStyle) => Promise<void>; onDeleted: (id: string) => Promise<void> }) {
+ // Saves run in order; each one starts from the newest saved version of the item.
+ const latest = useRef(style), queue = useRef<Promise<void>>(Promise.resolve());
+ useEffect(() => { if (style.version > latest.current.version) latest.current = style; }, [style]);
+ const [details, setDetails] = useState<Details>(() => detailsOf(style));
+ const [price, setPrice] = useState((style.unitPriceCents / 100).toFixed(2));
+ const [colorEdits, setColorEdits] = useState<Record<string, { name: string; hex: string }>>({});
+ const [state, setState] = useState<SaveState>("idle"), [error, setError] = useState<SeasonError | null>(null);
+ const [confirm, setConfirm] = useState(false), [busy, setBusy] = useState(false);
+ const [removingDesign, setRemovingDesign] = useState<DesignDraft | null>(null), [removingColor, setRemovingColor] = useState<ColorDraft | null>(null);
+ const gallery = useGallery(csrfToken);
  // Types with and without artwork cannot be swapped, so offer only matching types.
  const typeOptions = types.filter(t => t.supportsArtwork === style.supportsArtwork);
- const [price, setPrice] = useState((style.unitPriceCents / 100).toFixed(2));
- const [colors, setColors] = useState<ColorDraft[]>(style.colors.map(c => ({ id: c.id, key: c.id, name: c.name, hex: c.hex })));
- const [busy, setBusy] = useState(false), [error, setError] = useState<SeasonError | null>(null), [message, setMessage] = useState("");
- const [confirm, setConfirm] = useState(false);
- async function run(work: () => Promise<void>) { setBusy(true); setError(null); setMessage(""); try { await work(); } catch (e) { setError(e as SeasonError); } finally { setBusy(false); } }
- async function savePrice() {
-  await run(async () => { const cents = parseUsd(price); if (cents === style.unitPriceCents) return; const next = await catalogRequest<CatalogStyle>(csrfToken, `/api/admin/styles/${style.id}/price`, "PATCH", { expectedVersion: style.version, unitPriceCents: cents }); await onUpdated(next); setPrice((next.unitPriceCents / 100).toFixed(2)); setMessage("Price saved"); });
+ const designRows: DesignDraft[] = style.designs.map(d => ({ key: d.id, id: d.id, name: d.name, frontArtworkId: d.frontArtworkId, backArtworkId: d.backArtworkId, frontAssetId: d.frontAssetId, backAssetId: d.backAssetId }));
+ const colorRows: ColorDraft[] = style.colors.map(c => ({ id: c.id, key: c.id, name: colorEdits[c.id]?.name ?? c.name, hex: colorEdits[c.id]?.hex ?? c.hex }));
+
+ /** Queues one save. The work gets the newest item and returns its new state, or null when nothing changed. */
+ function save(work: (current: CatalogStyle) => Promise<CatalogStyle | null>): Promise<void> {
+  const next = queue.current.then(async () => {
+   setState("saving"); setError(null);
+   try { const updated = await work(latest.current); if (updated) { latest.current = updated; await onUpdated(updated); } setState("saved"); }
+   catch (e) { setState("error"); setError(e as SeasonError); }
+  });
+  queue.current = next; return next;
  }
- async function saveDetails(event: React.FormEvent<HTMLFormElement>) {
-  event.preventDefault();
-  await run(async () => { const next = await catalogRequest<CatalogStyle>(csrfToken, `/api/admin/styles/${style.id}`, "PATCH", { expectedVersion: style.version, description, manufacturerUrl, typeId, cut, ...personalizationInput(personalization) }); await onUpdated(next); setDescription(next.description); setManufacturerUrl(next.manufacturerUrl); setTypeId(next.typeId); setCut(next.cut); setPersonalization(personalizationDraft(next.personalization)); setMessage("Merchandise details saved"); });
+ const request = (url: string, method: string, body: unknown) => catalogRequest<CatalogStyle>(csrfToken, url, method, body);
+ function saveDetails(draft: Details = details) {
+  return save(async current => sameDetails(draft, detailsOf(current)) ? null : request(`/api/admin/styles/${current.id}`, "PATCH", { expectedVersion: current.version, description: draft.description, manufacturerUrl: draft.manufacturerUrl, typeId: draft.typeId, ...personalizationInput(draft.personalization) }));
  }
- async function saveColors() {
-  await run(async () => { const next = await catalogRequest<CatalogStyle>(csrfToken, `/api/admin/styles/${style.id}/colors`, "PATCH", { expectedVersion: style.version, colors: colors.map(({ id, name, hex }) => ({ ...(id ? { id } : {}), name, hex })) }); await onUpdated(next); setColors(next.colors.map(c => ({ id: c.id, key: c.id, name: c.name, hex: c.hex }))); setMessage("Colors saved"); });
+ function changeDetails(patch: Partial<Details>, now = false) { const draft = { ...details, ...patch }; setDetails(draft); if (now) void saveDetails(draft); }
+ function savePrice() {
+  return save(async current => { const cents = parseUsd(price); if (cents === current.unitPriceCents) return null; const updated = await request(`/api/admin/styles/${current.id}/price`, "PATCH", { expectedVersion: current.version, unitPriceCents: cents }); setPrice((updated.unitPriceCents / 100).toFixed(2)); return updated; });
  }
- async function changeSet(id: string, checked: boolean) {
-  await run(async () => { const setIds = checked ? [...style.artworkSetIds, id] : style.artworkSetIds.filter(s => s !== id); const next = await catalogRequest<CatalogStyle>(csrfToken, `/api/admin/styles/${style.id}/artwork-sets`, "PATCH", { expectedVersion: style.version, setIds }); await onUpdated(next); setMessage("Artwork availability saved"); });
+ /** Saves the whole color list from the newest item, with this dialog's edits applied. */
+ function saveColors(change: (colors: Array<{ id?: string; name: string; hex: string }>) => Array<{ id?: string; name: string; hex: string }> = c => c) {
+  return save(async current => {
+   const base = current.colors.map(c => ({ id: c.id, name: colorEdits[c.id]?.name ?? c.name, hex: colorEdits[c.id]?.hex ?? c.hex }));
+   const colors = change(base);
+   if (JSON.stringify(colors) === JSON.stringify(current.colors.map(c => ({ id: c.id, name: c.name, hex: c.hex })))) return null;
+   const updated = await request(`/api/admin/styles/${current.id}/colors`, "PATCH", { expectedVersion: current.version, colors: colors.map(({ id, name, hex }) => ({ ...(id ? { id } : {}), name: name.trim(), hex })) });
+   setColorEdits({}); return updated;
+  });
  }
- return <Modal title={confirm ? `Delete ${style.name}?` : `Manage ${style.name}`} onClose={onClose} busy={busy}>
-  {confirm ? <><p>Delete “{style.name}” and its blank photos, placements, and unsent bag items? Artwork sets remain available to other merchandise. Merchandise used by any order, including cancelled orders, cannot be deleted.</p><ErrorMessage error={error} /><div className="dialog-actions"><button className="danger" disabled={busy} onClick={() => void run(async () => { await catalogRequest(csrfToken, `/api/admin/styles/${style.id}`, "DELETE", { expectedVersion: style.version }); await onDeleted(style.id); })}>Yes, delete merchandise</button><button className="secondary" disabled={busy} onClick={() => { setConfirm(false); setError(null); }}>Keep merchandise</button></div></> : <>
-   <form onSubmit={saveDetails}><fieldset disabled={busy}>
-    <div className="form-row"><label>Merchandise type<select value={typeId} onChange={e => setTypeId(e.target.value)}>{typeOptions.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</select></label><label>Placeholder shape<select value={cut} onChange={e => setCut(e.target.value as Cut)}>{cuts.map(c => <option key={c} value={c}>{cutLabels[c]}</option>)}</select></label></div>
-    <label>Description<input maxLength={160} value={description} onChange={e => setDescription(e.target.value)} /></label>
-    <label>Manufacturer URL (optional)<input type="url" maxLength={2048} placeholder="https://" value={manufacturerUrl} onChange={e => setManufacturerUrl(e.target.value)} /></label>
-    <PersonalizationFields draft={personalization} onChange={setPersonalization} />
-    <button className="secondary" type="submit">Save details</button>
-   </fieldset></form>
-   <fieldset disabled={busy}><label>Price ($)<input type="number" min="0" step="0.01" value={price} onChange={e => setPrice(e.target.value)} onBlur={() => void savePrice()} onKeyDown={e => { if (e.key === "Enter") e.currentTarget.blur(); }} /></label>
-    <p className="field-help">Price saves when you leave the field. Existing order prices stay unchanged.</p>
-    {style.supportsArtwork && sets.length > 1 && <section><h3>Available artwork sets</h3>{sets.map(s => <label className="checkbox-label" key={s.id}><input type="checkbox" checked={style.artworkSetIds.includes(s.id)} onChange={e => void changeSet(s.id, e.target.checked)} />{s.name}</label>)}<p className="field-help">Keep at least one set. Changes save immediately.</p></section>}
-    <section><h3>Available colors</h3><ColorRows rows={colors} setRows={setColors} orderedColorIds={style.orderedColorIds} /><button type="button" className="secondary" onClick={() => void saveColors()}>Save colors</button><p className="field-help colors-help">Remove stages a change. Save colors applies it; Done discards unsaved color changes.</p></section>
-    <BlankPhotos style={style} csrfToken={csrfToken} run={run} onSaved={async (next, message) => { await onUpdated(next); setMessage(message); }} />
-   </fieldset><ErrorMessage error={error} />{message && <p role="status" className="saved-message">{message}</p>}
-   <div className="dialog-actions"><button className="primary" disabled={busy} onClick={onClose}>Done</button><button className="danger delete-season" disabled={busy} onClick={() => { setConfirm(true); setError(null); }}>Delete merchandise</button></div>
+ function commitColor(row: ColorDraft) { if (!row.name.trim()) return; void saveColors(); }
+ function uploadPhoto(colorId: string, side: "front" | "back", file: File) {
+  return save(current => uploadImage<CatalogStyle>(csrfToken, `/api/admin/styles/${current.id}/blank-photos/${side}`, file, current.version, colorId));
+ }
+ function removePhoto(colorId: string, side: "front" | "back") {
+  return save(current => request(`/api/admin/styles/${current.id}/blank-photos/${side}`, "DELETE", { expectedVersion: current.version, colorId }));
+ }
+ function saveDesign(row: DesignDraft, patch: Partial<DesignDraft>) {
+  return save(async current => {
+   const design = current.designs.find(d => d.id === row.id); if (!design) return null;
+   const next = { name: design.name, frontArtworkId: design.frontArtworkId, backArtworkId: design.backArtworkId, ...patch };
+   return request(`/api/admin/designs/${design.id}`, "PATCH", { expectedVersion: design.version, name: next.name, frontArtworkId: next.frontArtworkId, backArtworkId: next.backArtworkId });
+  });
+ }
+ const addDesign = () => save(current => request(`/api/admin/styles/${current.id}/designs`, "POST", { expectedVersion: current.version, name: nextDesignName(current.designs.map(d => ({ key: d.id, name: d.name, frontArtworkId: null, backArtworkId: null }))), frontArtworkId: null, backArtworkId: null }));
+ async function removeDesign(row: DesignDraft) {
+  await save(async current => { const design = current.designs.find(d => d.id === row.id); return design ? request(`/api/admin/designs/${design.id}`, "DELETE", { expectedVersion: design.version }) : null; });
+  setRemovingDesign(null);
+ }
+ async function removeColor(row: ColorDraft) { await saveColors(colors => colors.filter(c => c.id !== row.id)); setRemovingColor(null); }
+ /** Finishes pending saves before closing, so nothing typed is lost. */
+ async function close() { setBusy(true); await queue.current; setBusy(false); onClose(); }
+ const photoUrl = (colorId: string, side: "front" | "back") => { const photo = style.photos.find(p => p.side === side && p.colorId === colorId) ?? style.photos.find(p => p.side === side && p.colorId === null); return photo ? `/api/assets/${photo.assetId}` : null; };
+ const status = state === "saving" ? "Saving…" : state === "saved" ? "All changes saved" : "";
+
+ return <Modal title={confirm ? `Delete ${style.name}?` : `Manage ${style.name}`} onClose={() => void close()} busy={busy}>
+  {confirm ? <><p>Delete “{style.name}” and its product photos, placements, and unsent bag items? Its designs’ artwork stays in the gallery. Merchandise used by any order, including cancelled orders, cannot be deleted.</p><ErrorMessage error={error} /><div className="dialog-actions"><button className="danger" disabled={busy} onClick={async () => { setBusy(true); setError(null); try { await catalogRequest(csrfToken, `/api/admin/styles/${style.id}`, "DELETE", { expectedVersion: latest.current.version }); await onDeleted(style.id); } catch (e) { setError(e as SeasonError); } finally { setBusy(false); } }}>Yes, delete merchandise</button><button className="secondary" disabled={busy} onClick={() => { setConfirm(false); setError(null); }}>Keep merchandise</button></div></> : <>
+   <div className="manage-fields">
+   <p role="status" className={`save-state ${state}`}>{status}</p>
+   <div className="form-row"><label>Merchandise type<select value={details.typeId} onChange={e => changeDetails({ typeId: e.target.value }, true)}>{typeOptions.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
+    <label>Price ($)<input type="number" min="0" step="0.01" value={price} onChange={e => setPrice(e.target.value)} onBlur={() => void savePrice()} onKeyDown={e => { if (e.key === "Enter") e.currentTarget.blur(); }} /></label></div>
+   <label>Description<input maxLength={160} value={details.description} onChange={e => changeDetails({ description: e.target.value })} onBlur={() => void saveDetails()} /></label>
+   <label>Manufacturer URL (optional)<input type="url" maxLength={2048} placeholder="https://" value={details.manufacturerUrl} onChange={e => changeDetails({ manufacturerUrl: e.target.value })} onBlur={() => void saveDetails()} /></label>
+   <div onBlur={() => void saveDetails()}>
+    <PersonalizationFields draft={details.personalization} onChange={next => changeDetails({ personalization: next }, next.personalizable !== details.personalization.personalizable || next.personalizationRequired !== details.personalization.personalizationRequired)} />
+   </div>
+   <p className="field-help">Changes save as soon as you leave a field. Existing order prices stay unchanged.</p>
+
+   <section className="form-section"><h3>Colors and product photos</h3>
+    <p className="field-help">Upload an unprinted photo of each color. Front photos are needed before the season is published{needsBack(style) ? "; back photos are needed because a design has back artwork" : "; back photos are optional"}.</p>
+    {removingColor ? <div className="inline-confirm"><h4>Remove {removingColor.name}?</h4><p>Its product photos and color-specific placements are deleted too.</p><div className="dialog-actions"><button type="button" className="danger" onClick={() => void removeColor(removingColor)}>Yes, remove color</button><button type="button" className="secondary" onClick={() => setRemovingColor(null)}>Keep color</button></div></div>
+     : <ColorRows rows={colorRows} orderedColorIds={style.orderedColorIds}
+       onEdit={(row, patch) => setColorEdits(edits => ({ ...edits, [row.key]: { name: patch.name ?? row.name, hex: patch.hex ?? row.hex } }))}
+       onCommit={commitColor} onRemove={row => setRemovingColor(row)}
+       onAdd={() => void saveColors(colors => [...colors, { name: nextColorName(colors), hex: "#1349DF" }])}
+       photos={row => <div className="color-photos">{(["front", "back"] as const).map(side => <PhotoSlot key={side} colorName={row.name} side={side} url={photoUrl(row.id!, side)} required={side === "front" || needsBack(style)} onFile={file => uploadPhoto(row.id!, side, file)} onRemove={() => removePhoto(row.id!, side)} />)}</div>} />}
+   </section>
+
+   {style.supportsArtwork && (removingDesign ? <section className="form-section inline-confirm"><h3>Remove {removingDesign.name}?</h3><p>Members will no longer be able to choose “{removingDesign.name}”, and its saved placements are deleted. Its artwork stays in the gallery.</p><div className="dialog-actions"><button type="button" className="danger" onClick={() => void removeDesign(removingDesign)}>Yes, remove design</button><button type="button" className="secondary" onClick={() => setRemovingDesign(null)}>Keep design</button></div></section>
+    : <DesignRows rows={designRows} gallery={gallery.items} lockedIds={style.orderedDesignIds} itemName={style.name} seasonId={style.seasonId} onUpload={file => gallery.upload(file)} onAdd={() => addDesign()} onRemove={row => setRemovingDesign(row)}
+      onRename={(row, name) => saveDesign(row, { name })} onChange={(row, patch) => saveDesign(row, patch)} />)}
+
+   <ErrorMessage error={error} />
+   </div>
+   <div className="dialog-actions"><button className="primary" disabled={busy} onClick={() => void close()}>Done</button><button className="danger delete-season" disabled={busy} onClick={async () => { await queue.current; setConfirm(true); setError(null); }}>Delete merchandise</button></div>
   </>}
  </Modal>;
 }

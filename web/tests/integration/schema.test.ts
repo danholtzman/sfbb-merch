@@ -20,14 +20,14 @@ describe("durable relational catalog and orders", () => {
     const order = await database.client.order.create({ data: { seasonId: c.season.id, fullName: "Alex Morgan", code: "BR4SS2", cancelled: true, lines: { create: lineData(c) } } });
     await database.client.styleColor.update({ where: { id: c.color.id }, data: { name: "Navy", normalizedName: "navy", hex: "#001122" } });
     await database.client.merchandiseStyle.update({ where: { id: c.style.id }, data: { name: "New name", unitPriceCents: 9900 } });
-    await database.client.artworkSet.update({ where: { id: c.artwork.id }, data: { name: "New artwork name", normalizedName: "new artwork name" } });
+    await database.client.design.update({ where: { id: c.design.id }, data: { name: "New artwork name", normalizedName: "new artwork name" } });
     await database.client.styleSize.update({ where: { id: c.size.id }, data: { label: "XL", normalizedLabel: "xl" } });
     const line = await database.client.orderLine.findFirstOrThrow({ where: { orderId: order.id } });
-    expect(line).toMatchObject({ styleName: "Classic Tee", artworkSetName: "Season artwork", sizeLabel: "L", colorName: "Blue", colorHex: "#1247ED", unitPriceCents: 2510 });
+    expect(line).toMatchObject({ styleName: "Classic Tee", designName: "Season artwork", sizeLabel: "L", colorName: "Blue", colorHex: "#1247ED", unitPriceCents: 2510 });
     for (const operation of [
       () => database.client.styleColor.delete({ where: { id: c.color.id } }),
       () => database.client.styleSize.delete({ where: { id: c.size.id } }),
-      () => database.client.artworkSet.delete({ where: { id: c.artwork.id } }),
+      () => database.client.design.delete({ where: { id: c.design.id } }),
       () => database.client.merchandiseStyle.delete({ where: { id: c.style.id } }),
       () => database.client.season.delete({ where: { id: c.season.id } }),
     ]) await expect(operation()).rejects.toThrow();
@@ -36,11 +36,11 @@ describe("durable relational catalog and orders", () => {
     const c = await seedCatalog(database.client);
     await expect(database.client.styleColor.create({ data: { styleId: c.style.id, name: "BLUE", normalizedName: "blue", hex: "#1247ED", position: 1 } })).rejects.toThrow();
     await expect(database.client.styleSize.create({ data: { styleId: c.style.id, label: "l", normalizedLabel: "l", position: 1 } })).rejects.toThrow();
-    await expect(database.client.artworkSet.create({ data: { seasonId: c.season.id, name: "SEASON ARTWORK", normalizedName: "season artwork" } })).rejects.toThrow();
+    await expect(database.client.design.create({ data: { styleId: c.style.id, name: "SEASON ARTWORK", normalizedName: "season artwork" } })).rejects.toThrow();
   });
   it("allows only one shared placement/photo per side and scope", async () => {
     const c = await seedCatalog(database.client);
-    const placement = { styleId: c.style.id, artworkSetId: c.artwork.id, side: "front" as const, scopeKey: "all", x: 50, y: 47.7, width: 25, rotation: 0 };
+    const placement = { styleId: c.style.id, designId: c.design.id, side: "front" as const, scopeKey: "all", x: 50, y: 47.7, width: 25, rotation: 0 };
     await database.client.placement.create({ data: placement });
     await expect(database.client.placement.create({ data: placement })).rejects.toThrow();
     await database.client.placement.create({ data: { ...placement, side: "back" } });

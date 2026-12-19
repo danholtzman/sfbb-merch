@@ -1,11 +1,11 @@
 import type { OrderLineInput } from "../../domain/types";
 import { quantitySchema, centsSchema } from "../../domain/schemas";
 import { AppError } from "../../domain/errors";
-type CartIdentity = OrderLineInput & { originalLineId?: string; unitPriceCents?: number; styleName?: string; artworkSetName?: string; colorName?: string; colorHex?: string; sizeLabel?: string };
+type CartIdentity = OrderLineInput & { originalLineId?: string; unitPriceCents?: number; styleName?: string; designName?: string; colorName?: string; colorHex?: string; sizeLabel?: string };
 import { normalizePersonalization } from "../merch-types/personalization";
 // Personalized text is part of the variant: different text stays on a separate line.
-export function variantKey(line: OrderLineInput): string { return JSON.stringify([line.styleId, line.artworkSetId, line.colorId, line.sizeId, normalizePersonalization(line.personalization)]); }
-export function cartLineKey(line: CartIdentity): string { return JSON.stringify([variantKey(line), line.originalLineId, line.unitPriceCents, line.styleName, line.artworkSetName, line.colorName, line.colorHex, line.sizeLabel]); }
+export function variantKey(line: OrderLineInput): string { return JSON.stringify([line.styleId, line.designId, line.colorId, line.sizeId, normalizePersonalization(line.personalization)]); }
+export function cartLineKey(line: CartIdentity): string { return JSON.stringify([variantKey(line), line.originalLineId, line.unitPriceCents, line.styleName, line.designName, line.colorName, line.colorHex, line.sizeLabel]); }
 export function mergeCartLines<T extends CartIdentity>(lines: T[]): T[] {
  const merged = new Map<string, T>();
  for (const line of lines) {

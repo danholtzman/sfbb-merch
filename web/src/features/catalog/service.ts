@@ -1,20 +1,22 @@
 import { randomUUID } from "node:crypto";
-import { z } from "zod";
 import type { PrismaClient, Prisma } from "../../generated/prisma/client";
-import type { RequestContext, StyleView, ArtworkSetView } from "../../domain/types";
+import type { RequestContext, StyleView } from "../../domain/types";
 import { db, withTransaction, assertVersionWrite, type DbTransaction } from "../../server/db";
 import { AppError } from "../../domain/errors";
 import { centsSchema, idSchema, versionSchema, normalizedName } from "../../domain/schemas";
 import { validateSeasonReadiness } from "../seasons/service";
-import { colorsSchema, createStyleSchema, styleDetailsSchema, parseCatalog, uniqueSizes, validateColorNames, type ColorInput, type CreateStyleInput } from "./colors";
+import { colorsSchema, createStyleSchema, designInputSchema, styleDetailsSchema, parseCatalog, uniqueSizes, validateColorNames, type ColorInput, type CreateStyleInput, type DesignInput } from "./colors";
+import { designInclude, designView, DEFAULT_DESIGN_NAME } from "../artwork/designs";
 import { backPhotoColorIds } from "../artwork/photo-sides";
 import { personalizationData, personalizationOf } from "../merch-types/personalization";
-const include = { type: true, colors: { orderBy: { position: "asc" } }, sizes: { orderBy: { position: "asc" } }, artworkSets: { orderBy: { position: "asc" } }, orderLines: { select: { colorId: true } }, blankPhotos: { select: { side: true, colorId: true } } } as const;
+const include = { type: true, colors: { orderBy: { position: "asc" } }, sizes: { orderBy: { position: "asc" } }, designs: designInclude, orderLines: { select: { colorId: true, designId: true } }, blankPhotos: { select: { side: true, colorId: true, assetId: true } } } as const;
 type LoadedStyle = Prisma.MerchandiseStyleGetPayload<{ include: typeof include }>;
-export type CatalogStyle = StyleView & { orderedColorIds: string[]; removedColorIds?: string[]; removedSetIds?: string[] };
-export type CatalogSnapshot = { styles: CatalogStyle[]; artworkSets: ArtworkSetView[] };
+/** A product photo: colorId null applies to every color. */
+export type StylePhoto = { colorId: string | null; side: "front" | "back"; assetId: string };
+export type CatalogStyle = StyleView & { photos: StylePhoto[]; orderedColorIds: string[]; orderedDesignIds: string[]; removedColorIds?: string[]; removedDesignIds?: string[] };
+export type CatalogSnapshot = { styles: CatalogStyle[] };
 function view(style: LoadedStyle): CatalogStyle {
- return { id: style.id, seasonId: style.seasonId, name: style.name, description: style.description, manufacturerUrl: style.manufacturerUrl, unitPriceCents: style.unitPriceCents, cut: style.cut, typeId: style.typeId, typeName: style.type.name, supportsArtwork: style.type.supportsArtwork, personalization: personalizationOf(style), version: style.version, colors: style.colors.map(c => ({ id: c.id, name: c.name, hex: c.hex, position: c.position })), sizes: style.sizes.map(s => ({ id: s.id, label: s.label, position: s.position })), artworkSetIds: style.artworkSets.map(s => s.artworkSetId), backPhotoColorIds: backPhotoColorIds(style.colors,style.blankPhotos), orderedColorIds: [...new Set(style.orderLines.map(l => l.colorId))] };
+ return { id: style.id, seasonId: style.seasonId, name: style.name, description: style.description, manufacturerUrl: style.manufacturerUrl, unitPriceCents: style.unitPriceCents, cut: style.cut, typeId: style.typeId, typeName: style.type.name, supportsArtwork: style.type.supportsArtwork, personalization: personalizationOf(style), version: style.version, colors: style.colors.map(c => ({ id: c.id, name: c.name, hex: c.hex, position: c.position })), sizes: style.sizes.map(s => ({ id: s.id, label: s.label, position: s.position })), designs: style.designs.map(designView), backPhotoColorIds: backPhotoColorIds(style.colors,style.blankPhotos), photos: style.blankPhotos.map(p => ({ colorId: p.colorId, side: p.side, assetId: p.assetId })), orderedColorIds: [...new Set(style.orderLines.map(l => l.colorId))], orderedDesignIds: [...new Set(style.orderLines.flatMap(l => l.designId ? [l.designId] : []))] };
 }
 function admin(ctx: RequestContext) { if (ctx.actor.role !== "admin") throw new AppError("FORBIDDEN", 403, "Administrator access is required."); }
 async function season(tx: DbTransaction, id: string) {
@@ -26,6 +28,15 @@ async function merchType(tx: DbTransaction, id: string) {
  if (!type) throw new AppError("INVALID_TYPE", 422, "Choose a merchandise type.", { typeId: "This merchandise type no longer exists." });
  return type;
 }
+/** Checks that each chosen artwork is in the gallery. */
+async function galleryArtwork(tx: DbTransaction, input: DesignInput) {
+ for (const id of [input.frontArtworkId, input.backArtworkId]) if (id && !await tx.artwork.findUnique({ where: { id } })) throw new AppError("INVALID_ARTWORK", 422, "Choose artwork from the gallery. It may have been deleted.");
+}
+function designData(input: DesignInput) { return { name: input.name, normalizedName: normalizedName(input.name), frontArtworkId: input.frontArtworkId, backArtworkId: input.backArtworkId }; }
+async function uniqueDesignName(tx: DbTransaction, styleId: string, name: string, exceptId?: string) {
+ if (await tx.design.findFirst({ where: { styleId, normalizedName: normalizedName(name), ...(exceptId ? { id: { not: exceptId } } : {}) } })) throw new AppError("INVALID_INPUT", 422, "Design names must be unique for this merchandise, ignoring case and spaces.", { name: "Choose a different design name." });
+}
+async function publishedCheck(tx: DbTransaction, seasonId: string) { if ((await season(tx, seasonId)).lifecycle === "PUBLISHED") await validateSeasonReadiness(tx, seasonId); }
 async function current(tx: DbTransaction, id: string, version: number) {
  parseCatalog(idSchema, id); parseCatalog(versionSchema, version);
  const style = await tx.merchandiseStyle.findUnique({ where: { id }, include });
@@ -44,8 +55,7 @@ export function createCatalogService(client: PrismaClient = db) {
    return withTransaction(async tx => {
     await season(tx, seasonId);
     const styles = await tx.merchandiseStyle.findMany({ where: { seasonId }, orderBy: [{ position: "asc" }, { id: "asc" }], include });
-    const sets = await tx.artworkSet.findMany({ where: { seasonId }, orderBy: [{ position: "asc" }, { id: "asc" }] });
-    return { styles: styles.map(view), artworkSets: sets.map(s => ({ id: s.id, seasonId, name: s.name, frontAssetId: s.frontAssetId, backAssetId: s.backAssetId, version: s.version })) };
+    return { styles: styles.map(view) };
    }, client);
   },
   async createStyle(ctx: RequestContext, seasonId: string, raw: unknown): Promise<CatalogStyle> {
@@ -56,14 +66,12 @@ export function createCatalogService(client: PrismaClient = db) {
      const template = await tx.merchandiseStyle.findUnique({ where: { id: input.templateStyleId } });
      if (!template || template.seasonId !== seasonId) throw new AppError("INVALID_TEMPLATE", 422, "Choose a template from this season.");
     }
-    let selectedSets: Array<{ id: string } | undefined> = [];
+    let designs: DesignInput[] = [];
     if (type.supportsArtwork) {
-     const sets = await tx.artworkSet.findMany({ where: { seasonId }, orderBy: { position: "asc" } });
-     if (!sets.length) throw new AppError("INVALID_CATALOG", 422, "Create the season's artwork set first.");
-     selectedSets = input.artworkSetIds ? input.artworkSetIds.map(id => sets.find(set => set.id === id)) : sets;
-     if (!selectedSets.length) throw new AppError("INVALID_SET", 422, "Choose at least one artwork set.", { artworkSetIds: "Select at least one artwork set." });
-     if (selectedSets.some(set => !set) || new Set(input.artworkSetIds).size !== (input.artworkSetIds?.length ?? 0)) throw new AppError("INVALID_SET", 422, "Choose distinct artwork sets from this season.");
-    } else if (input.artworkSetIds?.length) throw new AppError("INVALID_SET", 422, `${type.name} merchandise doesn't support artwork.`);
+     designs = input.designs?.length ? input.designs : [{ name: DEFAULT_DESIGN_NAME, frontArtworkId: null, backArtworkId: null }];
+     if (new Set(designs.map(d => normalizedName(d.name))).size !== designs.length) throw new AppError("INVALID_INPUT", 422, "Design names must be unique for this merchandise, ignoring case and spaces.");
+     for (const design of designs) await galleryArtwork(tx, design);
+    } else if (input.designs?.length) throw new AppError("INVALID_DESIGN", 422, `${type.name} merchandise doesn't support artwork.`);
     const photoSlots = new Set<string>();
     for (const photo of input.blankPhotos) {
      const slot = `${photo.colorPosition}:${photo.side}`, asset = await tx.asset.findUnique({ where: { id: photo.assetId } });
@@ -74,7 +82,7 @@ export function createCatalogService(client: PrismaClient = db) {
     const style = await tx.merchandiseStyle.create({ data: { seasonId, name: input.name, description: input.description, manufacturerUrl: input.manufacturerUrl, unitPriceCents: input.unitPriceCents, cut: input.cut, typeId: input.typeId, ...personalizationData(input), position: (last._max.position ?? -1) + 1,
      colors: { create: input.colors.map((c, position) => ({ name: c.name, normalizedName: normalizedName(c.name), hex: c.hex, position })) },
      sizes: { create: uniqueSizes(input.sizes).map((label, position) => ({ label, normalizedLabel: normalizedName(label), position })) },
-     artworkSets: { create: selectedSets.map((s, position) => ({ artworkSetId: s!.id, position })) },
+     designs: { create: designs.map((design, position) => ({ ...designData(design), position })) },
     }, include });
     for (const photo of input.blankPhotos) {
      const color = style.colors.find(c => c.position === photo.colorPosition)!;
@@ -124,18 +132,48 @@ export function createCatalogService(client: PrismaClient = db) {
     return { ...await bump(tx, style), removedColorIds };
    }, client);
   },
-  async setStyleArtworkSets(ctx: RequestContext, id: string, version: number, raw: string[]): Promise<CatalogStyle> {
-   admin(ctx); const setIds = parseCatalog(z.array(idSchema).min(1).max(100), raw);
-   if (new Set(setIds).size !== setIds.length) throw new AppError("INVALID_INPUT", 422, "Artwork sets must be unique.");
+  async createDesign(ctx: RequestContext, styleId: string, version: number, raw: unknown): Promise<CatalogStyle> {
+   admin(ctx); const input = parseCatalog(designInputSchema, raw);
+   return withTransaction(async tx => {
+    const style = await current(tx, styleId, version);
+    if (!style.type.supportsArtwork) throw new AppError("INVALID_DESIGN", 422, `${style.type.name} merchandise doesn't support artwork.`);
+    await uniqueDesignName(tx, styleId, input.name); await galleryArtwork(tx, input);
+    if (style.designs.length >= 100) throw new AppError("INVALID_INPUT", 422, "An item can offer at most 100 designs.");
+    await tx.design.create({ data: { styleId, ...designData(input), position: (style.designs.at(-1)?.position ?? -1) + 1 } });
+    await publishedCheck(tx, style.seasonId); return bump(tx, style);
+   }, client);
+  },
+  async updateDesign(ctx: RequestContext, id: string, version: number, raw: unknown): Promise<CatalogStyle> {
+   admin(ctx); parseCatalog(idSchema, id); parseCatalog(versionSchema, version); const input = parseCatalog(designInputSchema, raw);
+   return withTransaction(async tx => {
+    const design = await tx.design.findUnique({ where: { id } }); if (!design) throw new AppError("NOT_FOUND", 404, "Design not found.");
+    await uniqueDesignName(tx, design.styleId, input.name, id); await galleryArtwork(tx, input);
+    assertVersionWrite((await tx.design.updateMany({ where: { id, version }, data: { ...designData(input), version: { increment: 1 } } })).count);
+    const style = await tx.merchandiseStyle.findUniqueOrThrow({ where: { id: design.styleId }, include });
+    await publishedCheck(tx, style.seasonId); return bump(tx, style);
+   }, client);
+  },
+  async deleteDesign(ctx: RequestContext, id: string, version: number): Promise<CatalogStyle> {
+   admin(ctx); parseCatalog(idSchema, id); parseCatalog(versionSchema, version);
+   return withTransaction(async tx => {
+    const design = await tx.design.findUnique({ where: { id } }); if (!design) throw new AppError("NOT_FOUND", 404, "Design not found.");
+    const style = await tx.merchandiseStyle.findUniqueOrThrow({ where: { id: design.styleId }, include });
+    if (style.designs.length <= 1) throw new AppError("LAST_DESIGN", 409, "Keep at least one design on this merchandise.");
+    if (await tx.orderLine.count({ where: { designId: id } })) throw new AppError("DESIGN_IN_USE", 409, "This design is used by an order, including any cancelled order, and cannot be deleted.");
+    // Placements for the design cascade; its gallery artwork stays in the gallery.
+    assertVersionWrite((await tx.design.deleteMany({ where: { id, version } })).count);
+    await publishedCheck(tx, style.seasonId); return { ...await bump(tx, style), removedDesignIds: [id] };
+   }, client);
+  },
+  /** Removes one product photo (colorId null: the photo shared by every color). */
+  async removeBlankPhoto(ctx: RequestContext, id: string, version: number, colorId: string | null, side: "front" | "back"): Promise<CatalogStyle> {
+   admin(ctx); if (colorId !== null) parseCatalog(idSchema, colorId);
    return withTransaction(async tx => {
     const style = await current(tx, id, version);
-    if (!style.type.supportsArtwork) throw new AppError("INVALID_SET", 422, `${style.type.name} merchandise doesn't support artwork.`);
-    if (await tx.artworkSet.count({ where: { seasonId: style.seasonId, id: { in: setIds } } }) !== setIds.length) throw new AppError("INVALID_SET", 422, "Every artwork set must belong to this season.");
-    const removedSetIds = style.artworkSets.filter(s => !setIds.includes(s.artworkSetId)).map(s => s.artworkSetId);
-    await tx.styleArtworkSet.deleteMany({ where: { styleId: id } });
-    for (const [position, artworkSetId] of setIds.entries()) await tx.styleArtworkSet.create({ data: { styleId: id, artworkSetId, position } });
-    if ((await season(tx, style.seasonId)).lifecycle === "PUBLISHED") await validateSeasonReadiness(tx, style.seasonId);
-    return { ...await bump(tx, style), removedSetIds };
+    if (colorId && !style.colors.some(c => c.id === colorId)) throw new AppError("INVALID_COLOR", 422, "The color does not belong to this merchandise.");
+    if (side === "front" && (await season(tx, style.seasonId)).lifecycle === "PUBLISHED") throw new AppError("PHOTO_REQUIRED", 409, "A published season needs a front photo for every color. Upload a new photo to replace this one.");
+    await tx.blankPhoto.deleteMany({ where: { styleId: id, side, scopeKey: colorId ?? "all" } });
+    await publishedCheck(tx, style.seasonId); return bump(tx, style);
    }, client);
   },
   async deleteStyle(ctx: RequestContext, id: string, version: number): Promise<void> {
@@ -152,5 +190,4 @@ export function createCatalogService(client: PrismaClient = db) {
 export const createStyle = (ctx: RequestContext, seasonId: string, input: CreateStyleInput) => createCatalogService().createStyle(ctx, seasonId, input);
 export const updateStylePrice = (ctx: RequestContext, id: string, version: number, cents: number) => createCatalogService().updateStylePrice(ctx, id, version, cents);
 export const saveStyleColors = (ctx: RequestContext, id: string, version: number, colors: ColorInput[]) => createCatalogService().saveStyleColors(ctx, id, version, colors);
-export const setStyleArtworkSets = (ctx: RequestContext, id: string, version: number, setIds: string[]) => createCatalogService().setStyleArtworkSets(ctx, id, version, setIds);
 export const deleteStyle = (ctx: RequestContext, id: string, version: number) => createCatalogService().deleteStyle(ctx, id, version);

@@ -1,10 +1,10 @@
 # Artwork placement editor
 
-Stage 10 implements desktop admin placement editing. Upload season Front and Back artwork together in **Manage artwork** and unprinted blank photos in **Manage style**. The placement editor contains no upload controls.
+Stage 10 implements desktop admin placement editing. Choose each design's Front and Back artwork from the gallery (or upload new artwork) and upload unprinted blank photos in **Manage merchandise**. The placement editor contains no upload controls.
 
 ## Opening and selecting a target
 
-On Admin → Merchandise, click the full front/back preview image or its blue **Edit ↗** link. Bold uppercase FRONT/BACK labels distinguish the side from the action. The editor opens for the selected shirt style, artwork set, color, and side. View and Color selectors can change the target; Artwork set appears only when more than one set is offered by the style. Saving retains the selected color/set on the merchandise card.
+On Admin → Merchandise, click the full front/back preview image or its blue **Edit ↗** link. Bold uppercase FRONT/BACK labels distinguish the side from the action. The editor opens for the selected item, design, color, and side. View and Color selectors can change the target; Design appears only when the item has more than one design. Saving retains the selected color/design on the merchandise card.
 
 Changing view, color, set, or placement scope discards the unsaved placement draft and loads that target's saved geometry. The editor explains this behavior. Target selectors, save controls, pointer movement, and keyboard movement are disabled while saving. Escape/close and deliberate curtain clicks follow the common modal behavior.
 
@@ -18,7 +18,7 @@ Drag the artwork to move it. Pointer capture continues the operation outside the
 
 ## Scope, persistence, and conflicts
 
-Placement identity is shirt style + artwork set + side + scope. Apply placement to **All colors of this shirt style** stores the shared geometry; **Only this color** stores an override. Overrides win over shared geometry, which wins over the default. Front/back, styles, and sets remain independent. A color with an existing override opens in Only this color scope. Selecting All colors loads the shared geometry and explains that the current color's override still takes precedence. There is no remove-override control in this stage; Reset in color scope saves an explicit default override.
+Placement identity is item + design + side + scope. Apply placement to **All colors of this shirt style** stores the shared geometry; **Only this color** stores an override. Overrides win over shared geometry, which wins over the default. Front/back, styles, and sets remain independent. A color with an existing override opens in Only this color scope. Selecting All colors loads the shared geometry and explains that the current color's override still takes precedence. There is no remove-override control in this stage; Reset in color scope saves an explicit default override.
 
 Admin-only GET `/api/admin/styles/:id/placements?setId=…&colorId=…&side=…` returns the current `CompositeSpec` and the shared/override values and versions. PATCH uses `{setId,colorId,side,values,expectedVersion}`; null color means shared scope and null expectedVersion means the scope was absent. The write transaction validates actual admin identity, CSRF/origin, current style/set association, color ownership, side, ranges, and expected scope version. A stale save returns 409 without overwriting newer geometry. The editor retains the unsaved inputs and asks the admin to close/reopen to review the saved placement. Geometry writes increment only the placement version and do not change order versions, quantities, prices, or variant identity.
 

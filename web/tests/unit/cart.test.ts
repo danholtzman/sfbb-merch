@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { mergeCartLines, cartTotal, cartLineKey } from "../../src/features/orders/cart";
 import { generateOrderCode, normalizeCode } from "../../src/features/orders/code";
-const line = { styleId: "s", artworkSetId: "a", colorId: "c", sizeId: "m", quantity: 2, unitPriceCents: 2510 };
+const line = { styleId: "s", designId: "a", colorId: "c", sizeId: "m", quantity: 2, unitPriceCents: 2510 };
 it("merges current variants, preserving different variants and historical snapshots/line identities", () => {
  const original = { ...line, originalLineId: "old", colorName: "Blue", colorHex: "#1247ED" };
  const merged = mergeCartLines([line, { ...line, quantity: 1 }, { ...line, sizeId: "l" }, original]);

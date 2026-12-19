@@ -10,7 +10,7 @@ This branch implements the approved spec and mockups. Local checks do not establ
 | 3: shared roles | Authentication/session/CSRF integration tests and login browser tests |
 | 4: seasons | Window/DST/publication/copy/deletion integration tests and season management browser tests |
 | 5: shirt styles | Stable color identities, size/price validation, historical snapshots; catalog integration and browser tests |
-| 6: paired artwork sets and blanks | PNG/image validation, asset persistence, front/back associations; asset and catalog tests |
+| 6: paired artwork (now gallery artwork and designs) and blanks | PNG/image validation, asset persistence, front/back associations; asset and catalog tests |
 | 7: placement | Normalized position/scale/rotation, preview composition and explicit save; placement API/browser tests |
 | 8: ordering and lookup | Idempotent checkout, optimistic edits, server prices, quantity, single-set default; order API/member browser tests |
 | 9: admin corrections | Versioned edits, cancellation/restoration and Open / Delivered · unpaid / Complete statuses; admin integration/browser tests |

@@ -4,7 +4,7 @@ export async function catalogRequest<T>(csrfToken: string, url: string, method =
  catch { throw { message: "Unable to reach the site. Please try again." }; }
  const payload = await response.json(); if (!response.ok) throw payload.error; return payload.data as T;
 }
-export function notifyCatalogChange(detail: { seasonId: string; styleId: string; removedColorIds?: string[]; removedSetIds?: string[]; deletedStyleId?: string }) {
+export function notifyCatalogChange(detail: { seasonId: string; styleId: string; removedColorIds?: string[]; removedDesignIds?: string[]; deletedStyleId?: string }) {
  // The member cart in Stage 8 consumes the stable IDs; never remap array indices.
  window.dispatchEvent(new CustomEvent("sfbb:catalog-change", { detail }));
 }

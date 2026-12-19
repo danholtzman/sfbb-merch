@@ -23,16 +23,14 @@ if (migration.status !== 0) process.exit(1);
 // initialization remains empty and never includes this fixture.
 const fixture = new SQLite(join(directory, "test.sqlite"));
 fixture.pragma("foreign_keys = ON");
-const seasonId = randomUUID(), styleId = randomUUID(), setId = randomUUID();
+const seasonId = randomUUID(), styleId = randomUUID(), designId = randomUUID();
 fixture.transaction(() => {
   fixture.prepare('INSERT INTO Season (id,name,opensOn,closesOn,updatedAt) VALUES (?,?,?,?,?)').run(seasonId, "First season", "2026-10-01", "2026-10-31", Date.now());
-  fixture.prepare('INSERT INTO ArtworkSet (id,seasonId,name,normalizedName,updatedAt) VALUES (?,?,?,?,?)').run(setId, seasonId, "Season artwork", "season artwork", Date.now());
   fixture.prepare('INSERT INTO MerchandiseStyle (id,seasonId,name,description,unitPriceCents,cut,updatedAt) VALUES (?,?,?,?,?,?,?)').run(styleId, seasonId, "Browser test tee", "Cotton", 2500, "classic", Date.now());
   fixture.prepare('INSERT INTO StyleColor (id,styleId,name,normalizedName,hex,position) VALUES (?,?,?,?,?,?)').run(randomUUID(), styleId, "Blue", "blue", "#1247ED", 0);
   fixture.prepare('INSERT INTO StyleSize (id,styleId,label,normalizedLabel,position) VALUES (?,?,?,?,?)').run(randomUUID(), styleId, "L", "l", 0);
-  fixture.prepare('INSERT INTO StyleArtworkSet (id,styleId,artworkSetId,position) VALUES (?,?,?,?)').run(randomUUID(), styleId, setId, 0);
+  fixture.prepare('INSERT INTO Design (id,styleId,name,normalizedName,position,updatedAt) VALUES (?,?,?,?,?,?)').run(designId, styleId, "Season artwork", "season artwork", 0, Date.now());
 })();
-fixture.prepare('INSERT INTO ArtworkSet (id,seasonId,name,normalizedName,position,updatedAt) VALUES (?,?,?,?,?,?)').run(randomUUID(), seasonId, "Encore", "encore", 1, Date.now());
 fixture.close();
 const next = spawn(process.execPath, ["node_modules/next/dist/bin/next", "dev", "--hostname", "127.0.0.1", "--port", "3100"], { env, stdio: "inherit" });
 for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, () => next.kill("SIGTERM"));

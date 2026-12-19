@@ -50,7 +50,6 @@ model Season {
   createdAt    DateTime           @default(now())
   updatedAt    DateTime           @updatedAt
   styles       MerchandiseStyle[]
-  artworkSets  ArtworkSet[]
   orders       Order[]
 }
 
@@ -87,7 +86,7 @@ model MerchandiseStyle {
   updatedAt      DateTime          @updatedAt
   colors         StyleColor[]
   sizes          StyleSize[]
-  artworkSets    StyleArtworkSet[]
+  designs        Design[]
   blankPhotos    BlankPhoto[]
   placements     Placement[]
   orderLines     OrderLine[]
@@ -127,36 +126,39 @@ model StyleSize {
   @@index([styleId, position])
 }
 
-model ArtworkSet {
-  id             String            @id @default(uuid())
-  seasonId       String
-  season         Season            @relation(fields: [seasonId], references: [id], onDelete: Cascade)
+/// Shared artwork gallery: every artwork PNG the admins have uploaded, reusable in any season.
+model Artwork {
+  id           String   @id @default(uuid())
+  name         String
+  assetId      String   @unique
+  asset        Asset    @relation(fields: [assetId], references: [id], onDelete: Restrict)
+  createdAt    DateTime @default(now())
+  frontDesigns Design[] @relation("FrontArtwork")
+  backDesigns  Design[] @relation("BackArtwork")
+}
+
+/// A design members can choose for one merchandise item. Its artwork comes from the gallery.
+model Design {
+  id             String           @id @default(uuid())
+  styleId        String
+  style          MerchandiseStyle @relation(fields: [styleId], references: [id], onDelete: Cascade)
   name           String
   normalizedName String
-  frontAssetId   String?
-  frontAsset     Asset?            @relation("FrontArtwork", fields: [frontAssetId], references: [id], onDelete: Restrict)
-  backAssetId    String?
-  backAsset      Asset?            @relation("BackArtwork", fields: [backAssetId], references: [id], onDelete: Restrict)
-  position       Int               @default(0)
-  version        Int               @default(1)
-  createdAt      DateTime          @default(now())
-  updatedAt      DateTime          @updatedAt
-  styles         StyleArtworkSet[]
+  frontArtworkId String?
+  frontArtwork   Artwork?         @relation("FrontArtwork", fields: [frontArtworkId], references: [id], onDelete: SetNull)
+  backArtworkId  String?
+  backArtwork    Artwork?         @relation("BackArtwork", fields: [backArtworkId], references: [id], onDelete: SetNull)
+  position       Int              @default(0)
+  version        Int              @default(1)
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
   placements     Placement[]
   orderLines     OrderLine[]
 
-  @@unique([seasonId, normalizedName])
-}
-
-model StyleArtworkSet {
-  id           String           @id @default(uuid())
-  styleId      String
-  artworkSetId String
-  position     Int
-  style        MerchandiseStyle @relation(fields: [styleId], references: [id], onDelete: Cascade)
-  artworkSet   ArtworkSet       @relation(fields: [artworkSetId], references: [id], onDelete: Cascade)
-
-  @@unique([styleId, artworkSetId])
+  @@unique([styleId, normalizedName])
+  @@index([styleId, position])
+  @@index([frontArtworkId])
+  @@index([backArtworkId])
 }
 
 model Asset {
@@ -168,8 +170,7 @@ model Asset {
   storageKey String       @unique
   sha256     String
   createdAt  DateTime     @default(now())
-  frontSets  ArtworkSet[] @relation("FrontArtwork")
-  backSets   ArtworkSet[] @relation("BackArtwork")
+  artwork    Artwork?
   photos     BlankPhoto[]
 }
 
@@ -191,7 +192,7 @@ model BlankPhoto {
 model Placement {
   id           String           @id @default(uuid())
   styleId      String
-  artworkSetId String
+  designId     String
   colorId      String?
   side         Side
   scopeKey     String
@@ -201,10 +202,10 @@ model Placement {
   rotation     Float
   version      Int              @default(1)
   style        MerchandiseStyle @relation(fields: [styleId], references: [id], onDelete: Cascade)
-  artworkSet   ArtworkSet       @relation(fields: [artworkSetId], references: [id], onDelete: Cascade)
+  design       Design           @relation(fields: [designId], references: [id], onDelete: Cascade)
   color        StyleColor?      @relation(fields: [colorId], references: [id], onDelete: Cascade)
 
-  @@unique([styleId, artworkSetId, side, scopeKey])
+  @@unique([styleId, designId, side, scopeKey])
 }
 
 model Order {
@@ -229,13 +230,13 @@ model OrderLine {
   id             String           @id @default(uuid())
   orderId        String
   styleId        String
-  artworkSetId   String?
+  designId       String?
   colorId        String
   sizeId         String
   quantity       Int
   unitPriceCents Int
   styleName      String
-  artworkSetName String           @default("")
+  designName     String           @default("")
   colorName      String
   colorHex       String
   sizeLabel      String
@@ -243,13 +244,13 @@ model OrderLine {
   position       Int
   order          Order            @relation(fields: [orderId], references: [id], onDelete: Restrict)
   style          MerchandiseStyle @relation(fields: [styleId], references: [id], onDelete: Restrict)
-  artworkSet     ArtworkSet?      @relation(fields: [artworkSetId], references: [id], onDelete: Restrict)
+  design         Design?          @relation(fields: [designId], references: [id], onDelete: Restrict)
   color          StyleColor       @relation(fields: [colorId], references: [id], onDelete: Restrict)
   size           StyleSize        @relation(fields: [sizeId], references: [id], onDelete: Restrict)
 
   @@index([orderId, position])
   @@index([styleId])
-  @@index([artworkSetId])
+  @@index([designId])
   @@index([colorId])
   @@index([sizeId])
 }

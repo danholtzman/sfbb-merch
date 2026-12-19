@@ -9,7 +9,7 @@ it("rejects invalid geometry while accepting the editor's limits", () => {
 });
 it("rejects invalid or non-integer quantities and malformed IDs", () => {
   const id = "ddf4a1de-0152-4997-8ba0-dc99f3e22293";
-  const line = { styleId: id, artworkSetId: id, colorId: id, sizeId: id, quantity: 2 };
+  const line = { styleId: id, designId: id, colorId: id, sizeId: id, quantity: 2 };
   expect(orderLineSchema.safeParse(line).success).toBe(true);
   for (const quantity of [0, -1, 1.5, Infinity]) expect(orderLineSchema.safeParse({ ...line, quantity }).success).toBe(false);
   expect(orderLineSchema.safeParse({ ...line, colorId: "missing" }).success).toBe(false);

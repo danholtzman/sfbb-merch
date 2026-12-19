@@ -40,6 +40,9 @@ Release-specific steps after deployment:
 
 - `20261217190000_merch_types_personalization`: every existing style moves to the "T-shirt" merchandise type. Add other types (for example Pajamas or Water bottle) in Merchandise → Merchandise types.
 - `20261217210000_item_personalization_type_artwork`: personalization moves from merchandise types to each item (each item keeps its type's previous settings), and types gain a Supports artwork setting that starts on for every existing type. Turn it off in Merchandise → Merchandise types for a type that has no items yet.
+- `20261219010000_artwork_gallery_designs`: artwork sets are replaced by a shared artwork gallery and per-item designs. Every uploaded artwork image becomes a gallery entry named after its set (for example “Season artwork (front)”); rename them on the Artwork tab. Each item keeps the sets it offered as designs with the same names, artwork and placements, so the shop looks the same. A set that an item no longer offered but that its orders still used also becomes a design of that item; remove it from Manage merchandise only if no order uses it.
+
+After this release, publishing a **new** season needs a front product photo for every color (and a back photo when a design has back artwork). Seasons that are already published are not affected, and colors without a photo show “No product photo” instead of a sample shape. Upload the photos in each color's row in Manage merchandise before publishing.
 
 ## Overview
 

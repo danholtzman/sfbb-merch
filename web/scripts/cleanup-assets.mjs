@@ -18,7 +18,7 @@ const old = value => { const time = typeof value === "number" ? value : Date.par
 try {
  database.exec("BEGIN IMMEDIATE");
  const assets = database.prepare("SELECT * FROM Asset").all();
- const referenced = new Set(database.prepare("SELECT frontAssetId AS id FROM ArtworkSet WHERE frontAssetId IS NOT NULL UNION SELECT backAssetId FROM ArtworkSet WHERE backAssetId IS NOT NULL UNION SELECT assetId FROM BlankPhoto").all().map(row => row.id));
+ const referenced = new Set(database.prepare("SELECT assetId AS id FROM Artwork UNION SELECT assetId FROM BlankPhoto").all().map(row => row.id));
  const unused = assets.filter(asset => !referenced.has(asset.id) && old(asset.createdAt) && safeKey(asset.storageKey));
  const known = new Set(assets.map(asset => asset.storageKey));
  const files = readdirSync(folder).filter(key => (safeKey(key) && !known.has(key)) || /^\.[a-f0-9-]{36}\.pending$/.test(key)).filter(key => { const stat = lstatSync(join(folder, key)); return stat.isFile() && stat.mtimeMs < cutoff; });

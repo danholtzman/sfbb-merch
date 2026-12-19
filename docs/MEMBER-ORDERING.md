@@ -6,7 +6,7 @@ The production responsive UI is `/shop` and `/find-order`, protected by the exis
 
 `GET /api/member/catalog` selects the open published season, then the most recently opening published collection as a read-only fallback. Drafts/archives are not exposed through live catalog selection. An authenticated admin may request `?previewSeasonId=<UUID>` for any season; this is always a test bag with disabled checkout, even during an open window. Members receive 403 from that API and 404 from the preview page.
 
-Cards use stable style/set/color/size IDs, side-correct composites, color swatches, quantity and required size. Exactly one offered artwork set is implicit. Multiple sets have a selector. Invalid sizes, fractional/zero quantities, unsafe totals and more than 100 bag variants are refused. Removed product badges and the bottom information strip are absent. No online payment or email fields are present.
+Cards use stable style/design/color/size IDs, side-correct composites, color swatches, quantity and required size. A single design is implicit. Several designs have a Design selector. Invalid sizes, fractional/zero quantities, unsafe totals and more than 100 bag variants are refused. Removed product badges and the bottom information strip are absent. No online payment or email fields are present.
 
 On phones (≤600px), the sticky header has member navigation only. The live shop also renders for admin sessions at `/admin`; desktop administration stays hidden. The card controls are 46px tall, 14px Arial/Helvetica, 20px line height. The bag fills the viewport. Native dialogs retain focus trapping, Escape, focus restoration, internal scrolling, and intentional curtain-click handling.
 

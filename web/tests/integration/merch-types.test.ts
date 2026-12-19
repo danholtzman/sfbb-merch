@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import SQLite from "better-sqlite3";
-import { testDatabase, seedCatalog } from "../fixtures/database";
+import { testDatabase, seedCatalog, productPhotos } from "../fixtures/database";
 import { createMerchTypeService } from "../../src/features/merch-types/service";
 import { createCatalogService } from "../../src/features/catalog/service";
 import { createSeasonService } from "../../src/features/seasons/service";
@@ -38,7 +38,7 @@ it("protects types in use, locks their artwork setting, and keeps the last type"
   const type = await service.createType(ctx, { name: "Pajamas" });
   const catalog = createCatalogService(database.client);
   const style = await catalog.createStyle(ctx, c.season.id, { ...pjs, typeId: type.id });
-  expect(style).toMatchObject({ typeId: type.id, typeName: "Pajamas", supportsArtwork: true, cut: "plain", personalization: null, artworkSetIds: [c.artwork.id] });
+  expect(style).toMatchObject({ typeId: type.id, typeName: "Pajamas", supportsArtwork: true, cut: "plain", personalization: null, designs: [{ name: "Main design" }] });
   await expect(catalog.createStyle(ctx, c.season.id, { ...pjs, name: "Bad", typeId: randomUUID() })).rejects.toMatchObject({ code: "INVALID_TYPE" });
   const before = (await database.client.season.findUniqueOrThrow({ where: { id: c.season.id } })).version;
   await service.updateType(ctx, type.id, 1, { name: "Sleepwear", supportsArtwork: true });
@@ -56,11 +56,10 @@ it("adds merchandise without artwork only for types that have none, and keeps pe
   const c = await seedCatalog(database.client);
   const plain = await service.createType(ctx, bottle);
   const catalog = createCatalogService(database.client);
-  await expect(catalog.createStyle(ctx, c.season.id, { ...pjs, typeId: plain.id, artworkSetIds: [c.artwork.id] })).rejects.toMatchObject({ code: "INVALID_SET" });
-  await expect(catalog.createStyle(ctx, c.season.id, { ...pjs, typeId: DEFAULT_MERCH_TYPE_ID, artworkSetIds: [] })).rejects.toMatchObject({ code: "INVALID_SET" });
-  const item = await catalog.createStyle(ctx, c.season.id, { ...pjs, name: "Bottle", typeId: plain.id, artworkSetIds: [], personalizable: true, personalizationLabel: " Name ", personalizationMaxLength: 12 });
-  expect(item).toMatchObject({ supportsArtwork: false, artworkSetIds: [], personalization: { label: "Name", maxLength: 12, required: false } });
-  await expect(catalog.setStyleArtworkSets(ctx, item.id, item.version, [c.artwork.id])).rejects.toMatchObject({ code: "INVALID_SET" });
+  await expect(catalog.createStyle(ctx, c.season.id, { ...pjs, typeId: plain.id, designs: [{ name: "Main", frontArtworkId: null, backArtworkId: null }] })).rejects.toMatchObject({ code: "INVALID_DESIGN" });
+  const item = await catalog.createStyle(ctx, c.season.id, { ...pjs, name: "Bottle", typeId: plain.id, designs: [], personalizable: true, personalizationLabel: " Name ", personalizationMaxLength: 12 });
+  expect(item).toMatchObject({ supportsArtwork: false, designs: [], personalization: { label: "Name", maxLength: 12, required: false } });
+  await expect(catalog.createDesign(ctx, item.id, item.version, { name: "Main", frontArtworkId: null, backArtworkId: null })).rejects.toMatchObject({ code: "INVALID_DESIGN" });
   await expect(catalog.updateStyleDetails(ctx, item.id, item.version, { description: "", manufacturerUrl: "", typeId: DEFAULT_MERCH_TYPE_ID })).rejects.toMatchObject({ code: "INVALID_TYPE" });
   const off = await catalog.updateStyleDetails(ctx, item.id, item.version, { description: "", manufacturerUrl: "", personalizable: false, personalizationLabel: "Stale" });
   expect(off.personalization).toBeNull();
@@ -68,17 +67,22 @@ it("adds merchandise without artwork only for types that have none, and keeps pe
   for (const personalizationMaxLength of [0, 201]) await expect(catalog.createStyle(ctx, c.season.id, { ...pjs, name: "Bad", personalizable: true, personalizationMaxLength })).rejects.toMatchObject({ status: 422 });
   // Publishing does not ask for artwork on merchandise whose type has none.
   const asset = await database.client.asset.create({ data: { mime: "image/png", width: 30, height: 40, byteSize: 100, storageKey: "front.png", sha256: "a".repeat(64) } });
-  await database.client.artworkSet.update({ where: { id: c.artwork.id }, data: { frontAssetId: asset.id } });
+  const artwork = await database.client.artwork.create({ data: { name: "Front", assetId: asset.id } });
+  await database.client.design.update({ where: { id: c.design.id }, data: { frontArtworkId: artwork.id } });
+  // Every design in the season needs front artwork to publish.
+  for (const design of await database.client.design.findMany({ where: { frontArtworkId: null } })) await database.client.design.update({ where: { id: design.id }, data: { frontArtworkId: artwork.id } });
+  // Every color needs a front product photo, including merchandise without artwork.
+  for (const style of await database.client.merchandiseStyle.findMany({ where: { seasonId: c.season.id } })) await productPhotos(database.client, style.id, ["front"], asset.id);
   await expect(createSeasonService(database.client).publishSeason(ctx, c.season.id, (await database.client.season.findUniqueOrThrow({ where: { id: c.season.id } })).version)).resolves.toBeTruthy();
 });
 
 it("copies each item's type and personalization into a new season", async () => {
   const c = await seedCatalog(database.client);
   const plain = await service.createType(ctx, bottle);
-  await createCatalogService(database.client).createStyle(ctx, c.season.id, { ...pjs, name: "Bottle", typeId: plain.id, artworkSetIds: [], personalizable: true, personalizationLabel: "Name", personalizationMaxLength: 8, personalizationRequired: true });
+  await createCatalogService(database.client).createStyle(ctx, c.season.id, { ...pjs, name: "Bottle", typeId: plain.id, designs: [], personalizable: true, personalizationLabel: "Name", personalizationMaxLength: 8, personalizationRequired: true });
   const copy = await createSeasonService(database.client).createSeason(ctx, { name: "Copy", opensOn: "2027-01-01", closesOn: "2027-01-31", announcement: "", copyFromSeasonId: c.season.id, reuseArtwork: false });
-  const copied = await database.client.merchandiseStyle.findMany({ where: { seasonId: copy.id }, include: { artworkSets: true }, orderBy: { position: "asc" } });
-  expect(copied.map(s => [s.name, s.typeId, s.artworkSets.length])).toEqual([["Classic Tee", DEFAULT_MERCH_TYPE_ID, 1], ["Bottle", plain.id, 0]]);
+  const copied = await database.client.merchandiseStyle.findMany({ where: { seasonId: copy.id }, include: { designs: true }, orderBy: { position: "asc" } });
+  expect(copied.map(s => [s.name, s.typeId, s.designs.length])).toEqual([["Classic Tee", DEFAULT_MERCH_TYPE_ID, 1], ["Bottle", plain.id, 0]]);
   expect(copied[1]).toMatchObject({ personalizable: true, personalizationLabel: "Name", personalizationMaxLength: 8, personalizationRequired: true });
 });
 
@@ -117,8 +121,10 @@ it("moves each type's personalization onto its items and keeps artwork on existi
     for (const name of names.slice(target)) connection.exec(readFileSync(join(migrations, name, "migration.sql"), "utf8"));
     expect(connection.prepare(`SELECT personalizable, personalizationLabel, personalizationMaxLength, personalizationRequired FROM "MerchandiseStyle"`).all()).toEqual([{ personalizable: 1, personalizationLabel: "Name", personalizationMaxLength: 15, personalizationRequired: 1 }]);
     expect(connection.prepare(`SELECT supportsArtwork FROM "MerchType"`).all()).toEqual([{ supportsArtwork: 1 }]);
-    expect(connection.prepare(`SELECT artworkSetId, artworkSetName, personalization FROM "OrderLine"`).all()).toEqual([{ artworkSetId: "a", artworkSetName: "Art", personalization: "Alex" }]);
-    expect(() => connection.exec(`UPDATE "OrderLine" SET artworkSetId = NULL`)).toThrow();
+    // Later migrations turn the order's artwork set into a design of its item.
+    const design = connection.prepare(`SELECT id FROM "Design" WHERE styleId = 't' AND name = 'Art'`).get() as { id: string };
+    expect(connection.prepare(`SELECT designId, designName, personalization FROM "OrderLine"`).all()).toEqual([{ designId: design.id, designName: "Art", personalization: "Alex" }]);
+    expect(() => connection.exec(`UPDATE "OrderLine" SET designId = NULL`)).toThrow();
     expect(connection.prepare(`PRAGMA foreign_key_check`).all()).toEqual([]);
   } finally { connection.close(); rmSync(directory, { recursive: true, force: true }); }
 });
