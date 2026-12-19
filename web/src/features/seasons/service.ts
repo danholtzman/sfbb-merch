@@ -68,7 +68,7 @@ export function createSeasonService(client: PrismaClient = db) {
           for (const color of style.colors) {
             const newColor = await tx.styleColor.create({ data: { styleId: copy.id, name: color.name, normalizedName: color.normalizedName, hex: color.hex, position: color.position } }); colors.set(color.id, newColor.id);
           }
-          for (const size of style.sizes) await tx.styleSize.create({ data: { styleId: copy.id, label: size.label, normalizedLabel: size.normalizedLabel, position: size.position } });
+          for (const size of style.sizes) await tx.styleSize.create({ data: { styleId: copy.id, label: size.label, normalizedLabel: size.normalizedLabel, position: size.position, priceCents: size.priceCents } });
           for (const photo of style.blankPhotos) {
             const colorId = photo.colorId ? colors.get(photo.colorId) : null;
             if (photo.colorId && !colorId) throw new AppError("INVALID_CATALOG", 422, "The source has a blank photo with an invalid color.");

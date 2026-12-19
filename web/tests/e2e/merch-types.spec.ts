@@ -90,10 +90,16 @@ test("members enter personalization when ordering and see it on their order", { 
 });
 test("members order merchandise without artwork and its order has no artwork set", { tag: "@member-ui" }, async ({ page, request }, info) => {
  const fixture = await memberFixture(request);
- const type = await request.post("/api/admin/merch-types", { headers: fixture.headers, data: { name: `Tote ${randomUUID().slice(0, 6)}`, supportsArtwork: false } }); expect(type.status()).toBe(200);
+ const typeName = `Tote ${randomUUID().slice(0, 6)}`;
+ const type = await request.post("/api/admin/merch-types", { headers: fixture.headers, data: { name: typeName, supportsArtwork: false } }); expect(type.status()).toBe(200);
  const created = await request.post(`/api/admin/seasons/${fixture.season.id}/catalog`, { headers: fixture.headers, data: { name: "Plain tote", description: "Canvas bag", unitPriceCents: 1500, cut: "plain", typeId: (await type.json()).data.id, colors: [{ name: "Natural", hex: "#EEE6D2" }], sizes: ["One size"], designs: [] } }); expect(created.status()).toBe(200);
  await memberLogin(page);
  const card = page.getByRole("article").filter({ has: page.getByRole("heading", { name: "Plain tote", exact: true }) });
+ // Each merchandise type has its own tab; the tote is on its type's tab.
+ await expect(card).toBeHidden();
+ await page.getByRole("tab", { name: typeName, exact: true }).click();
+ await expect(page.getByRole("tab", { name: typeName, exact: true })).toHaveAttribute("aria-selected", "true");
+ await expect(card).toBeVisible(); await expect(page.getByRole("article")).toHaveCount(1);
  await expect(card.getByLabel("Design")).toHaveCount(0);
  await expect(card.locator('svg image[data-artwork="true"]')).toHaveCount(0);
  await card.getByRole("combobox", { name: "Size" }).selectOption({ label: "One size" });

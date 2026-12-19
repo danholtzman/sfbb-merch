@@ -1,5 +1,6 @@
 "use client";
 import { useState, type FormEvent } from "react";
+import { sizePrice } from "../../domain/pricing";
 import { Modal } from "../../components/Modal";
 import { parseUsd } from "../../domain/money";
 import type { OrderView, AdminOrderLineInput, StyleView } from "../../domain/types";
@@ -9,13 +10,16 @@ import { ErrorMessage, type SeasonError } from "../seasons/SeasonDialog";
 import { decimalCents, moneyLabel } from "../reports/rows";
 type Row = Omit<AdminOrderLineInput,"quantity"|"unitPriceCents"|"personalization"> & { key: string; quantity: string; price: string; personalization: string };
 const originalVariant = (row: Row, order: OrderView) => order.lines.find(l => l.id === row.originalLineId && l.styleId === row.styleId && l.designId === row.designId && l.colorId === row.colorId && l.sizeId === row.sizeId);
-function newRow(style: StyleView): Row { return { key: crypto.randomUUID(), styleId: style.id, colorId: style.colors[0]?.id ?? "", sizeId: style.sizes[0]?.id ?? "", designId: style.supportsArtwork ? style.designs[0]?.id ?? "" : null, quantity: "1", price: decimalCents(BigInt(style.unitPriceCents)), personalization: "" }; }
+function newRow(style: StyleView): Row { return { key: crypto.randomUUID(), styleId: style.id, colorId: style.colors[0]?.id ?? "", sizeId: style.sizes[0]?.id ?? "", designId: style.supportsArtwork ? style.designs[0]?.id ?? "" : null, quantity: "1", price: decimalCents(BigInt(style.sizes[0] ? sizePrice(style, style.sizes[0]) : style.unitPriceCents)), personalization: "" }; }
 export function AdminOrderDialog({ order, catalog, csrfToken, onClose, onSaved }: { order: OrderView; catalog: CatalogSnapshot; csrfToken: string; onClose: () => void; onSaved: (order: OrderView) => void }) {
  const [name,setName] = useState(order.fullName), [note,setNote] = useState(order.note), [rows,setRows] = useState<Row[]>(order.lines.map(l => ({ key: l.id, originalLineId: l.id, styleId:l.styleId, colorId:l.colorId, sizeId:l.sizeId, designId:l.designId, quantity:String(l.quantity), price:decimalCents(BigInt(l.unitPriceCents)), personalization:l.personalization }))), [busy,setBusy] = useState(false), [error,setError] = useState<SeasonError | null>(null);
  function change(key: string, field: keyof Row, value: string) { setRows(current => current.map(row => {
   if (row.key !== key) return row;
   if (field === "styleId") { const style=catalog.styles.find(s=>s.id===value); return style ? { ...newRow(style), key:row.key, originalLineId:row.originalLineId, quantity:row.quantity } : row; }
   const next={...row,[field]:value}, style=catalog.styles.find(s=>s.id===next.styleId);
+  // A new size starts at that size's price; the admin can still change it.
+  const size = field === "sizeId" ? style?.sizes.find(s=>s.id===value) : undefined;
+  if (style && size && !originalVariant(next,order)) next.price=decimalCents(BigInt(sizePrice(style,size)));
   if ((field === "colorId" || field === "sizeId") && style?.supportsArtwork && !style.designs.some(d=>d.id===next.designId) && !originalVariant(next,order)) next.designId=style.designs[0]?.id ?? "";
   return next;
  })); }

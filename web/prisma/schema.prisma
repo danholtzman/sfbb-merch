@@ -119,6 +119,8 @@ model StyleSize {
   label           String
   normalizedLabel String
   position        Int
+  /// This size's own price; null uses the item's default unitPriceCents.
+  priceCents      Int?
   version         Int              @default(1)
   orderLines      OrderLine[]
 

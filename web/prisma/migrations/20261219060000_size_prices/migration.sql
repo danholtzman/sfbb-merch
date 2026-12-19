@@ -1,0 +1,1 @@
+ALTER TABLE "StyleSize" ADD COLUMN "priceCents" INTEGER;

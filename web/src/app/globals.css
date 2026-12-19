@@ -466,3 +466,35 @@ p { color: var(--muted); line-height: 1.6; }
 .photo-actions .text-button, .picker-actions .text-button { min-height: 32px; padding: 0; }
 .modal .photo-actions label { display: inline-flex; align-items: center; gap: 0; }
 .photo-actions { align-items: center; }
+/* Pinned header, bag and merchandise-type tabs. */
+.site-header { position: sticky; top: 0; z-index: 20; background: white; box-shadow: 0 0 0 100vmax white; clip-path: inset(0 -100vmax); }
+.cart-button.has-items { background: var(--blue); border-color: var(--blue); color: white; box-shadow: 0 4px 14px #1349df40; }
+.cart-button.has-items span { background: white; color: var(--blue); }
+.cart-total { font-weight: 400; border-left: 1px solid #ffffff60; padding-left: 14px; }
+.bag-bar { display: none; }
+.type-tabs { position: sticky; top: var(--header-height, 98px); z-index: 15; display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 12px 0; margin: -12px 0 20px; background: white; box-shadow: 0 0 0 100vmax white, 0 7px 10px -9px #0003; clip-path: inset(0 -100vmax -20px); }
+.type-tabs::-webkit-scrollbar { display: none; }
+.type-tab { flex-shrink: 0; padding: 9px 18px; min-height: 40px; border: 1px solid #d6d9df; border-radius: 999px; font-weight: 700; color: #3d424a; white-space: nowrap; }
+.type-tab[aria-selected="true"] { background: var(--ink); border-color: var(--ink); color: white; }
+.product[hidden] { display: none; }
+@media (max-width: 600px) {
+ .site-header:not([data-active="admin"]) .cart-button.has-items { display: none; }
+ .bag-bar { display: flex; position: fixed; left: 12px; right: 12px; bottom: max(12px, env(safe-area-inset-bottom)); z-index: 30; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px; min-height: 54px; border-radius: 10px; background: var(--blue); color: white; font-weight: 700; font-size: 15px; box-shadow: 0 8px 24px #1349df55; }
+ .bag-bar-count { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; height: 24px; padding: 0 6px; margin-left: 8px; border-radius: 50%; background: white; color: var(--blue); font-size: 12px; }
+ .member-content { padding-bottom: 90px; }
+ .type-tabs { padding: 10px 16px; margin: -10px -16px 20px; }
+}
+/* Sizes and prices in Manage merchandise. */
+.money-input { display: flex; align-items: stretch; border: 1px solid #d6d9df; border-radius: 5px; overflow: hidden; background: white; }
+.money-input > span { display: flex; align-items: center; padding: 0 12px; background: var(--paper); color: var(--muted); border-right: 1px solid #d6d9df; font-weight: 400; }
+.money-input input { border: 0; border-radius: 0; height: 44px; }
+.default-price .money-input { max-width: 240px; margin-top: 8px; }
+.size-editor { display: grid; gap: 10px; }
+.size-editor-head, .size-editor-row { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1.2fr) 96px 104px; gap: 12px; align-items: center; }
+.size-editor-head span { font-size: 12px; font-weight: 700; color: var(--muted); }
+.size-editor-row > input { height: 46px; }
+.size-editor-row .secondary { min-height: 46px; padding: 10px 14px; }
+.size-default .text-button { min-height: 32px; padding: 0; font-size: 13px; }
+.size-protection { font-size: 12px; color: var(--muted); text-align: center; }
+.size-editor .add-color { justify-self: start; }
+@media (max-width: 600px) { .size-editor-head { display: none; } .size-editor-row { grid-template-columns: minmax(0,1fr) minmax(0,1fr); } }

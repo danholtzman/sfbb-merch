@@ -5,18 +5,18 @@ import { db, withTransaction, assertVersionWrite, type DbTransaction } from "../
 import { AppError } from "../../domain/errors";
 import { centsSchema, idSchema, versionSchema, normalizedName } from "../../domain/schemas";
 import { validateSeasonReadiness } from "../seasons/service";
-import { colorsSchema, createStyleSchema, designInputSchema, styleDetailsSchema, parseCatalog, uniqueSizes, validateColorNames, type ColorInput, type CreateStyleInput, type DesignInput } from "./colors";
+import { colorsSchema, sizesSchema, validateSizeLabels, type SizeInput, createStyleSchema, designInputSchema, styleDetailsSchema, parseCatalog, uniqueSizes, validateColorNames, type ColorInput, type CreateStyleInput, type DesignInput } from "./colors";
 import { designInclude, designView, DEFAULT_DESIGN_NAME } from "../artwork/designs";
 import { backPhotoColorIds } from "../artwork/photo-sides";
 import { personalizationData, personalizationOf } from "../merch-types/personalization";
-const include = { type: true, colors: { orderBy: { position: "asc" } }, sizes: { orderBy: { position: "asc" } }, designs: designInclude, orderLines: { select: { colorId: true, designId: true } }, blankPhotos: { select: { side: true, colorId: true, assetId: true } } } as const;
+const include = { type: true, colors: { orderBy: { position: "asc" } }, sizes: { orderBy: { position: "asc" } }, designs: designInclude, orderLines: { select: { colorId: true, designId: true, sizeId: true } }, blankPhotos: { select: { side: true, colorId: true, assetId: true } } } as const;
 type LoadedStyle = Prisma.MerchandiseStyleGetPayload<{ include: typeof include }>;
 /** A product photo: colorId null applies to every color. */
 export type StylePhoto = { colorId: string | null; side: "front" | "back"; assetId: string };
-export type CatalogStyle = StyleView & { photos: StylePhoto[]; orderedColorIds: string[]; orderedDesignIds: string[]; removedColorIds?: string[]; removedDesignIds?: string[] };
+export type CatalogStyle = StyleView & { photos: StylePhoto[]; orderedColorIds: string[]; orderedSizeIds: string[]; orderedDesignIds: string[]; removedColorIds?: string[]; removedDesignIds?: string[] };
 export type CatalogSnapshot = { styles: CatalogStyle[] };
 function view(style: LoadedStyle): CatalogStyle {
- return { id: style.id, seasonId: style.seasonId, name: style.name, description: style.description, manufacturerUrl: style.manufacturerUrl, unitPriceCents: style.unitPriceCents, cut: style.cut, typeId: style.typeId, typeName: style.type.name, supportsArtwork: style.type.supportsArtwork, personalization: personalizationOf(style), version: style.version, colors: style.colors.map(c => ({ id: c.id, name: c.name, hex: c.hex, position: c.position })), sizes: style.sizes.map(s => ({ id: s.id, label: s.label, position: s.position })), designs: style.designs.map(designView), backPhotoColorIds: backPhotoColorIds(style.colors,style.blankPhotos), photos: style.blankPhotos.map(p => ({ colorId: p.colorId, side: p.side, assetId: p.assetId })), orderedColorIds: [...new Set(style.orderLines.map(l => l.colorId))], orderedDesignIds: [...new Set(style.orderLines.flatMap(l => l.designId ? [l.designId] : []))] };
+ return { id: style.id, seasonId: style.seasonId, name: style.name, description: style.description, manufacturerUrl: style.manufacturerUrl, unitPriceCents: style.unitPriceCents, cut: style.cut, typeId: style.typeId, typeName: style.type.name, supportsArtwork: style.type.supportsArtwork, personalization: personalizationOf(style), version: style.version, colors: style.colors.map(c => ({ id: c.id, name: c.name, hex: c.hex, position: c.position })), sizes: style.sizes.map(s => ({ id: s.id, label: s.label, position: s.position, priceCents: s.priceCents })), designs: style.designs.map(designView), backPhotoColorIds: backPhotoColorIds(style.colors,style.blankPhotos), photos: style.blankPhotos.map(p => ({ colorId: p.colorId, side: p.side, assetId: p.assetId })), orderedColorIds: [...new Set(style.orderLines.map(l => l.colorId))], orderedSizeIds: [...new Set(style.orderLines.map(l => l.sizeId))], orderedDesignIds: [...new Set(style.orderLines.flatMap(l => l.designId ? [l.designId] : []))] };
 }
 function admin(ctx: RequestContext) { if (ctx.actor.role !== "admin") throw new AppError("FORBIDDEN", 403, "Administrator access is required."); }
 async function season(tx: DbTransaction, id: string) {
@@ -62,9 +62,12 @@ export function createCatalogService(client: PrismaClient = db) {
    admin(ctx); const input = parseCatalog(createStyleSchema, raw); validateColorNames(input.colors);
    return withTransaction(async tx => {
     const parent = await season(tx, seasonId), type = await merchType(tx, input.typeId);
+    // Sizes that keep a template size's name also keep its own price.
+    const templatePrices = new Map<string, number | null>();
     if (input.templateStyleId) {
-     const template = await tx.merchandiseStyle.findUnique({ where: { id: input.templateStyleId } });
+     const template = await tx.merchandiseStyle.findUnique({ where: { id: input.templateStyleId }, include: { sizes: true } });
      if (!template || template.seasonId !== seasonId) throw new AppError("INVALID_TEMPLATE", 422, "Choose a template from this season.");
+     for (const size of template.sizes) templatePrices.set(size.normalizedLabel, size.priceCents);
     }
     let designs: DesignInput[] = [];
     if (type.supportsArtwork) {
@@ -81,7 +84,7 @@ export function createCatalogService(client: PrismaClient = db) {
     const last = await tx.merchandiseStyle.aggregate({ where: { seasonId }, _max: { position: true } });
     const style = await tx.merchandiseStyle.create({ data: { seasonId, name: input.name, description: input.description, manufacturerUrl: input.manufacturerUrl, unitPriceCents: input.unitPriceCents, cut: input.cut, typeId: input.typeId, ...personalizationData(input), position: (last._max.position ?? -1) + 1,
      colors: { create: input.colors.map((c, position) => ({ name: c.name, normalizedName: normalizedName(c.name), hex: c.hex, position })) },
-     sizes: { create: uniqueSizes(input.sizes).map((label, position) => ({ label, normalizedLabel: normalizedName(label), position })) },
+     sizes: { create: uniqueSizes(input.sizes).map((label, position) => ({ label, normalizedLabel: normalizedName(label), position, priceCents: templatePrices.get(normalizedName(label)) ?? null })) },
      designs: { create: designs.map((design, position) => ({ ...designData(design), position })) },
     }, include });
     for (const photo of input.blankPhotos) {
@@ -130,6 +133,25 @@ export function createCatalogService(client: PrismaClient = db) {
      else await tx.styleColor.create({ data: { styleId: id, ...data } });
     }
     return { ...await bump(tx, style), removedColorIds };
+   }, client);
+  },
+  async saveStyleSizes(ctx: RequestContext, id: string, version: number, raw: unknown): Promise<CatalogStyle> {
+   admin(ctx); const sizes = parseCatalog(sizesSchema, raw); validateSizeLabels(sizes);
+   return withTransaction(async tx => {
+    const style = await current(tx, id, version);
+    for (const size of sizes) if (size.id && !style.sizes.some(s => s.id === size.id)) throw new AppError("INVALID_SIZE", 422, "A size no longer belongs to this merchandise.");
+    const retained = new Set(sizes.flatMap(s => s.id ? [s.id] : []));
+    const removedSizeIds = style.sizes.filter(s => !retained.has(s.id)).map(s => s.id);
+    if (style.orderLines.some(l => removedSizeIds.includes(l.sizeId))) throw new AppError("SIZE_IN_USE", 409, "A removed size is used by an order, including any cancelled order. Keep it on this merchandise.");
+    await tx.styleSize.deleteMany({ where: { styleId: id, id: { in: removedSizeIds } } });
+    // Stage normalized labels so legal swaps do not trip the unique constraint.
+    for (const size of style.sizes.filter(s => retained.has(s.id))) await tx.styleSize.update({ where: { id: size.id }, data: { normalizedLabel: `staged:${randomUUID()}` } });
+    for (const [position, size] of sizes.entries()) {
+     const data = { label: size.label, normalizedLabel: normalizedName(size.label), priceCents: size.priceCents, position };
+     if (size.id) await tx.styleSize.update({ where: { id: size.id }, data });
+     else await tx.styleSize.create({ data: { styleId: id, ...data } });
+    }
+    return bump(tx, style);
    }, client);
   },
   async createDesign(ctx: RequestContext, styleId: string, version: number, raw: unknown): Promise<CatalogStyle> {
@@ -189,5 +211,6 @@ export function createCatalogService(client: PrismaClient = db) {
 }
 export const createStyle = (ctx: RequestContext, seasonId: string, input: CreateStyleInput) => createCatalogService().createStyle(ctx, seasonId, input);
 export const updateStylePrice = (ctx: RequestContext, id: string, version: number, cents: number) => createCatalogService().updateStylePrice(ctx, id, version, cents);
+export const saveStyleSizes = (ctx: RequestContext, id: string, version: number, sizes: SizeInput[]) => createCatalogService().saveStyleSizes(ctx, id, version, sizes);
 export const saveStyleColors = (ctx: RequestContext, id: string, version: number, colors: ColorInput[]) => createCatalogService().saveStyleColors(ctx, id, version, colors);
 export const deleteStyle = (ctx: RequestContext, id: string, version: number) => createCatalogService().deleteStyle(ctx, id, version);

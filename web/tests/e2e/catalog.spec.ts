@@ -41,9 +41,20 @@ test("adds T-shirt merchandise type-first with product photos per color; Manage 
  await expect(dialog.getByRole("button", { name: "Save colors" })).toHaveCount(0);
  await expect(dialog.getByLabel("Manufacturer URL (optional)", { exact: true })).toHaveValue("https://example.com/youth-tee");
  await dialog.getByLabel("Manufacturer URL (optional)", { exact: true }).fill("https://example.com/updated-tee");
- await dialog.getByLabel("Price ($)", { exact: true }).fill("27.50");
+ await dialog.getByLabel("Default price", { exact: true }).fill("27.50");
  await expect(dialog.getByRole("status")).toHaveText("All changes saved");
  await dialog.getByLabel("Description", { exact: true }).click();
+ await expect(dialog.getByRole("status")).toHaveText("All changes saved");
+ // Sizes can be added, renamed, given their own price and removed.
+ await dialog.getByRole("button", { name: "+ Add size", exact: true }).click();
+ await expect(dialog.getByLabel("Size name 3", { exact: true })).toHaveValue("Size 3");
+ await dialog.getByLabel("Size name 3", { exact: true }).fill("5XL"); await dialog.getByLabel("Size name 3", { exact: true }).press("Enter");
+ await expect(dialog.getByRole("status")).toHaveText("All changes saved");
+ await dialog.getByLabel("Price for 5XL", { exact: true }).fill("31"); await dialog.getByLabel("Price for 5XL", { exact: true }).press("Enter");
+ await expect(dialog.getByRole("button", { name: "Use default" })).toBeVisible();
+ await expect(dialog.getByRole("status")).toHaveText("All changes saved");
+ await dialog.getByRole("button", { name: "Remove size 5XL", exact: true }).click();
+ await expect(dialog.getByLabel("Size name 3", { exact: true })).toHaveCount(0);
  await expect(dialog.getByRole("status")).toHaveText("All changes saved");
  await dialog.getByRole("button", { name: "+ Add design", exact: true }).click();
  await expect(dialog.getByLabel("Design name", { exact: true })).toHaveCount(2);

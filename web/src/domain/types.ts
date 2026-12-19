@@ -15,7 +15,8 @@ export type Cut = "classic" | "fitted" | "long" | "bottle" | "plain";
 export type PersonalizationView = { label: string; maxLength: number; required: boolean };
 export type MerchTypeView = { id: Id; name: string; supportsArtwork: boolean; position: number; version: number; styleCount: number };
 export type ColorView = { id: Id; name: string; hex: string; position: number };
-export type SizeView = { id: Id; label: string; position: number };
+/** priceCents is the size's own price, or null when it uses the item's default price. */
+export type SizeView = { id: Id; label: string; position: number; priceCents?: number | null };
 export type StyleView = { id: Id; seasonId: Id; name: string; description: string; manufacturerUrl: string; unitPriceCents: number; cut: Cut; typeId: Id; typeName: string; supportsArtwork: boolean; personalization: PersonalizationView | null; version: number; colors: ColorView[]; sizes: SizeView[]; designs: DesignView[]; backPhotoColorIds?: Id[] };
 /** A design members can choose for one item. Front and back artwork come from the gallery. */
 export type DesignView = { id: Id; styleId: Id; name: string; frontArtworkId: Id | null; backArtworkId: Id | null; frontAssetId: Id | null; backAssetId: Id | null; position: number; version: number };

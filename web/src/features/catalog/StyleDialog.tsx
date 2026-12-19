@@ -10,6 +10,7 @@ import { useGallery } from "../artwork/gallery-client";
 import { uploadImage } from "../artwork/UploadField";
 import { DesignRows, nextDesignName, type DesignDraft } from "./DesignRows";
 import { PhotoSlot } from "./PhotoSlot";
+import { SizeRows, nextSizeName, type SizeDraft } from "./SizeRows";
 import type { CatalogStyle } from "./service";
 import { PersonalizationFields, personalizationDraft, personalizationInput, type PersonalizationDraft } from "./PersonalizationFields";
 type Details = { description: string; manufacturerUrl: string; typeId: string; personalization: PersonalizationDraft };
@@ -28,6 +29,7 @@ export function StyleDialog({ types, style, csrfToken, onClose, onUpdated, onDel
  useEffect(() => { if (style.version > latest.current.version) latest.current = style; }, [style]);
  const [details, setDetails] = useState<Details>(() => detailsOf(style));
  const [price, setPrice] = useState((style.unitPriceCents / 100).toFixed(2));
+ const [sizeEdits, setSizeEdits] = useState<Record<string, { label: string; price: string }>>({});
  const [colorEdits, setColorEdits] = useState<Record<string, { name: string; hex: string }>>({});
  const [state, setState] = useState<SaveState>("idle"), [error, setError] = useState<SeasonError | null>(null);
  const [confirm, setConfirm] = useState(false), [busy, setBusy] = useState(false);
@@ -36,6 +38,8 @@ export function StyleDialog({ types, style, csrfToken, onClose, onUpdated, onDel
  // Types with and without artwork cannot be swapped, so offer only matching types.
  const typeOptions = types.filter(t => t.supportsArtwork === style.supportsArtwork);
  const designRows: DesignDraft[] = style.designs.map(d => ({ key: d.id, id: d.id, name: d.name, frontArtworkId: d.frontArtworkId, backArtworkId: d.backArtworkId, frontAssetId: d.frontAssetId, backAssetId: d.backAssetId }));
+ const priceText = (cents: number | null) => cents === null ? "" : (cents / 100).toFixed(2);
+ const sizeRows: SizeDraft[] = style.sizes.map(s => ({ id: s.id, key: s.id, label: sizeEdits[s.id]?.label ?? s.label, price: sizeEdits[s.id]?.price ?? priceText(s.priceCents ?? null) }));
  const colorRows: ColorDraft[] = style.colors.map(c => ({ id: c.id, key: c.id, name: colorEdits[c.id]?.name ?? c.name, hex: colorEdits[c.id]?.hex ?? c.hex }));
 
  /** Queues one save. The work gets the newest item and returns its new state, or null when nothing changed. */
@@ -55,6 +59,19 @@ export function StyleDialog({ types, style, csrfToken, onClose, onUpdated, onDel
  function savePrice() {
   return save(async current => { const cents = parseUsd(price); if (cents === current.unitPriceCents) return null; const updated = await request(`/api/admin/styles/${current.id}/price`, "PATCH", { expectedVersion: current.version, unitPriceCents: cents }); setPrice((updated.unitPriceCents / 100).toFixed(2)); return updated; });
  }
+ type SizeSave = { id?: string; label: string; priceCents: number | null };
+ /** Saves the whole size list from the newest item, with this dialog's edits applied. */
+ function saveSizes(change: (sizes: SizeSave[]) => SizeSave[] = s => s) {
+  const edits = sizeEdits;
+  return save(async current => {
+   const base = current.sizes.map(s => { const edit = edits[s.id]; return { id: s.id, label: (edit?.label ?? s.label).trim(), priceCents: edit ? (edit.price.trim() === "" ? null : parseUsd(edit.price.trim())) : s.priceCents ?? null }; });
+   const sizes = change(base);
+   if (JSON.stringify(sizes) === JSON.stringify(current.sizes.map(s => ({ id: s.id, label: s.label, priceCents: s.priceCents ?? null })))) { setSizeEdits({}); return null; }
+   const updated = await request(`/api/admin/styles/${current.id}/sizes`, "PATCH", { expectedVersion: current.version, sizes: sizes.map(({ id, label, priceCents }) => ({ ...(id ? { id } : {}), label, priceCents })) });
+   setSizeEdits({}); return updated;
+  });
+ }
+ function commitSize(row: SizeDraft) { if (!row.label.trim()) return; void saveSizes(); }
  /** Saves the whole color list from the newest item, with this dialog's edits applied. */
  function saveColors(change: (colors: Array<{ id?: string; name: string; hex: string }>) => Array<{ id?: string; name: string; hex: string }> = c => c) {
   return save(async current => {
@@ -94,14 +111,24 @@ export function StyleDialog({ types, style, csrfToken, onClose, onUpdated, onDel
   {confirm ? <><p>Delete “{style.name}” and its product photos, placements, and unsent bag items? Its designs’ artwork stays in the gallery. Merchandise used by any order, including cancelled orders, cannot be deleted.</p><ErrorMessage error={error} /><div className="dialog-actions"><button className="danger" disabled={busy} onClick={async () => { setBusy(true); setError(null); try { await catalogRequest(csrfToken, `/api/admin/styles/${style.id}`, "DELETE", { expectedVersion: latest.current.version }); await onDeleted(style.id); } catch (e) { setError(e as SeasonError); } finally { setBusy(false); } }}>Yes, delete merchandise</button><button className="secondary" disabled={busy} onClick={() => { setConfirm(false); setError(null); }}>Keep merchandise</button></div></> : <>
    <div className="manage-fields">
    <p role="status" className={`save-state ${state}`}>{status}</p>
-   <div className="form-row"><label>Merchandise type<select value={details.typeId} onChange={e => changeDetails({ typeId: e.target.value }, true)}>{typeOptions.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
-    <label>Price ($)<input type="number" min="0" step="0.01" value={price} onChange={e => setPrice(e.target.value)} onBlur={() => void savePrice()} onKeyDown={e => { if (e.key === "Enter") e.currentTarget.blur(); }} /></label></div>
+   <div className="form-row"><label>Merchandise type<select value={details.typeId} onChange={e => changeDetails({ typeId: e.target.value }, true)}>{typeOptions.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</select></label></div>
    <label>Description<input maxLength={160} value={details.description} onChange={e => changeDetails({ description: e.target.value })} onBlur={() => void saveDetails()} /></label>
    <label>Manufacturer URL (optional)<input type="url" maxLength={2048} placeholder="https://" value={details.manufacturerUrl} onChange={e => changeDetails({ manufacturerUrl: e.target.value })} onBlur={() => void saveDetails()} /></label>
    <div onBlur={() => void saveDetails()}>
     <PersonalizationFields draft={details.personalization} onChange={next => changeDetails({ personalization: next }, next.personalizable !== details.personalization.personalizable || next.personalizationRequired !== details.personalization.personalizationRequired)} />
    </div>
-   <p className="field-help">Changes save as soon as you leave a field. Existing order prices stay unchanged.</p>
+   <p className="field-help">Changes save as soon as you leave a field.</p>
+
+   <section className="form-section"><h3>Sizes and prices</h3>
+    <p className="field-help">Add, rename or remove sizes for this item. Every size uses the default price unless you give it its own. Existing orders keep the price they were placed at.</p>
+    <label className="default-price">Default price<div className="money-input"><span aria-hidden="true">$</span><input aria-label="Default price" type="number" min="0" step="0.01" value={price} onChange={e => setPrice(e.target.value)} onBlur={() => void savePrice()} onKeyDown={e => { if (e.key === "Enter") e.currentTarget.blur(); }} /></div></label>
+    <SizeRows rows={sizeRows} defaultPrice={price} orderedSizeIds={style.orderedSizeIds}
+     onEdit={(row, patch) => setSizeEdits(edits => ({ ...edits, [row.key]: { label: patch.label ?? row.label, price: patch.price ?? row.price } }))}
+     onCommit={commitSize}
+     onUseDefault={row => { setSizeEdits(edits => { const next = { ...edits }; delete next[row.key]; return next; }); void saveSizes(sizes => sizes.map(s => s.id === row.id ? { ...s, priceCents: null } : s)); }}
+     onRemove={row => void saveSizes(sizes => sizes.filter(s => s.id !== row.id))}
+     onAdd={() => void saveSizes(sizes => [...sizes, { label: nextSizeName(sizes), priceCents: null }])} />
+   </section>
 
    <section className="form-section"><h3>Colors and product photos</h3>
     <p className="field-help">Upload an unprinted photo of each color. Front photos are needed before the season is published{needsBack(style) ? "; back photos are needed because a design has back artwork" : "; back photos are optional"}.</p>

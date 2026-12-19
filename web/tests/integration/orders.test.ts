@@ -224,3 +224,9 @@ it("rejects personalization that breaks the item's rules", async () => {
  expect((await service.submitOrder(member, { ...input(), lines: [{ ...line(), personalization: "Zoë🎺" }] }, randomUUID())).lines[0].personalization).toBe("Zoë🎺");
  expect(await database.client.order.count()).toBe(1);
 });
+it("charges a size's own price and the default price for other sizes", async () => {
+ const big = await database.client.styleSize.create({ data: { styleId: catalog.style.id, label: "2XL", normalizedLabel: "2xl", position: 1, priceCents: 2800 } });
+ const result = await service.submitOrder(member, { ...input(), lines: [line(), { ...line(), sizeId: big.id, quantity: 1 }] }, randomUUID());
+ expect(result.lines.map(l => [l.sizeLabel, l.unitPriceCents])).toEqual([["L", 2510], ["2XL", 2800]]);
+ expect(result.amountOwedCents).toBe(2510 * 2 + 2800);
+});

@@ -92,7 +92,7 @@ export function CreateStyleDialog({ types, styles, seasonId, csrfToken, onClose,
    <p className="field-help">Product photos can also be added later in Manage merchandise. Front photos are needed before the season is published.</p>
   </section>
   <section className="form-section"><h3>Sizes</h3>
-   <label>Sizes<input required maxLength={1000} value={values.sizes} onChange={e => setValues({ ...values, sizes: e.target.value })} /></label><p className="field-help">Separate labels with commas, such as Youth S or 4XL. Use “One size” for items without sizes.</p>
+   <label>Sizes<input required maxLength={1000} value={values.sizes} onChange={e => setValues({ ...values, sizes: e.target.value })} /></label><p className="field-help">Separate labels with commas, such as Youth S or 4XL. Use “One size” for items without sizes. To give a size its own price, use Manage after adding.</p>
   </section>
  </fieldset><ErrorMessage error={error} /><div className="dialog-actions"><button className="primary" disabled={busy} type="submit">{busy ? "Adding…" : "Add merchandise"}</button><button className="secondary" type="button" disabled={busy} onClick={() => setType(null)}>Back</button></div>
  </form></Modal>;
