@@ -162,4 +162,25 @@ test.describe("size prices and pinned bag", { tag: "@member-ui" }, () => {
   // The card keeps the side last viewed in the zoom.
   await expect(card.getByRole("img", { name: / back in / })).toBeVisible();
  });
+ test("design tabs show each side's artwork on the chosen color, and zoom with it", async ({ page, request }) => {
+  const fixture = await memberFixture(request); await memberLogin(page);
+  const card = page.getByRole("article").first(), color = fixture.style.colors[0];
+  // Cards still open on the front photo.
+  await expect(card.getByRole("button", { name: "Front", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await card.getByRole("button", { name: "Front design", exact: true }).click();
+  const front = card.getByRole("img", { name: `${fixture.style.name} front design on ${color.name}` });
+  await expect(front).toBeVisible(); await expect(front).toHaveCSS("background-color", hexToRgb(color.hex));
+  const design = (await (await request.get(`/api/admin/seasons/${fixture.season.id}/catalog`)).json()).data.styles.find((s: { id: string }) => s.id === fixture.style.id).designs[0];
+  await expect(front.locator("img")).toHaveAttribute("src", `/api/assets/${design.frontAssetId}`);
+  await card.getByRole("button", { name: "Back design", exact: true }).click();
+  await expect(card.getByRole("img", { name: `${fixture.style.name} back design on ${color.name}` }).locator("img")).toHaveAttribute("src", `/api/assets/${design.backAssetId}`);
+  await card.getByRole("button", { name: /^Zoom in on .* back design on / }).click();
+  const zoom = page.getByRole("dialog").filter({ has: page.getByTestId("zoom-frame") });
+  await expect(zoom.getByRole("img", { name: / back design on / })).toBeVisible();
+  await zoom.getByRole("button", { name: "Front design", exact: true }).click(); await expect(zoom.getByRole("img", { name: / front design on / })).toBeVisible();
+  await zoom.getByRole("button", { name: "Zoom in", exact: true }).click(); await expect(zoom.getByTestId("zoom-frame")).toHaveAttribute("data-scale", "1.50");
+  await zoom.getByRole("button", { name: "Close dialog" }).click();
+  await expect(card.getByRole("button", { name: "Front design", exact: true })).toHaveAttribute("aria-pressed", "true");
+ });
 });
+function hexToRgb(hex: string) { const n = parseInt(hex.slice(1), 16); return `rgb(${n >> 16}, ${(n >> 8) & 255}, ${n & 255})`; }
