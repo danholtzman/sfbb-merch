@@ -71,8 +71,9 @@ export function productDeliveryRows(orders: OrderView[]): string[][] {
  }
  return rows;
 }
-export function manufacturerRows(orders: OrderView[]): string[][] {
- const rows:string[][]=[["Item","Design","Color","Size","Personalization","Total","Ordered?"]];
+/** productCodes maps a style ID to its current manufacturer product code. */
+export function manufacturerRows(orders: OrderView[], productCodes: ReadonlyMap<string,string> = new Map()): string[][] {
+ const rows:string[][]=[["Item","Product code","Design","Color","Size","Personalization","Total","Ordered?"]];
  const sections=new Map<string,{line:OrderLineView;lines:OrderLineView[]}>();
  for(const order of sortedOrders(orders)) for(const line of order.lines) {
   const key=JSON.stringify([line.styleId,line.styleName]),section=sections.get(key) ?? {line,lines:[]};
@@ -81,7 +82,7 @@ export function manufacturerRows(orders: OrderView[]): string[][] {
  const sorted=[...sections.entries()].sort(([ka,a],[kb,b])=>compare(a.line.styleName,b.line.styleName)||compare(ka,kb));
  for(const [,section] of sorted) {
   if(rows.length>1)rows.push([]);
-  [...group(section.lines).values()].sort((a,b)=>productVariantCompare(a.line,b.line)).forEach(({line,quantity},index)=>rows.push([index===0 ? section.line.styleName : "",line.designName,line.colorName,line.sizeLabel,line.personalization,quantity.toString(),""]));
+  [...group(section.lines).values()].sort((a,b)=>productVariantCompare(a.line,b.line)).forEach(({line,quantity},index)=>rows.push([index===0 ? section.line.styleName : "",index===0 ? productCodes.get(section.line.styleId) ?? "" : "",line.designName,line.colorName,line.sizeLabel,line.personalization,quantity.toString(),""]));
  }
  return rows;
 }

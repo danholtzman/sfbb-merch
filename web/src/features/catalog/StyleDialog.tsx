@@ -14,9 +14,9 @@ import { SizeRows, nextSizeName, type SizeDraft } from "./SizeRows";
 import { lowerLabel } from "../merch-types/options";
 import type { CatalogStyle } from "./service";
 import { PersonalizationFields, personalizationDraft, personalizationInput, type PersonalizationDraft } from "./PersonalizationFields";
-type Details = { description: string; manufacturerUrl: string; typeId: string; personalization: PersonalizationDraft };
+type Details = { description: string; manufacturerUrl: string; productCode: string; typeId: string; personalization: PersonalizationDraft };
 type SaveState = "idle" | "saving" | "saved" | "error";
-const detailsOf = (style: CatalogStyle): Details => ({ description: style.description, manufacturerUrl: style.manufacturerUrl, typeId: style.typeId, personalization: personalizationDraft(style.personalization) });
+const detailsOf = (style: CatalogStyle): Details => ({ description: style.description, manufacturerUrl: style.manufacturerUrl, productCode: style.productCode, typeId: style.typeId, personalization: personalizationDraft(style.personalization) });
 const sameDetails = (a: Details, b: Details) => JSON.stringify(a) === JSON.stringify(b);
 /** Whether a back photo is needed: only when a design has back artwork to show on it. */
 const needsBack = (style: CatalogStyle) => style.designs.some(d => d.backArtworkId);
@@ -56,7 +56,7 @@ export function StyleDialog({ types, style, csrfToken, onClose, onUpdated, onDel
  }
  const request = (url: string, method: string, body: unknown) => catalogRequest<CatalogStyle>(csrfToken, url, method, body);
  function saveDetails(draft: Details = details) {
-  return save(async current => sameDetails(draft, detailsOf(current)) ? null : request(`/api/admin/styles/${current.id}`, "PATCH", { expectedVersion: current.version, description: draft.description, manufacturerUrl: draft.manufacturerUrl, typeId: draft.typeId, ...personalizationInput(draft.personalization) }));
+  return save(async current => sameDetails(draft, detailsOf(current)) ? null : request(`/api/admin/styles/${current.id}`, "PATCH", { expectedVersion: current.version, description: draft.description, manufacturerUrl: draft.manufacturerUrl, productCode: draft.productCode, typeId: draft.typeId, ...personalizationInput(draft.personalization) }));
  }
  function changeDetails(patch: Partial<Details>, now = false) { const draft = { ...details, ...patch }; setDetails(draft); if (now) void saveDetails(draft); }
  function savePrice() {
@@ -128,6 +128,7 @@ export function StyleDialog({ types, style, csrfToken, onClose, onUpdated, onDel
    <div className="form-row"><label>Merchandise type<select value={details.typeId} onChange={e => changeDetails({ typeId: e.target.value }, true)}>{typeOptions.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</select></label></div>
    <label>Description<input maxLength={160} value={details.description} onChange={e => changeDetails({ description: e.target.value })} onBlur={() => void saveDetails()} /></label>
    <label>Manufacturer URL (optional)<input type="url" maxLength={2048} placeholder="https://" value={details.manufacturerUrl} onChange={e => changeDetails({ manufacturerUrl: e.target.value })} onBlur={() => void saveDetails()} /></label>
+   <label>Product code (optional)<input maxLength={60} placeholder="SKU or style number" value={details.productCode} onChange={e => changeDetails({ productCode: e.target.value })} onBlur={() => void saveDetails()} /></label>
    <div onBlur={() => void saveDetails()}>
     <PersonalizationFields draft={details.personalization} onChange={next => changeDetails({ personalization: next }, next.personalizable !== details.personalization.personalizable || next.personalizationRequired !== details.personalization.personalizationRequired)} />
    </div>
