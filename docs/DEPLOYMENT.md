@@ -22,6 +22,17 @@ It does every step of a manual update, in order, and stops at the first problem:
 
 The manual commands it replaces are in [Build on the Mac](#build-on-the-mac) and [Deploy on the Pi](#deploy-on-the-pi-after-stage-12-and-approval).
 
+### Free space on the Pi
+
+Deploys never delete anything, so release archives (the biggest files), their Docker images and backups build up. To clean up, run this from the Mac:
+
+```sh
+ssh <pi> /srv/sfbb-merch/scripts/cleanup.sh           # shows what it would remove
+ssh <pi> /srv/sfbb-merch/scripts/cleanup.sh --apply   # removes it
+```
+
+It always keeps the live release, plus the newest 3 releases and the newest 5 backups (change with `SFBB_KEEP_RELEASES` and `SFBB_KEEP_BACKUPS`). It only touches `sfbb-merch` images tagged with a commit, refuses to run during a deploy, backup or restore, and never removes `.previous-data-*` folders left by a restore. On the Mac, old builds in `releases/` can simply be deleted.
+
 Keep the backup that the deploy makes. A database migration can be undone only by restoring that backup with its matching release (see [BACKUP-RESTORE.md](BACKUP-RESTORE.md)). After the deployment, sign in as admin and check the changed screens.
 
 Release-specific steps after deployment:
@@ -89,7 +100,7 @@ Transfer deployment/scripts from the exact same commit as the images. Do not cop
 
 `SFBB_ROOT` can point to a different absolute private root for isolated rehearsals, but you must also set a distinct `SFBB_COMPOSE_PROJECT` so tests cannot stop another deployment. Its layout and Compose file are otherwise identical. Neither scripts nor Compose contains SSH destinations or production passwords.
 
-The script validates tag, manifest, archive checksum, private env permissions, prepared data directory and backup availability before stopping anything. It holds `.operation-lock` to prevent concurrent deployment/backup/restore. On first installation, it first loads/verifies the candidate image pair so the maintenance image can capture an empty-data marker; loading images changes neither data nor listeners. For upgrades it uses the existing active maintenance image for backup before loading the candidate. It stops the existing app, invokes the verified Stage 12 backup with the app already stopped (so no writes happen after the backup), loads the archive, validates both loaded image identities/commit/platform, runs the matching one-shot migration, starts the app and waits up to 90 seconds for Docker health. The migration service has no port/listener and is explicitly invoked with `run --rm --no-deps migrate`. Only a healthy startup promotes `active-release.json` atomically. Old archives/images/backups are never pruned automatically.
+The script validates tag, manifest, archive checksum, private env permissions, prepared data directory and backup availability before stopping anything. It holds `.operation-lock` to prevent concurrent deployment/backup/restore. On first installation, it first loads/verifies the candidate image pair so the maintenance image can capture an empty-data marker; loading images changes neither data nor listeners. For upgrades it uses the existing active maintenance image for backup before loading the candidate. It stops the existing app, invokes the verified Stage 12 backup with the app already stopped (so no writes happen after the backup), loads the archive, validates both loaded image identities/commit/platform, runs the matching one-shot migration, starts the app and waits up to 90 seconds for Docker health. The migration service has no port/listener and is explicitly invoked with `run --rm --no-deps migrate`. Only a healthy startup promotes `active-release.json` atomically. Old archives/images/backups are never pruned automatically; `scripts/cleanup.sh` removes them on request.
 
 Task 12 backup must use the existing active release's manifest, recognize an already stopped app and leave it stopped, and honor `SFBB_OPERATION_LOCK_HELD=1` when called by this locked deployment. First-install backup handles an empty data directory without inventing an existing release/database. The deployment script does not invoke a live release in Stage 11.
 
