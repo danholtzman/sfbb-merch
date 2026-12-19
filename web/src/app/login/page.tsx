@@ -7,11 +7,10 @@ export default async function LoginPage() {
   const session = await pageSession();
   if (session) redirect(session.actor.role === "admin" ? "/admin" : "/shop");
   return <main className="login-page">
-    <section className="login-brand">
-      <Brand light />
-    </section>
-    <section className="login-form-panel">
-      <div className="login-form-wrap"><h1>Sign in</h1><LoginForm /></div>
+    <section className="login-card">
+      <Brand />
+      <h1>Sign in</h1>
+      <LoginForm />
     </section>
   </main>;
 }
