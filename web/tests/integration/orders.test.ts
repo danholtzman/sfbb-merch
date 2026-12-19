@@ -230,3 +230,12 @@ it("charges a size's own price and the default price for other sizes", async () 
  expect(result.lines.map(l => [l.sizeLabel, l.unitPriceCents])).toEqual([["L", 2510], ["2XL", 2800]]);
  expect(result.amountOwedCents).toBe(2510 * 2 + 2800);
 });
+it("keeps blank color and size names on lines of items whose type hides them", async () => {
+ const style = await database.client.merchandiseStyle.findUniqueOrThrow({ where: { id: catalog.style.id } });
+ await database.client.merchType.update({ where: { id: style.typeId }, data: { hasColors: false } });
+ const colorless = (await submit()).lines[0];
+ expect(colorless).toMatchObject({ colorName: "", sizeLabel: expect.any(String), colorHex: "#1247ED" });
+ expect(colorless.sizeLabel).not.toBe("");
+ await database.client.merchType.update({ where: { id: style.typeId }, data: { hasColors: true, hasSizes: false } });
+ expect((await submit()).lines[0]).toMatchObject({ colorName: "Blue", sizeLabel: "" });
+});

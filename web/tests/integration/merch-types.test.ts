@@ -128,3 +128,33 @@ it("moves each type's personalization onto its items and keeps artwork on existi
     expect(connection.prepare(`PRAGMA foreign_key_check`).all()).toEqual([]);
   } finally { connection.close(); rmSync(directory, { recursive: true, force: true }); }
 });
+
+it("lets types turn sizes and colors off, rename sizes and set starting sizes", async () => {
+  const c = await seedCatalog(database.client);
+  const catalog = createCatalogService(database.client);
+  expect(await service.createType(ctx, { name: "Hoodie" })).toMatchObject({ hasSizes: true, sizeLabel: "Size", defaultSizes: ["XS", "S", "M", "L", "XL", "2XL", "3XL"], hasColors: true, multiSizeItem: null, multiColorItem: null });
+  const sticker = await service.createType(ctx, { name: "Sticker", supportsArtwork: false, hasSizes: false, hasColors: false });
+  expect(sticker).toMatchObject({ hasSizes: false, hasColors: false });
+  // An item of a type without sizes or colors keeps exactly one of each.
+  await expect(catalog.createStyle(ctx, c.season.id, { ...pjs, name: "Two sizes", typeId: sticker.id, designs: [], sizes: ["S", "M"] })).rejects.toMatchObject({ code: "INVALID_SIZE" });
+  await expect(catalog.createStyle(ctx, c.season.id, { ...pjs, name: "Two colors", typeId: sticker.id, designs: [], sizes: ["One size"], colors: [{ name: "A", hex: "#000000" }, { name: "B", hex: "#FFFFFF" }] })).rejects.toMatchObject({ code: "INVALID_COLOR" });
+  const logo = await catalog.createStyle(ctx, c.season.id, { ...pjs, name: "Logo sticker", typeId: sticker.id, designs: [], sizes: ["One size"], colors: [{ name: "Standard", hex: "#FFFFFF" }] });
+  expect(logo).toMatchObject({ hasSizes: false, hasColors: false, sizeLabel: "Size" });
+  await expect(catalog.saveStyleSizes(ctx, logo.id, logo.version, [{ label: "S", priceCents: null }, { label: "M", priceCents: null }])).rejects.toMatchObject({ code: "INVALID_SIZE" });
+
+  // Sizes can be renamed and given starting sizes; they turn off only while each item has one.
+  const bottleType = await service.createType(ctx, { ...bottle, sizeLabel: " Capacity ", defaultSizes: ["20 oz", " 32 oz ", "20 OZ", ""].filter(Boolean) });
+  expect(bottleType).toMatchObject({ sizeLabel: "Capacity", defaultSizes: ["20 oz", "32 oz"] });
+  await expect(service.createType(ctx, { name: "Empty", defaultSizes: [] })).rejects.toMatchObject({ status: 422 });
+  const kids = await catalog.createStyle(ctx, c.season.id, { ...pjs, name: "Kids bottle", typeId: bottleType.id, designs: [], sizes: ["20 oz", "32 oz"] });
+  expect(kids).toMatchObject({ sizeLabel: "Capacity", hasSizes: true });
+  const listed = (await service.listTypes(ctx)).find(t => t.id === bottleType.id)!;
+  expect(listed).toMatchObject({ multiSizeItem: "Kids bottle", multiColorItem: null });
+  await expect(service.updateType(ctx, bottleType.id, listed.version, { ...bottle, sizeLabel: "Capacity", defaultSizes: ["20 oz"], hasSizes: false })).rejects.toMatchObject({ code: "TYPE_IN_USE" });
+  const noColors = await service.updateType(ctx, bottleType.id, listed.version, { ...bottle, sizeLabel: "Capacity", defaultSizes: ["20 oz"], hasColors: false });
+  expect(noColors).toMatchObject({ hasColors: false, hasSizes: true });
+  // An item can't move to a type its sizes don't fit, and turning sizes back on is always allowed.
+  const other = await service.createType(ctx, { ...bottle, name: "Mug", hasSizes: false });
+  await expect(catalog.updateStyleDetails(ctx, kids.id, kids.version, { description: "", manufacturerUrl: "", typeId: other.id })).rejects.toMatchObject({ code: "INVALID_SIZE" });
+  expect(await service.updateType(ctx, sticker.id, sticker.version, { name: "Sticker", supportsArtwork: false, hasSizes: true, hasColors: true })).toMatchObject({ hasSizes: true, hasColors: true });
+});

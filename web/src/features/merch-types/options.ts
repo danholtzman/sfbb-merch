@@ -35,6 +35,6 @@ export function variantText(line: { colorName: string; sizeLabel: string }): str
  return [line.colorName, line.sizeLabel].filter(Boolean).join(" / ");
 }
 /** The color and size names an order line keeps: blank when the item's type hides them. */
-export function lineNames(options: { hasSizes: boolean; hasColors: boolean }, color: { name: string }, size: { label: string }) {
- return { colorName: options.hasColors ? color.name : "", sizeLabel: options.hasSizes ? size.label : "" };
+export function lineNames(options: { hasSizes?: boolean; hasColors?: boolean }, color: { name: string }, size: { label: string }) {
+ return { colorName: options.hasColors === false ? "" : color.name, sizeLabel: options.hasSizes === false ? "" : size.label };
 }

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { PrismaClient } from "../../generated/prisma/client";
+import type { PrismaClient, Prisma } from "../../generated/prisma/client";
 import type { MerchTypeView, RequestContext } from "../../domain/types";
 import { AppError } from "../../domain/errors";
 import { db, withTransaction, assertVersionWrite, type DbTransaction } from "../../server/db";
@@ -21,7 +21,7 @@ export function parseMerchType<T>(schema: z.ZodType<T>, raw: unknown): T {
 }
 function admin(ctx: RequestContext) { if (ctx.actor.role !== "admin") throw new AppError("FORBIDDEN", 403, "Administrator access is required."); }
 // Each item's size and color counts decide whether sizes or colors can be turned off.
-const withCount = { _count: { select: { styles: true } }, styles: { select: { name: true, _count: { select: { sizes: true, colors: true } } }, orderBy: [{ name: "asc" }, { id: "asc" }] } } as const;
+const withCount = { _count: { select: { styles: true } }, styles: { select: { name: true, _count: { select: { sizes: true, colors: true } } }, orderBy: [{ name: "asc" }, { id: "asc" }] } } satisfies Prisma.MerchTypeInclude;
 type Loaded = { id: string; name: string; supportsArtwork: boolean; hasSizes: boolean; sizeLabel: string; defaultSizes: string; hasColors: boolean; position: number; version: number; _count: { styles: number }; styles: Array<{ name: string; _count: { sizes: number; colors: number } }> };
 function view(type: Loaded): MerchTypeView {
  return { id: type.id, name: type.name, supportsArtwork: type.supportsArtwork, hasSizes: type.hasSizes, sizeLabel: type.sizeLabel || DEFAULT_SIZE_LABEL, defaultSizes: sizeList(type.defaultSizes), hasColors: type.hasColors, position: type.position, version: type.version, styleCount: type._count.styles,
