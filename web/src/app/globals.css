@@ -66,7 +66,9 @@ p { color: var(--muted); line-height: 1.6; }
 .season-switch select { min-height: 46px; padding-right: 36px; font-weight: 600; }
 .season-switch .status-badge { margin-top: 10px; }
 .status-badge { display: inline-block; font-size: 12px; padding: 6px 9px; border-radius: 4px; background: #e5f1eb; color: #207347; }
-.status-draft, .status-archived { background: #eef0f4; color: #59616b; }
+.status-green { background: #e5f1eb; color: #207347; }
+.status-yellow { background: #fbf1d4; color: #7a5a00; }
+.status-red { background: #f4e8e8; color: #ad2929; }
 .admin-tabs { display: flex; gap: 28px; border-bottom: 1px solid var(--line); margin: 28px 0; }
 .admin-tabs button { padding: 16px 0; border-bottom: 3px solid transparent; color: #656a72; }
 .admin-tabs button[aria-selected="true"] { color: var(--blue); font-weight: 700; border-color: var(--blue); }

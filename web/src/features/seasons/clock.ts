@@ -10,6 +10,12 @@ export function seasonStatus(season: SeasonView, now: Date): string {
   if (isOrderingOpen(season, now)) return "Orders open";
   return bandDate(now) < season.opensOn ? "Scheduled" : "Closed";
 }
+/** Badge color for a season status: green while orders are open, yellow before they open, red once closed or archived. */
+export function seasonStatusClass(status: string): string {
+  if (status === "Orders open") return "status-badge status-green";
+  if (status === "Closed" || status === "Archived") return "status-badge status-red";
+  return "status-badge status-yellow";
+}
 export function preferredSeason(seasons: SeasonView[], now: Date): SeasonView | undefined {
   return seasons.find(s => isOrderingOpen(s, now)) ?? seasons.find(s => s.lifecycle === "PUBLISHED") ?? seasons[0];
 }
