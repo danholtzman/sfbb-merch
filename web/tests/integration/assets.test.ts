@@ -126,6 +126,19 @@ it("placement editor reads shared/override versions per side and rejects stale s
  await expect(service.savePlacement(ctx,c.style.id,c.design.id,"front",null,{x:90,y:40,width:20,rotation:10},null)).rejects.toMatchObject({code:"STALE_VERSION",status:409});
  expect((await service.getPlacementEditor(ctx,c.style.id,c.design.id,c.color.id,"front")).shared?.values.x).toBe(45);
 });
+it("applies one placement to every design of the merchandise for that side and scope only", async () => {
+ const c = await seedCatalog(database.client), other = await seedCatalog(database.client), values={x:30,y:35,width:40,rotation:5};
+ const second = await database.client.design.create({ data: { styleId: c.style.id, name: "Encore", normalizedName: "encore" } });
+ await service.savePlacement(ctx,c.style.id,second.id,"front",c.color.id,{x:70,y:70,width:20,rotation:0});
+ await service.savePlacement(ctx,c.style.id,c.design.id,"front",null,values,null,true);
+ for (const id of [c.design.id, second.id]) expect((await service.getPlacementEditor(ctx,c.style.id,id,c.color.id,"front")).shared?.values).toEqual(values);
+ // A color-specific override on another design is kept; the back side and other merchandise are untouched.
+ expect((await service.getCompositeSpec(c.style.id,second.id,c.color.id,"front")).placement.x).toBe(70);
+ expect((await service.getCompositeSpec(c.style.id,second.id,c.color.id,"back")).placement.x).toBe(50);
+ expect((await service.getCompositeSpec(other.style.id,other.design.id,other.color.id,"front")).placement.x).toBe(50);
+ await service.savePlacement(ctx,c.style.id,second.id,"front",c.color.id,{...values,x:20},undefined,true);
+ for (const id of [c.design.id, second.id]) expect((await service.getCompositeSpec(c.style.id,id,c.color.id,"front")).placement.x).toBe(20);
+});
 it("stale placement writes leave the last saved scoped geometry intact", async () => {
  const c = await seedCatalog(database.client), values={x:40,y:40,width:20,rotation:0};
  await service.savePlacement(ctx,c.style.id,c.design.id,"front",null,values);
