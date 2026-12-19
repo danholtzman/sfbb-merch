@@ -62,7 +62,7 @@ export function createCatalogService(client: PrismaClient = db) {
    admin(ctx); const input = parseCatalog(createStyleSchema, raw); validateColorNames(input.colors);
    return withTransaction(async tx => {
     const parent = await season(tx, seasonId), type = await merchType(tx, input.typeId);
-    // Sizes that keep a template size's name also keep its own price.
+    // Sizes given by name alone that match a template size's name keep its own price.
     const templatePrices = new Map<string, number | null>();
     if (input.templateStyleId) {
      const template = await tx.merchandiseStyle.findUnique({ where: { id: input.templateStyleId }, include: { sizes: true } });
@@ -84,7 +84,7 @@ export function createCatalogService(client: PrismaClient = db) {
     const last = await tx.merchandiseStyle.aggregate({ where: { seasonId }, _max: { position: true } });
     const style = await tx.merchandiseStyle.create({ data: { seasonId, name: input.name, description: input.description, manufacturerUrl: input.manufacturerUrl, unitPriceCents: input.unitPriceCents, cut: input.cut, typeId: input.typeId, ...personalizationData(input), position: (last._max.position ?? -1) + 1,
      colors: { create: input.colors.map((c, position) => ({ name: c.name, normalizedName: normalizedName(c.name), hex: c.hex, position })) },
-     sizes: { create: uniqueSizes(input.sizes).map((label, position) => ({ label, normalizedLabel: normalizedName(label), position, priceCents: templatePrices.get(normalizedName(label)) ?? null })) },
+     sizes: { create: uniqueSizes(input.sizes).map(({ label, priceCents }, position) => ({ label, normalizedLabel: normalizedName(label), position, priceCents: priceCents !== undefined ? priceCents : templatePrices.get(normalizedName(label)) ?? null })) },
      designs: { create: designs.map((design, position) => ({ ...designData(design), position })) },
     }, include });
     for (const photo of input.blankPhotos) {

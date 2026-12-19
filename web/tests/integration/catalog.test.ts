@@ -188,3 +188,10 @@ it("copies a template's size prices to sizes with the same name", async () => {
   const copy = await service.createStyle(ctx, c.season.id, { ...input, sizes: ["M", "l"], templateStyleId: c.style.id });
   expect(copy.sizes.map(s => [s.label, s.priceCents])).toEqual([["M", null], ["l", 2700]]);
 });
+it("creates sizes with their own prices, falling back to a template's price for a label alone", async () => {
+  const c = await seedCatalog(database.client);
+  await service.saveStyleSizes(ctx, c.style.id, 1, [{ id: c.size.id, label: "L", priceCents: 2700 }]);
+  const style = await service.createStyle(ctx, c.season.id, { ...input, sizes: [{ label: " S ", priceCents: null }, { label: "2XL", priceCents: 2900 }, "L", { label: "s", priceCents: 100 }], templateStyleId: c.style.id });
+  expect(style.sizes.map(s => [s.label, s.priceCents])).toEqual([["S", null], ["2XL", 2900], ["L", 2700]]);
+  await expect(service.createStyle(ctx, c.season.id, { ...input, sizes: [{ label: "S", priceCents: 1.5 }] })).rejects.toMatchObject({ status: 422 });
+});
