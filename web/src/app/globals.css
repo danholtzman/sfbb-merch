@@ -181,19 +181,6 @@ p { color: var(--muted); line-height: 1.6; }
 .cart-button span { display: inline-flex; align-items: center; justify-content: center; min-width: 23px; height: 23px; background: var(--blue); color: white; border-radius: 50%; font-size: 11px; padding: 0 6px; }
 .member-content { max-width: 1440px; padding: 0 64px; }
 .member-shop > .preview-notice { margin-bottom: 20px; }
-.member-hero { display: grid; grid-template-columns: 1.15fr 1fr; border-radius: 8px; overflow: hidden; margin: 40px 0 58px; min-height: 320px; background: #f3f5fc; }
-.hero-copy { padding: 44px 48px; min-width: 0; }
-.hero-copy .eyebrow { line-height: 1.6; overflow-wrap: anywhere; }
-.hero-copy h1 { font-size: clamp(36px, 4.2vw, 58px); letter-spacing: -2.6px; line-height: 1.05; margin: 24px 0 18px; }
-.hero-copy > p { font-size: 16px; white-space: pre-wrap; overflow-wrap: anywhere; }
-.hero-bottom { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; margin-top: 28px; font-size: 12px; color: #58647b; }
-.hero-art { background: var(--blue); color: white; position: relative; overflow: hidden; padding: 34px; display: flex; flex-direction: column; justify-content: space-between; }
-.hero-art::after { content: ''; width: 600px; height: 600px; position: absolute; border-radius: 50%; border: 1px solid #ffffff30; top: -320px; right: -160px; box-shadow: 0 0 0 60px #ffffff06; }
-.hero-art > span, .hero-art > small { font-size: 9px; letter-spacing: 2px; z-index: 1; }
-.hero-art b { font-size: clamp(45px, 6.5vw, 88px); line-height: .9; letter-spacing: -5px; z-index: 1; margin: 24px 0; }
-.hero-art em { color: #b7ccff; font-style: normal; }
-.lineup-heading h2 { font-size: 28px; letter-spacing: -1px; }
-.lineup-heading small { font-size: 11px; color: #7d8899; font-weight: 400; vertical-align: top; margin-left: 10px; letter-spacing: 0; }
 .product-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
 .product { min-width: 0; }
 .product-image { height: 305px; position: relative; border-radius: 7px; background: #eff1f5; overflow: hidden; }
@@ -245,21 +232,12 @@ p { color: var(--muted); line-height: 1.6; }
 .order-code { text-align: center; letter-spacing: 7px; font-size: 35px; font-weight: 700; background: #edf1ff; color: var(--blue); padding: 20px 10px; border-radius: 5px; margin: 20px 0; user-select: all; }
 .lookup-code { text-transform: uppercase; letter-spacing: 3px; font-size: 20px; }
 .member-note { white-space: pre-wrap; overflow-wrap: anywhere; }
-@media (min-width: 601px) and (max-width: 1000px) { .site-header nav { gap: 18px; } .header-actions { gap: 12px; } .member-content { padding: 0 32px; } .product-grid { grid-template-columns: repeat(2,minmax(0,1fr)); } .hero-copy { padding: 30px; } }
+@media (min-width: 601px) and (max-width: 1000px) { .site-header nav { gap: 18px; } .header-actions { gap: 12px; } .member-content { padding: 0 32px; } .product-grid { grid-template-columns: repeat(2,minmax(0,1fr)); } }
 @media (max-width: 600px) {
  .site-header { position: sticky; top: 0; background: white; z-index: 10; }
  .header-actions { gap: 12px; }
  .cart-button { gap: 12px; padding: 10px 12px; }
  .member-content { padding: 0 16px; }
- .member-hero { display: block; min-height: 0; margin: 20px 0 28px; }
- .hero-art { display: none; }
- .hero-copy { padding: 24px; }
- .hero-copy h1 { font-size: 36px; letter-spacing: -1.4px; }
- .hero-copy > p { font-size: 14px; }
- .hero-bottom { margin-top: 18px; font-size: 11px; }
- .lineup-heading { margin-bottom: 20px; }
- .lineup-heading h2 { font-size: 24px; }
- .lineup-heading > p { display: none; }
  .product-grid { grid-template-columns: 1fr; gap: 28px; }
  .product-image { height: 275px; }
  .shirt-view-toggle button { min-height: 36px; min-width: 50px; font-size: 12px; }
@@ -537,3 +515,9 @@ p { color: var(--muted); line-height: 1.6; }
 .design-swatch img { position: absolute; inset: 5%; width: 90%; height: 90%; object-fit: contain; user-select: none; -webkit-user-drag: none; }
 .design-swatch-error { font-size: 12px; font-weight: 600; color: #5f6670; background: #fffd; padding: 6px 10px; border-radius: 4px; }
 .zoom-content .design-view { padding: 16px; }
+/* Shop heading: the season's name, status, closing date and announcement, without a hero banner. */
+.lineup-heading { margin: 32px 0 8px; }
+.lineup-heading h1 { font-size: 30px; letter-spacing: -1px; margin: 0; overflow-wrap: anywhere; }
+.season-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 0 0 24px; font-size: 13px; color: #58647b; }
+.season-announcement { white-space: pre-wrap; overflow-wrap: anywhere; flex-basis: 100%; color: var(--muted); font-size: 14px; }
+@media (max-width: 600px) { .lineup-heading { margin-top: 20px; } .lineup-heading h1 { font-size: 24px; } .season-line { margin-bottom: 18px; } }
