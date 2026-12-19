@@ -132,3 +132,14 @@ it("stale placement writes leave the last saved scoped geometry intact", async (
  await expect(service.savePlacement(ctx,c.style.id,c.design.id,"front",null,{...values,x:90},99)).rejects.toMatchObject({code:"STALE_VERSION",status:409});
  expect((await service.getCompositeSpec(c.style.id,c.design.id,c.color.id,"front")).placement.x).toBe(40);
 });
+it("serves a smaller WebP preview that keeps transparency, while the original stays at full resolution", async () => {
+ const large = new File([new Uint8Array(await sharp({ create: { width: 3000, height: 2000, channels: 4, background: { r: 10, g: 120, b: 200, alpha: 0.5 } } }).png().toBuffer())], "large.png", { type: "image/png" });
+ const asset = await store.storeImage(ctx, large, "artwork"), preview = await store.readPreview(asset.id), metadata = await sharp(preview.bytes).metadata();
+ expect(preview.mime).toBe("image/webp");
+ expect([metadata.format, metadata.width, metadata.height, metadata.hasAlpha]).toEqual(["webp", 1200, 800, true]);
+ expect((await sharp((await store.readAsset(asset.id)).bytes).metadata()).width).toBe(3000);
+ // The copy is kept, so later requests read it instead of rendering again.
+ expect(await readFile(join(dirname(database.path), "assets", "previews", `${asset.id}.webp`))).toEqual(preview.bytes);
+ expect((await store.readPreview(asset.id)).bytes).toEqual(preview.bytes);
+ await expect(store.readPreview(randomUUID())).rejects.toMatchObject({ status: 404 });
+});

@@ -13,6 +13,7 @@ export const merchTypeSchema = z.strictObject({
  defaultSizes: z.array(z.string().trim().min(1).max(40)).max(100).default(DEFAULT_SIZES),
  hasColors: z.boolean().default(true),
 });
+export const merchTypeOrderSchema = z.strictObject({ typeIds: z.array(idSchema).min(1).max(200) });
 export type MerchTypeInput = z.input<typeof merchTypeSchema>;
 export function parseMerchType<T>(schema: z.ZodType<T>, raw: unknown): T {
  const result = schema.safeParse(raw);
@@ -72,6 +73,20 @@ export function createMerchTypeService(client: PrismaClient = db) {
     // this type so open shop pages reload it.
     await tx.season.updateMany({ where: { styles: { some: { typeId: id } } }, data: { version: { increment: 1 } } });
     return view(await tx.merchType.findUniqueOrThrow({ where: { id }, include: withCount }));
+   }, client);
+  },
+  // Saves the order of every type. The shop shows its type tabs in this order.
+  async reorderTypes(ctx: RequestContext, raw: unknown): Promise<MerchTypeView[]> {
+   admin(ctx); const { typeIds } = parseMerchType(merchTypeOrderSchema, raw);
+   return withTransaction(async tx => {
+    const existing = await tx.merchType.findMany({ select: { id: true } });
+    const known = new Set(existing.map(t => t.id));
+    // Someone else may have added or deleted a type since this list loaded.
+    if (new Set(typeIds).size !== typeIds.length || typeIds.length !== known.size || typeIds.some(id => !known.has(id))) throw new AppError("STALE_VERSION", 409, "The merchandise types changed since this list loaded. Reload and try again.");
+    for (const [position, id] of typeIds.entries()) await tx.merchType.update({ where: { id }, data: { position, version: { increment: 1 } } });
+    // Bump every season so open shop pages reload their tabs in the new order.
+    await tx.season.updateMany({ where: { styles: { some: {} } }, data: { version: { increment: 1 } } });
+    return (await tx.merchType.findMany({ orderBy: [{ position: "asc" }, { name: "asc" }, { id: "asc" }], include: withCount })).map(view);
    }, client);
   },
   async deleteType(ctx: RequestContext, id: string, version: number): Promise<void> {

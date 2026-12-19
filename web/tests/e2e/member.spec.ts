@@ -162,6 +162,38 @@ test.describe("size prices and pinned bag", { tag: "@member-ui" }, () => {
   // The card keeps the side last viewed in the zoom.
   await expect(card.getByRole("img", { name: / back in / })).toBeVisible();
  });
+ test("a newly picked view keeps the previous image under a spinner until it loads, and zoom loads the full-resolution original", async ({ page, request }) => {
+  await memberFixture(request); await memberLogin(page);
+  const card = page.getByRole("article").first(), front = card.getByRole("img", { name: / front in / });
+  await expect(front.locator("image[data-blank]")).toHaveAttribute("href", /\?size=preview$/);
+  await expect(card.getByTestId("preview-spinner")).toHaveCount(0);
+  let release!: () => void; const held = new Promise<void>(resolve => { release = resolve; });
+  await page.route(/\/api\/composites\?.*side=back/, async route => { await held; await route.continue(); });
+  const frontPhoto = await front.locator("image[data-blank]").getAttribute("href"), preview = card.locator("svg.composite-svg");
+  await card.getByRole("button", { name: "Back", exact: true }).click();
+  // The front photo stays in view, faded, under a spinner while the back loads.
+  await expect(preview).toHaveClass(/is-updating/); await expect(preview).toHaveAttribute("aria-busy", "true");
+  await expect(preview.locator("image[data-blank]")).toHaveAttribute("href", frontPhoto!);
+  await expect(card.getByTestId("preview-spinner")).toBeVisible();
+  release();
+  await expect(preview).not.toHaveClass(/is-updating/); await expect(preview.locator("image[data-blank]")).not.toHaveAttribute("href", frontPhoto!);
+  await expect(card.getByTestId("preview-spinner")).toHaveCount(0);
+  await page.unroute(/\/api\/composites/);
+  // Zoom swaps in the original image, with no size reduction.
+  await card.getByRole("button", { name: /^Zoom in on .* back in / }).click();
+  const zoom = page.getByRole("dialog").filter({ has: page.getByTestId("zoom-frame") });
+  await expect(zoom.locator("image[data-blank]")).toHaveAttribute("href", /^\/api\/assets\/[a-f0-9-]+$/);
+  await expect(zoom.locator("image[data-artwork]")).toHaveAttribute("href", /^\/api\/assets\/[a-f0-9-]+$/);
+  await expect(zoom.getByTestId("preview-spinner")).toHaveCount(0);
+ });
+ test("images are cacheable, and the preview size is a smaller WebP copy", async ({ request }) => {
+  const fixture = await memberFixture(request);
+  const design = (await (await request.get(`/api/admin/seasons/${fixture.season.id}/catalog`)).json()).data.styles.find((s: { id: string }) => s.id === fixture.style.id).designs[0];
+  const original = await request.get(`/api/assets/${design.frontAssetId}`), preview = await request.get(`/api/assets/${design.frontAssetId}?size=preview`);
+  expect(original.headers()["content-type"]).toBe("image/png"); expect(preview.headers()["content-type"]).toBe("image/webp");
+  for (const response of [original, preview]) expect(response.headers()["cache-control"]).toBe("private, max-age=31536000, immutable");
+  expect((await request.get(`/api/assets/${design.frontAssetId}?size=huge`)).status()).toBe(422);
+ });
  test("design tabs show each side's artwork on the chosen color, and zoom with it", async ({ page, request }) => {
   const fixture = await memberFixture(request); await memberLogin(page);
   const card = page.getByRole("article").first(), color = fixture.style.colors[0];
@@ -171,9 +203,9 @@ test.describe("size prices and pinned bag", { tag: "@member-ui" }, () => {
   const front = card.getByRole("img", { name: `${fixture.style.name} front design on ${color.name}` });
   await expect(front).toBeVisible(); await expect(front).toHaveCSS("background-color", hexToRgb(color.hex));
   const design = (await (await request.get(`/api/admin/seasons/${fixture.season.id}/catalog`)).json()).data.styles.find((s: { id: string }) => s.id === fixture.style.id).designs[0];
-  await expect(front.locator("img")).toHaveAttribute("src", `/api/assets/${design.frontAssetId}`);
+  await expect(front.locator("img")).toHaveAttribute("src", `/api/assets/${design.frontAssetId}?size=preview`);
   await card.getByRole("button", { name: "Back design", exact: true }).click();
-  await expect(card.getByRole("img", { name: `${fixture.style.name} back design on ${color.name}` }).locator("img")).toHaveAttribute("src", `/api/assets/${design.backAssetId}`);
+  await expect(card.getByRole("img", { name: `${fixture.style.name} back design on ${color.name}` }).locator("img")).toHaveAttribute("src", `/api/assets/${design.backAssetId}?size=preview`);
   await card.getByRole("button", { name: /^Zoom in on .* back design on / }).click();
   const zoom = page.getByRole("dialog").filter({ has: page.getByTestId("zoom-frame") });
   await expect(zoom.getByRole("img", { name: / back design on / })).toBeVisible();
