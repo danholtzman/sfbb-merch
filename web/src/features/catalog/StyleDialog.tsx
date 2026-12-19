@@ -11,6 +11,7 @@ import { uploadImage } from "../artwork/UploadField";
 import { DesignRows, nextDesignName, type DesignDraft } from "./DesignRows";
 import { PhotoSlot } from "./PhotoSlot";
 import { SizeRows, nextSizeName, type SizeDraft } from "./SizeRows";
+import { lowerLabel } from "../merch-types/options";
 import type { CatalogStyle } from "./service";
 import { PersonalizationFields, personalizationDraft, personalizationInput, type PersonalizationDraft } from "./PersonalizationFields";
 type Details = { description: string; manufacturerUrl: string; productCode: string; typeId: string; personalization: PersonalizationDraft };
@@ -28,7 +29,8 @@ export function StyleDialog({ types, style, csrfToken, onClose, onUpdated, onDel
  const latest = useRef(style), queue = useRef<Promise<void>>(Promise.resolve());
  useEffect(() => { if (style.version > latest.current.version) latest.current = style; }, [style]);
  const [details, setDetails] = useState<Details>(() => detailsOf(style));
- const [price, setPrice] = useState((style.unitPriceCents / 100).toFixed(2));
+ // An item without sizes has one price: its only size's own price when it has one.
+ const [price, setPrice] = useState(((style.hasSizes ? style.unitPriceCents : style.sizes[0]?.priceCents ?? style.unitPriceCents) / 100).toFixed(2));
  const [sizeEdits, setSizeEdits] = useState<Record<string, { label: string; price: string }>>({});
  const [colorEdits, setColorEdits] = useState<Record<string, { name: string; hex: string }>>({});
  const [state, setState] = useState<SaveState>("idle"), [error, setError] = useState<SeasonError | null>(null);
@@ -36,7 +38,8 @@ export function StyleDialog({ types, style, csrfToken, onClose, onUpdated, onDel
  const [removingDesign, setRemovingDesign] = useState<DesignDraft | null>(null), [removingColor, setRemovingColor] = useState<ColorDraft | null>(null);
  const gallery = useGallery(csrfToken);
  // Types with and without artwork cannot be swapped, so offer only matching types.
- const typeOptions = types.filter(t => t.supportsArtwork === style.supportsArtwork);
+ // A type without sizes or colors fits only an item with one size or color.
+ const typeOptions = types.filter(t => t.id === style.typeId || (t.supportsArtwork === style.supportsArtwork && (t.hasSizes || style.sizes.length <= 1) && (t.hasColors || style.colors.length <= 1)));
  const designRows: DesignDraft[] = style.designs.map(d => ({ key: d.id, id: d.id, name: d.name, frontArtworkId: d.frontArtworkId, backArtworkId: d.backArtworkId, frontAssetId: d.frontAssetId, backAssetId: d.backAssetId }));
  const priceText = (cents: number | null) => cents === null ? "" : (cents / 100).toFixed(2);
  const sizeRows: SizeDraft[] = style.sizes.map(s => ({ id: s.id, key: s.id, label: sizeEdits[s.id]?.label ?? s.label, price: sizeEdits[s.id]?.price ?? priceText(s.priceCents ?? null) }));
@@ -57,7 +60,16 @@ export function StyleDialog({ types, style, csrfToken, onClose, onUpdated, onDel
  }
  function changeDetails(patch: Partial<Details>, now = false) { const draft = { ...details, ...patch }; setDetails(draft); if (now) void saveDetails(draft); }
  function savePrice() {
-  return save(async current => { const cents = parseUsd(price); if (cents === current.unitPriceCents) return null; const updated = await request(`/api/admin/styles/${current.id}/price`, "PATCH", { expectedVersion: current.version, unitPriceCents: cents }); setPrice((updated.unitPriceCents / 100).toFixed(2)); return updated; });
+  return save(async current => {
+   const cents = parseUsd(price);
+   // Without sizes the price is the default price, so clear any own price the one size kept.
+   const own = current.hasSizes ? undefined : current.sizes[0];
+   let updated: CatalogStyle | null = null;
+   if (own && own.priceCents != null) updated = await request(`/api/admin/styles/${current.id}/sizes`, "PATCH", { expectedVersion: current.version, sizes: [{ id: own.id, label: own.label, priceCents: null }] });
+   const base = updated ?? current;
+   if (cents === base.unitPriceCents) return updated;
+   updated = await request(`/api/admin/styles/${base.id}/price`, "PATCH", { expectedVersion: base.version, unitPriceCents: cents }); setPrice((updated.unitPriceCents / 100).toFixed(2)); return updated;
+  });
  }
  type SizeSave = { id?: string; label: string; priceCents: number | null };
  /** Saves the whole size list from the newest item, with this dialog's edits applied. */
@@ -105,6 +117,8 @@ export function StyleDialog({ types, style, csrfToken, onClose, onUpdated, onDel
  /** Finishes pending saves before closing, so nothing typed is lost. */
  async function close() { setBusy(true); await queue.current; setBusy(false); onClose(); }
  const photoUrl = (colorId: string, side: "front" | "back") => { const photo = style.photos.find(p => p.side === side && p.colorId === colorId) ?? style.photos.find(p => p.side === side && p.colorId === null); return photo ? `/api/assets/${photo.assetId}` : null; };
+ const word = lowerLabel(style.sizeLabel);
+ const photoSlots = (row: ColorDraft) => <div className="color-photos">{(["front", "back"] as const).map(side => <PhotoSlot key={side} colorName={style.hasColors ? row.name : style.name} side={side} url={photoUrl(row.id!, side)} required={side === "front" || needsBack(style)} onFile={file => uploadPhoto(row.id!, side, file)} onRemove={() => removePhoto(row.id!, side)} />)}</div>;
  const status = state === "saving" ? "Saving…" : state === "saved" ? "All changes saved" : "";
 
  return <Modal title={confirm ? `Delete ${style.name}?` : `Manage ${style.name}`} onClose={() => void close()} busy={busy}>
@@ -120,26 +134,36 @@ export function StyleDialog({ types, style, csrfToken, onClose, onUpdated, onDel
    </div>
    <p className="field-help">Changes save as soon as you leave a field.</p>
 
-   <section className="form-section"><h3>Sizes and prices</h3>
-    <p className="field-help">Add, rename or remove sizes for this item. Every size uses the default price unless you give it its own. Existing orders keep the price they were placed at.</p>
+   {/* Items of a type without sizes have one price and no size rows. */}
+   {style.hasSizes ? <section className="form-section"><h3>{style.sizeLabel} and prices</h3>
+    <p className="field-help">Add, rename or remove {word} options for this item. Every {word} uses the default price unless you give it its own. Existing orders keep the price they were placed at.</p>
     <label className="default-price">Default price<div className="money-input"><span aria-hidden="true">$</span><input aria-label="Default price" type="number" min="0" step="0.01" value={price} onChange={e => setPrice(e.target.value)} onBlur={() => void savePrice()} onKeyDown={e => { if (e.key === "Enter") e.currentTarget.blur(); }} /></div></label>
-    <SizeRows rows={sizeRows} defaultPrice={price} orderedSizeIds={style.orderedSizeIds}
+    <SizeRows rows={sizeRows} label={style.sizeLabel} defaultPrice={price} orderedSizeIds={style.orderedSizeIds}
      onEdit={(row, patch) => setSizeEdits(edits => ({ ...edits, [row.key]: { label: patch.label ?? row.label, price: patch.price ?? row.price } }))}
      onCommit={commitSize}
      onUseDefault={row => { setSizeEdits(edits => { const next = { ...edits }; delete next[row.key]; return next; }); void saveSizes(sizes => sizes.map(s => s.id === row.id ? { ...s, priceCents: null } : s)); }}
      onRemove={row => void saveSizes(sizes => sizes.filter(s => s.id !== row.id))}
-     onAdd={() => void saveSizes(sizes => [...sizes, { label: nextSizeName(sizes), priceCents: null }])} />
+     onAdd={() => void saveSizes(sizes => [...sizes, { label: nextSizeName(sizes, style.sizeLabel), priceCents: null }])} />
    </section>
+    : <section className="form-section"><h3>Price</h3>
+    <div className="default-price"><div className="money-input"><span aria-hidden="true">$</span><input aria-label="Price" type="number" min="0" step="0.01" value={price} onChange={e => setPrice(e.target.value)} onBlur={() => void savePrice()} onKeyDown={e => { if (e.key === "Enter") e.currentTarget.blur(); }} /></div></div>
+    <p className="field-help">{style.typeName} items have one size, so there’s one price. Existing orders keep the price they were placed at.</p>
+   </section>}
 
-   <section className="form-section"><h3>Colors and product photos</h3>
+   {/* Items of a type without colors have one set of product photos. */}
+   {style.hasColors ? <section className="form-section"><h3>Colors and product photos</h3>
     <p className="field-help">Upload an unprinted photo of each color. Front photos are needed before the season is published{needsBack(style) ? "; back photos are needed because a design has back artwork" : "; back photos are optional"}.</p>
     {removingColor ? <div className="inline-confirm"><h4>Remove {removingColor.name}?</h4><p>Its product photos and color-specific placements are deleted too.</p><div className="dialog-actions"><button type="button" className="danger" onClick={() => void removeColor(removingColor)}>Yes, remove color</button><button type="button" className="secondary" onClick={() => setRemovingColor(null)}>Keep color</button></div></div>
      : <ColorRows rows={colorRows} orderedColorIds={style.orderedColorIds}
        onEdit={(row, patch) => setColorEdits(edits => ({ ...edits, [row.key]: { name: patch.name ?? row.name, hex: patch.hex ?? row.hex } }))}
        onCommit={commitColor} onRemove={row => setRemovingColor(row)}
        onAdd={() => void saveColors(colors => [...colors, { name: nextColorName(colors), hex: "#1349DF" }])}
-       photos={row => <div className="color-photos">{(["front", "back"] as const).map(side => <PhotoSlot key={side} colorName={row.name} side={side} url={photoUrl(row.id!, side)} required={side === "front" || needsBack(style)} onFile={file => uploadPhoto(row.id!, side, file)} onRemove={() => removePhoto(row.id!, side)} />)}</div>} />}
+       photos={photoSlots} />}
    </section>
+    : <section className="form-section"><h3>Product photos</h3>
+    <p className="field-help">A front photo is needed before the season is published{needsBack(style) ? "; a back photo is needed because a design has back artwork" : "; a back photo is optional"}.</p>
+    {style.colors[0] && <div className="single-photos">{photoSlots(colorRows[0])}</div>}
+   </section>}
 
    {style.supportsArtwork && (removingDesign ? <section className="form-section inline-confirm"><h3>Remove {removingDesign.name}?</h3><p>Members will no longer be able to choose “{removingDesign.name}”, and its saved placements are deleted. Its artwork stays in the gallery.</p><div className="dialog-actions"><button type="button" className="danger" onClick={() => void removeDesign(removingDesign)}>Yes, remove design</button><button type="button" className="secondary" onClick={() => setRemovingDesign(null)}>Keep design</button></div></section>
     : <DesignRows rows={designRows} gallery={gallery.items} lockedIds={style.orderedDesignIds} itemName={style.name} seasonId={style.seasonId} onUpload={file => gallery.upload(file)} onAdd={() => addDesign()} onRemove={row => setRemovingDesign(row)}

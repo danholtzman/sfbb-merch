@@ -1,3 +1,4 @@
+import { lineNames } from "../merch-types/options";
 import type { OrderLineView } from "../../domain/types";
 import type { MemberOrder, ShopData } from "./member-data";
 export type BagLine = Omit<OrderLineView, "id"> & { key: string; originalLineId?: string };
@@ -22,7 +23,7 @@ export function cartReducer(state: CartState, action: CartAction): CartState {
     const style = action.catalog.styles.find(s => s.id === l.styleId), color = style?.colors.find(c => c.id === l.colorId), size = style?.sizes.find(s => s.id === l.sizeId), design = l.designId === null ? null : style?.designs.find(d => d.id === l.designId);
     // A line needs one of its item's designs exactly when the item supports artwork.
     if (!style || !color || !size || (style.supportsArtwork ? !design : design !== null) || "error" in checkPersonalization(style.personalization, l.personalization)) return [];
-    return [{ ...l, unitPriceCents: sizePrice(style, size), styleName: style.name, colorName: color.name, colorHex: color.hex, sizeLabel: size.label, designName: design?.name ?? "" }];
+    return [{ ...l, unitPriceCents: sizePrice(style, size), styleName: style.name, ...lineNames(style, color, size), colorHex: color.hex, designName: design?.name ?? "" }];
    });
    const merged = mergeCartLines(lines); cartTotal(merged); return { ...state, lines: merged };
   }

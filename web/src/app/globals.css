@@ -516,3 +516,12 @@ p { color: var(--muted); line-height: 1.6; }
 .preview-spinner.is-inline { display: none; }
 @keyframes preview-spin { to { transform: rotate(1turn); } }
 @media (prefers-reduced-motion: reduce) { .preview-spinner { animation-duration: 2.4s; } }
+/* Items without sizes show only quantity and Add; without colors, no swatches. */
+.product-controls.no-size { grid-template-columns: 62px minmax(0,140px); }
+.product > p + .product-controls { margin-top: 16px; }
+.type-settings { border: 1px solid var(--line); border-radius: 8px; padding: 16px; display: grid; gap: 14px; margin: 0; min-width: 0; }
+.modal .type-settings h3 { margin: 0; font-size: 16px; }
+.modal .type-settings .field-help { margin: -6px 0 0; }
+.type-settings-detail { display: grid; gap: 14px; padding-left: 28px; }
+.type-setting-locked { font-size: 12px; color: #92400e; background: #fff8eb; border-radius: 5px; padding: 8px 10px; margin: -4px 0 0; }
+.single-photos { border: 1px solid var(--line); border-radius: 8px; padding: 14px; }

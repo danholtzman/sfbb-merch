@@ -22,7 +22,7 @@ test("admin adds a type without artwork, adds personalized merchandise of that t
  await dialog.getByLabel("Supports artwork", { exact: true }).uncheck();
  await dialog.getByRole("button", { name: "Add type", exact: true }).click();
  await expect(dialog.getByRole("status")).toHaveText(`Added ${name}`);
- await expect(dialog.getByRole("listitem").filter({ hasText: name })).toContainText("No artwork · 0 items");
+ await expect(dialog.getByRole("listitem").filter({ hasText: name })).toContainText("No artwork · Sizes · Colors · 0 items");
  // A new type goes last. Dragging it onto the first row moves it to the top.
  const names = async () => (await dialog.getByRole("listitem").locator("strong").allTextContents());
  const start = await names(); expect(start.at(-1)).toBe(name);
@@ -154,4 +154,118 @@ test("force delete removes a season whose orders are all complete or cancelled",
  await expect(dialog).toHaveCount(0);
  await expect(card).toHaveCount(0);
  expect((await (await request.get(`/api/admin/orders?seasonId=${fixture.season.id}`)).json()).data).toEqual([]);
+});
+test("types can turn sizes and colors off or rename sizes, and the add form follows them", async ({ page, isMobile }, info) => {
+ test.skip(isMobile, "Catalog administration is desktop only.");
+ const sticker = `Sticker ${randomUUID().slice(0, 6)}`, bottle = `Bottle ${randomUUID().slice(0, 6)}`;
+ await adminLogin(page); await page.getByRole("tab", { name: "Merchandise", exact: true }).click();
+ await page.getByRole("button", { name: "Merchandise types", exact: true }).click();
+ const dialog = page.getByRole("dialog");
+ // A type without artwork, sizes or colors.
+ await dialog.getByRole("button", { name: "+ Add type", exact: true }).click();
+ await dialog.getByLabel("Type name", { exact: true }).fill(sticker);
+ await dialog.getByLabel("Supports artwork", { exact: true }).uncheck();
+ await dialog.getByLabel("Items come in sizes", { exact: true }).uncheck();
+ await expect(dialog.getByLabel("What to call sizes", { exact: true })).toHaveCount(0);
+ await dialog.getByLabel("Items come in colors", { exact: true }).uncheck();
+ await page.screenshot({ path: info.outputPath("add-sticker-type.png"), fullPage: true });
+ await dialog.getByRole("button", { name: "Add type", exact: true }).click();
+ await expect(dialog.getByRole("listitem").filter({ hasText: sticker })).toContainText("No artwork · One size · One version · 0 items");
+ // A type whose sizes are called Capacity.
+ await dialog.getByRole("button", { name: "+ Add type", exact: true }).click();
+ await dialog.getByLabel("Type name", { exact: true }).fill(bottle);
+ await dialog.getByLabel("Supports artwork", { exact: true }).uncheck();
+ await dialog.getByLabel("What to call sizes", { exact: true }).fill("Capacity");
+ await dialog.getByLabel("Starting sizes for new items", { exact: true }).fill("20 oz, 32 oz");
+ await expect(dialog).toContainText("Members see “Select capacity”.");
+ await page.screenshot({ path: info.outputPath("add-bottle-type.png"), fullPage: true });
+ await dialog.getByRole("button", { name: "Add type", exact: true }).click();
+ await expect(dialog.getByRole("listitem").filter({ hasText: bottle })).toContainText("No artwork · Capacity · Colors · 0 items");
+ await dialog.getByRole("button", { name: "Done", exact: true }).click();
+
+ await page.getByRole("button", { name: "+ Add merchandise", exact: true }).click();
+ await dialog.getByRole("radio", { name: new RegExp(sticker) }).check();
+ await dialog.getByRole("button", { name: "Continue", exact: true }).click();
+ await dialog.getByLabel("Merchandise name", { exact: true }).fill(`${sticker} item`);
+ await expect(dialog.getByRole("heading", { name: "Product photos", exact: true })).toBeVisible();
+ await expect(dialog.getByRole("heading", { name: "Colors and product photos", exact: true })).toHaveCount(0);
+ await expect(dialog.getByLabel("Color name 1", { exact: true })).toHaveCount(0);
+ await expect(dialog.getByRole("heading", { name: "Price", exact: true })).toBeVisible();
+ await dialog.getByLabel("Price", { exact: true }).fill("3");
+ await page.screenshot({ path: info.outputPath("add-sticker.png"), fullPage: true });
+ await dialog.getByRole("button", { name: "Add merchandise", exact: true }).click();
+ await expect(dialog).toHaveCount(0);
+ const stickerCard = page.getByRole("article").filter({ has: page.getByRole("heading", { name: `${sticker} item`, exact: true }) });
+ await expect(stickerCard).toContainText("$3.00");
+ await expect(stickerCard).not.toContainText("One size");
+
+ await page.getByRole("button", { name: "+ Add merchandise", exact: true }).click();
+ await dialog.getByRole("radio", { name: new RegExp(bottle) }).check();
+ await dialog.getByRole("button", { name: "Continue", exact: true }).click();
+ await dialog.getByLabel("Merchandise name", { exact: true }).fill(`${bottle} item`);
+ await expect(dialog.getByRole("heading", { name: "Capacity and prices", exact: true })).toBeVisible();
+ await expect(dialog.getByLabel("Capacity name 1", { exact: true })).toHaveValue("20 oz");
+ await expect(dialog.getByLabel("Capacity name 2", { exact: true })).toHaveValue("32 oz");
+ await dialog.getByLabel("Price for 32 oz", { exact: true }).fill("30");
+ await expect(dialog.getByRole("button", { name: "+ Add capacity", exact: true })).toBeVisible();
+ await page.screenshot({ path: info.outputPath("add-bottle.png"), fullPage: true });
+ await dialog.getByRole("button", { name: "Add merchandise", exact: true }).click();
+ await expect(dialog).toHaveCount(0);
+ const bottleCard = page.getByRole("article").filter({ has: page.getByRole("heading", { name: `${bottle} item`, exact: true }) });
+ await expect(bottleCard).toContainText("$25.00–$30.00");
+
+ // Sizes can't be turned off while an item has two capacities; colors can.
+ await page.getByRole("button", { name: "Merchandise types", exact: true }).click();
+ await dialog.getByRole("listitem").filter({ hasText: bottle }).getByRole("button", { name: "Edit", exact: true }).click();
+ await expect(dialog.getByLabel("Items come in sizes", { exact: true })).toBeDisabled();
+ await expect(dialog).toContainText(`${bottle} item has more than one capacity, so sizes can’t be turned off.`);
+ await expect(dialog.getByLabel("Items come in colors", { exact: true })).toBeEnabled();
+ await page.screenshot({ path: info.outputPath("edit-bottle-type.png"), fullPage: true });
+ await dialog.getByRole("button", { name: "Back to types", exact: true }).click();
+ await page.screenshot({ path: info.outputPath("merch-types-list.png"), fullPage: true });
+ await dialog.getByRole("button", { name: "Done", exact: true }).click();
+ for (const card of [stickerCard, bottleCard]) {
+  await card.getByRole("button", { name: "Manage merchandise", exact: true }).click();
+  await dialog.getByRole("button", { name: "Delete merchandise", exact: true }).click();
+  await dialog.getByRole("button", { name: "Yes, delete merchandise", exact: true }).click();
+  await expect(card).toHaveCount(0);
+ }
+});
+test("members order items without sizes or colors without choosing them, and see renamed sizes", { tag: "@member-ui" }, async ({ page, request }, info) => {
+ const fixture = await memberFixture(request);
+ const typeName = `Sticker ${randomUUID().slice(0, 6)}`, bottleName = `Bottle ${randomUUID().slice(0, 6)}`;
+ const type = await request.post("/api/admin/merch-types", { headers: fixture.headers, data: { name: typeName, supportsArtwork: false, hasSizes: false, hasColors: false } }); expect(type.status()).toBe(200);
+ const created = await request.post(`/api/admin/seasons/${fixture.season.id}/catalog`, { headers: fixture.headers, data: { name: "Logo sticker", description: "Vinyl", unitPriceCents: 300, cut: "plain", typeId: (await type.json()).data.id, colors: [{ name: "Standard", hex: "#FFFFFF" }], sizes: ["One size"], designs: [] } }); expect(created.status()).toBe(200);
+ const bottleType = await request.post("/api/admin/merch-types", { headers: fixture.headers, data: { name: bottleName, supportsArtwork: false, sizeLabel: "Capacity", defaultSizes: ["20 oz", "32 oz"] } }); expect(bottleType.status()).toBe(200);
+ const bottle = await request.post(`/api/admin/seasons/${fixture.season.id}/catalog`, { headers: fixture.headers, data: { name: "Kids bottle", description: "Steel", unitPriceCents: 2500, cut: "plain", typeId: (await bottleType.json()).data.id, colors: [{ name: "Blue", hex: "#1349DF" }], sizes: [{ label: "20 oz", priceCents: null }, { label: "32 oz", priceCents: 3000 }], designs: [] } }); expect(bottle.status()).toBe(200);
+ await memberLogin(page);
+ await page.getByRole("tab", { name: typeName, exact: true }).click();
+ const card = page.getByRole("article").filter({ has: page.getByRole("heading", { name: "Logo sticker", exact: true }) });
+ await expect(card.getByRole("combobox")).toHaveCount(0);
+ await expect(card.getByRole("group", { name: "Color" })).toHaveCount(0);
+ await card.getByRole("button", { name: "Add +", exact: true }).click();
+ await expect(card.getByRole("status")).toHaveText("1 added to your bag.");
+ await page.screenshot({ path: info.outputPath("shop-sticker.png"), fullPage: true });
+ await page.getByRole("tab", { name: bottleName, exact: true }).click();
+ const bottleCard = page.getByRole("article").filter({ has: page.getByRole("heading", { name: "Kids bottle", exact: true }) });
+ await bottleCard.getByRole("button", { name: "Add +", exact: true }).click();
+ await expect(bottleCard.getByRole("alert")).toHaveText("Select capacity before adding this item.");
+ await expect(bottleCard.getByRole("combobox", { name: "Capacity" })).toContainText("Select capacity");
+ await bottleCard.getByRole("combobox", { name: "Capacity" }).selectOption({ label: "32 oz · $30.00" });
+ await bottleCard.getByRole("button", { name: "Add +", exact: true }).click();
+ await page.screenshot({ path: info.outputPath("shop-bottle.png"), fullPage: true });
+ await page.getByRole("button", { name: /Bag 2/ }).click();
+ const bag = page.getByRole("dialog");
+ await expect(bag).toContainText("Blue / 32 oz");
+ await expect(bag).not.toContainText("Standard");
+ await expect(bag).not.toContainText("One size");
+ await page.screenshot({ path: info.outputPath("bag.png"), fullPage: true });
+ await page.getByRole("button", { name: "Continue to checkout" }).click();
+ await page.getByLabel("Full name", { exact: true }).fill("Sticker Member");
+ await page.getByRole("button", { name: "Place order", exact: true }).click();
+ const code = await page.getByTestId("order-code").textContent();
+ const orders = (await (await request.get(`/api/admin/orders?seasonId=${fixture.season.id}`)).json()).data;
+ const lines = orders.find((o: { code: string }) => o.code === code).lines;
+ expect(lines.find((l: { styleName: string }) => l.styleName === "Logo sticker")).toMatchObject({ colorName: "", sizeLabel: "", unitPriceCents: 300 });
+ expect(lines.find((l: { styleName: string }) => l.styleName === "Kids bottle")).toMatchObject({ colorName: "Blue", sizeLabel: "32 oz", unitPriceCents: 3000 });
 });

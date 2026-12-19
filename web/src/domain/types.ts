@@ -13,11 +13,17 @@ export type OrderLineView = OrderLineInput & { id: Id; unitPriceCents: number; s
 export type OrderView = { id: Id; code: string; seasonId: Id; fullName: string; note: string; progress: Progress; cancelled: boolean; version: number; lines: OrderLineView[]; amountOwedCents: number };
 export type Cut = "classic" | "fitted" | "long" | "bottle" | "plain";
 export type PersonalizationView = { label: string; maxLength: number; required: boolean };
-export type MerchTypeView = { id: Id; name: string; supportsArtwork: boolean; position: number; version: number; styleCount: number };
+/**
+ * hasSizes/hasColors off: items keep one hidden size or color and members don't choose it.
+ * sizeLabel is what sizes are called, such as "Capacity". defaultSizes start new items.
+ * multiSizeItem/multiColorItem name an item with more than one size or color, which
+ * keeps that setting from being turned off.
+ */
+export type MerchTypeView = { id: Id; name: string; supportsArtwork: boolean; hasSizes: boolean; sizeLabel: string; defaultSizes: string[]; hasColors: boolean; position: number; version: number; styleCount: number; multiSizeItem: string | null; multiColorItem: string | null };
 export type ColorView = { id: Id; name: string; hex: string; position: number };
 /** priceCents is the size's own price, or null when it uses the item's default price. */
 export type SizeView = { id: Id; label: string; position: number; priceCents?: number | null };
-export type StyleView = { id: Id; seasonId: Id; name: string; description: string; manufacturerUrl: string; unitPriceCents: number; cut: Cut; typeId: Id; typeName: string; supportsArtwork: boolean; personalization: PersonalizationView | null; version: number; colors: ColorView[]; sizes: SizeView[]; designs: DesignView[]; backPhotoColorIds?: Id[] };
+export type StyleView = { id: Id; seasonId: Id; name: string; description: string; manufacturerUrl: string; unitPriceCents: number; cut: Cut; typeId: Id; typeName: string; supportsArtwork: boolean; hasSizes: boolean; sizeLabel: string; hasColors: boolean; personalization: PersonalizationView | null; version: number; colors: ColorView[]; sizes: SizeView[]; designs: DesignView[]; backPhotoColorIds?: Id[] };
 /** A design members can choose for one item. Front and back artwork come from the gallery. */
 export type DesignView = { id: Id; styleId: Id; name: string; frontArtworkId: Id | null; backArtworkId: Id | null; frontAssetId: Id | null; backAssetId: Id | null; position: number; version: number };
 /** Where a gallery artwork is used: one side of one design. */
