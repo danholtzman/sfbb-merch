@@ -14,6 +14,15 @@ DBFILES={'sfbb.sqlite','sfbb.sqlite-wal','sfbb.sqlite-shm','sfbb.sqlite-journal'
 def regular(path):
     if path.is_symlink() or not path.is_file(): raise ValueError('Expected a regular file: '+path.name)
 
+def asset_references(db):
+    """Every column that points at Asset, read from the schema so table changes need no edit here."""
+    quote=lambda name:'"'+name.replace('"','""')+'"'
+    refs=[]
+    for (table,) in db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name"):
+        for key in db.execute('SELECT * FROM pragma_foreign_key_list(?)',(table,)):
+            if key[2]=='Asset' and key[4] in (None,'id'): refs.append(f'SELECT {quote(key[3])} FROM {quote(table)}')
+    return ' UNION '.join(refs) or 'SELECT NULL WHERE 0'
+
 def inspect_data(data,release):
     if data.is_symlink() or (data/'assets').is_symlink(): raise ValueError('Unsafe data/assets directory')
     dbpath=data/'sfbb.sqlite'
@@ -31,7 +40,7 @@ def inspect_data(data,release):
         migrations=db.execute('SELECT migration_name FROM _prisma_migrations WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL ORDER BY migration_name').fetchall()
         if [x[0] for x in migrations]!=sorted(release['migrations']): raise ValueError('Database migration list does not match recorded release')
         if db.execute('SELECT count(*) FROM _prisma_migrations WHERE finished_at IS NULL AND rolled_back_at IS NULL').fetchone()[0]: raise ValueError('Database contains a failed/incomplete migration')
-        assets=db.execute('SELECT storageKey,byteSize,sha256 FROM Asset WHERE id IN (SELECT frontAssetId FROM ArtworkSet UNION SELECT backAssetId FROM ArtworkSet UNION SELECT assetId FROM BlankPhoto)').fetchall()
+        assets=db.execute('SELECT storageKey,byteSize,sha256 FROM Asset WHERE id IN ('+asset_references(db)+')').fetchall()
         for key,size,sha in assets:
             if not isinstance(key,str) or not ASSET.fullmatch(key): raise ValueError('Unsafe referenced asset path')
             asset=data/'assets'/key
