@@ -7,6 +7,7 @@ import { useBag } from "./BagProvider";
 import { formatUsd } from "../../domain/money";
 import { checkPersonalization } from "../merch-types/personalization";
 import { ImageZoomDialog } from "./ImageZoom";
+import { seasonStatusClass } from "../seasons/clock";
 import { ProductPreview, ViewToggle, availableViews, viewLabel, type ProductView } from "./ProductPreview";
 export function displayDate(date: string) { return new Intl.DateTimeFormat("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" }).format(new Date(`${date}T00:00:00Z`)); }
 export function Shop({ initial }: { initial: ShopData }) {
@@ -29,7 +30,7 @@ export function Shop({ initial }: { initial: ShopData }) {
   {data.preview && <div className="preview-notice"><strong>Preview only — checkout unavailable</strong><p>Try a test bag for this season. Members can order once it is published and its ordering window is open.</p></div>}
   {data.season ? <>
    <div className="section-heading lineup-heading"><h1>{data.season.name}</h1></div>
-   <p className="season-line"><span className="status-badge">{data.preview ? "Season preview" : data.status}</span><span>Through {displayDate(data.season.closesOn)}</span>{data.season.announcement && <span className="season-announcement">{data.season.announcement}</span>}</p>
+   <p className="season-line"><span className={data.preview ? "status-badge status-yellow" : seasonStatusClass(data.status)}>{data.preview ? "Season preview" : data.status}</span><span>Through {displayDate(data.season.closesOn)}</span>{data.season.announcement && <span className="season-announcement">{data.season.announcement}</span>}</p>
    {types.length > 1 && <div className="type-tabs" ref={tabsRef} role="tablist" aria-label="Merchandise types">{types.map(t => <button key={t.id} type="button" role="tab" id={`type-tab-${t.id}`} aria-controls="type-panel" aria-selected={t.id === activeType} className="type-tab" onClick={() => chooseType(t.id)}>{t.name}</button>)}</div>}
    <div className="product-grid" ref={lineupRef} {...(types.length > 1 ? { id: "type-panel", role: "tabpanel", "aria-labelledby": `type-tab-${activeType}` } : {})}>{data.styles.map(style => <Product key={`${data.season!.id}:${style.id}`} style={style} data={data} hidden={types.length > 1 && style.typeId !== activeType} />)}</div>
    {!data.styles.length && <p className="empty-state">No items have been added to this collection.</p>}
