@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # One-step app update, run from the Mac: publish main, build the release,
-# check the Pi's env keys, copy everything over, deploy, and confirm health.
+# check the Pi's env keys, copy everything over, deploy, confirm health,
+# and remove old releases and backups on the Pi and the Mac.
 #
 #   scripts/deploy.sh
 #
@@ -115,8 +116,31 @@ ssh "${sfbb_ssh_opts[@]}" ${sfbb_tty[@]+"${sfbb_tty[@]}"} "$sfbb_dest" \
 sfbb_step 'Confirming the active release and health'
 sfbb_ssh "python3 -c 'import json,sys; m=json.load(open(sys.argv[1])); print(\"Active release:\", m[\"releaseTag\"], m[\"commit\"])' '$sfbb_root/active-release.json' && curl -fsS http://127.0.0.1:3000/api/health && echo"
 
+sfbb_step 'Cleaning up old releases and backups'
+# The deploy has already succeeded, so a cleanup problem is only a warning.
+# The Pi keeps the live release, the newest 3 releases and the newest 5 backups (see scripts/cleanup.sh).
+ssh "${sfbb_ssh_opts[@]}" "$sfbb_dest" "${sfbb_remote_env}'$sfbb_root/scripts/cleanup.sh' --apply" \
+  || printf 'sfbb: Cleanup on the Pi did not finish; the new release is still live. Run scripts/cleanup.sh there to retry.\n' >&2
+# On the Mac, keep this release and the 2 newest other builds, with their images.
+sfbb_keep_local=" $sfbb_tag "
+sfbb_local_count=0
+while IFS= read -r sfbb_dir; do
+  [[ -n "$sfbb_dir" ]] || continue
+  sfbb_old=${sfbb_dir##*/}
+  [[ "$sfbb_old" =~ ^[a-f0-9]{7,40}$ && "$sfbb_old" != "$sfbb_tag" ]] || continue
+  if (( sfbb_local_count < 2 )); then sfbb_local_count=$((sfbb_local_count + 1)); sfbb_keep_local+="$sfbb_old "; continue; fi
+  printf 'Removing the old Mac build releases/%s.\n' "$sfbb_old"
+  rm -rf -- "$sfbb_dir"
+done < <(ls -1dt "$sfbb_source/releases"/*/ 2>/dev/null | sed 's#/$##' || true)
+while IFS= read -r sfbb_image; do
+  [[ -n "$sfbb_image" ]] || continue
+  sfbb_old=${sfbb_image##*:}
+  [[ "$sfbb_old" =~ ^[a-f0-9]{7,40}$ && "$sfbb_keep_local" != *" $sfbb_old "* ]] || continue
+  docker image rm "$sfbb_image" >/dev/null 2>&1 && printf 'Removed the old Mac image %s.\n' "$sfbb_image" || true
+done < <(docker image ls --format '{{.Repository}}:{{.Tag}}' 2>/dev/null | grep -E '^sfbb-merch(-migrate)?:' || true)
+
 printf '\nDone. Release %s is live.\n' "$sfbb_tag"
-printf 'Keep the backup the deploy just made in %s/backups: it is the only way to undo a database migration.\n' "$sfbb_root"
+printf 'The backup this deploy made is in %s/backups and is kept: it is the only way to undo a database migration.\n' "$sfbb_root"
 if [[ -n "$sfbb_new_migrations" ]]; then
   printf '\nThis release adds these database migrations. Check "Release-specific steps" in docs/DEPLOYMENT.md for each:\n'
   printf '  %s\n' $sfbb_new_migrations
