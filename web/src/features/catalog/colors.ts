@@ -13,7 +13,7 @@ export const styleDetailsSchema = z.strictObject({ description: z.string().trim(
 /** One design of an item: a name members choose by, and front/back artwork from the gallery. */
 export const designInputSchema = z.strictObject({ name: z.string().trim().min(1).max(60), frontArtworkId: idSchema.nullable(), backArtworkId: idSchema.nullable() });
 export type DesignInput = z.output<typeof designInputSchema>;
-export const createStyleSchema = z.strictObject({ name: z.string().trim().min(1).max(60), description: z.string().trim().max(160), manufacturerUrl: manufacturerUrlSchema.default(""), unitPriceCents: centsSchema, typeId: idSchema.default(DEFAULT_MERCH_TYPE_ID), cut: cutSchema.default("classic"), colors: z.array(colorSchema.omit({ id: true })).min(1).max(100), sizes: z.array(z.string().trim().min(1).max(40)).min(1).max(100), templateStyleId: idSchema.optional(), designs: z.array(designInputSchema).max(100).optional(), blankPhotos: z.array(z.strictObject({ colorPosition: z.number().int().min(0).max(99), side: z.enum(["front", "back"]), assetId: idSchema })).max(200).default([]) }).extend(personalizationFieldsSchema.shape);
+export const createStyleSchema = z.strictObject({ name: z.string().trim().min(1).max(60), description: z.string().trim().max(160), manufacturerUrl: manufacturerUrlSchema.default(""), unitPriceCents: centsSchema, typeId: idSchema.default(DEFAULT_MERCH_TYPE_ID), cut: cutSchema.default("classic"), colors: z.array(colorSchema.omit({ id: true })).min(1).max(100), sizes: z.array(z.union([z.string().trim().min(1).max(40), sizeSchema.omit({ id: true })])).min(1).max(100), templateStyleId: idSchema.optional(), designs: z.array(designInputSchema).max(100).optional(), blankPhotos: z.array(z.strictObject({ colorPosition: z.number().int().min(0).max(99), side: z.enum(["front", "back"]), assetId: idSchema })).max(200).default([]) }).extend(personalizationFieldsSchema.shape);
 export type CreateStyleInput = z.input<typeof createStyleSchema>;
 export type ColorInput = z.input<typeof colorSchema>;
 export function parseCatalog<T>(schema: z.ZodType<T>, raw: unknown): T {
@@ -30,7 +30,13 @@ export function validateColorNames(colors: ColorInput[]) {
   names.add(normalized); if (c.id) ids.add(c.id);
  }
 }
-export function uniqueSizes(labels: string[]) { const seen = new Set<string>(); return labels.filter(label => { const key = normalizedName(label); if (seen.has(key)) return false; seen.add(key); return true; }); }
+/** Sizes given as a label alone, or as a label and its own price (null uses the default price). */
+export type NewSize = string | { label: string; priceCents: number | null };
+/** Drops repeated labels (ignoring case and spaces), keeping the first. A label alone has no own price yet. */
+export function uniqueSizes(sizes: NewSize[]): Array<{ label: string; priceCents?: number | null }> {
+ const seen = new Set<string>();
+ return sizes.map(size => typeof size === "string" ? { label: size } : size).filter(size => { const key = normalizedName(size.label); if (seen.has(key)) return false; seen.add(key); return true; });
+}
 export function validateSizeLabels(sizes: SizeInput[]) {
  const labels = new Set<string>(), ids = new Set<string>();
  for (const size of sizes) {

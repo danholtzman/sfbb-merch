@@ -35,8 +35,10 @@ test("admin adds a type without artwork, adds personalized merchandise of that t
  await dialog.getByLabel("Members can personalize this item", { exact: true }).check();
  await dialog.getByLabel("Field label", { exact: true }).fill("Name on the side");
  await dialog.getByLabel("Character limit", { exact: true }).fill("12");
- await dialog.getByLabel("Sizes", { exact: true }).fill("One size");
+ for (const size of ["S", "M", "L", "XL", "2XL", "3XL"]) await dialog.getByRole("button", { name: `Remove size ${size}`, exact: true }).click();
+ await dialog.getByLabel("Size name 1", { exact: true }).fill("One size");
  await page.screenshot({ path: info.outputPath("add-merchandise-form.png"), fullPage: true });
+
  await dialog.getByRole("button", { name: "Add merchandise", exact: true }).click();
  await expect(dialog).toHaveCount(0);
  const card = page.getByRole("article").filter({ has: page.getByRole("heading", { name: `${name} item`, exact: true }) });
