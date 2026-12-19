@@ -296,7 +296,8 @@ p { color: var(--muted); line-height: 1.6; }
 .resize-handle:focus-visible { stroke: #15191f; stroke-width: 3; }
 .placement-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .placement-context { margin-bottom: 18px !important; }
-.placement-editor input, .placement-editor select { min-height: 46px; font-weight: 400; }
+.placement-editor input:not([type="checkbox"]), .placement-editor select { min-height: 46px; font-weight: 400; }
+.placement-editor .checkbox-label { margin-top: 14px; }
 .editor-utilities { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
 .editor-utilities button { font-size: 12px; }
 .editor-hint { font-size: 11px; }

@@ -86,7 +86,7 @@ export function createArtworkService(client: PrismaClient = db) { return {
    await tx.merchandiseStyle.update({ where: { id: styleId }, data: { version: { increment: 1 } } }); await seasonChanged(tx, style.seasonId);
   }, client);
  },
- async savePlacement(ctx: RequestContext, styleId: string, designId: string, side: Side, colorId: string | null, values: PlacementValues, expectedVersion?: number | null): Promise<void> {
+ async savePlacement(ctx: RequestContext, styleId: string, designId: string, side: Side, colorId: string | null, values: PlacementValues, expectedVersion?: number | null, allDesigns = false): Promise<void> {
   admin(ctx); parseCatalog(sideSchema, side); parseCatalog(idSchema, designId); const input = parseCatalog(placementSchema, values);
   return withTransaction(async tx => {
    await styleColor(tx, styleId, colorId);
@@ -97,7 +97,10 @@ export function createArtworkService(client: PrismaClient = db) { return {
     const saved=await tx.placement.findUnique({where:{styleId_designId_side_scopeKey:{styleId,designId,side,scopeKey}}});
     assertVersionWrite((expectedVersion===null ? saved===null : saved?.version===expectedVersion) ? 1 : 0);
    }
-   await tx.placement.upsert({ where: { styleId_designId_side_scopeKey: { styleId, designId, side, scopeKey } }, create: { styleId, designId, side, colorId, scopeKey, ...input }, update: { ...input, version: { increment: 1 } } });
+   // With allDesigns, every design of this merchandise gets the same placement for this side and scope.
+   // The version check above still guards the design being edited; the others are overwritten.
+   const designIds = allDesigns ? (await tx.design.findMany({ where: { styleId }, select: { id: true } })).map(d => d.id) : [designId];
+   for (const id of designIds) await tx.placement.upsert({ where: { styleId_designId_side_scopeKey: { styleId, designId: id, side, scopeKey } }, create: { styleId, designId: id, side, colorId, scopeKey, ...input }, update: { ...input, version: { increment: 1 } } });
   }, client);
  },
  async getCompositeSpec(styleId: string, designId: string | null, colorId: string, side: Side): Promise<CompositeSpec> {

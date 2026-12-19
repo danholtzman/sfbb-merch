@@ -97,8 +97,8 @@ export function compositeRead(request: Request) {
 }
 export function placementSave(request: Request, params: Promise<{ id: string }>) {
  return apiResponse(async () => { const ctx = await requireActor(request, "admin"); await authorizeMutation(request, ctx); const { id } = await params;
- const input = parseCatalog(z.strictObject({ designId: idSchema, colorId: idSchema.nullable(), side: sideSchema, values: placementSchema, expectedVersion: versionSchema.nullable().optional() }), await readSmallJson(request));
- await createArtworkService().savePlacement(ctx, id, input.designId, input.side, input.colorId, input.values, input.expectedVersion); return jsonData({ saved: true }); });
+ const input = parseCatalog(z.strictObject({ designId: idSchema, colorId: idSchema.nullable(), side: sideSchema, values: placementSchema, expectedVersion: versionSchema.nullable().optional(), allDesigns: z.boolean().optional() }), await readSmallJson(request));
+ await createArtworkService().savePlacement(ctx, id, input.designId, input.side, input.colorId, input.values, input.expectedVersion, input.allDesigns ?? false); return jsonData({ saved: true }); });
 }
 
 export function placementRead(request: Request, params: Promise<{ id: string }>) {
