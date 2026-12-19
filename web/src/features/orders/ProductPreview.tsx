@@ -1,7 +1,8 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { ColorView, DesignView, StyleView } from "../../domain/types";
-import { CompositePreview } from "../artwork/ShirtComposite";
+import { CompositePreview, PreviewSpinner, useSharpest } from "../artwork/ShirtComposite";
+import { isLoaded, loadImage, sizedUrl, type ImageSize } from "../artwork/image-loading";
 
 /** The views a shop card can show: the item photo from each side, and each side's artwork alone on the chosen color. */
 export type ProductView = "front" | "back" | "front-design" | "back-design";
@@ -19,22 +20,29 @@ export function viewLabel(style: StyleView, color: ColorView, view: ProductView)
  return view === "front" || view === "back" ? `${style.name} ${view} in ${color.name}` : `${style.name} ${view === "front-design" ? "front" : "back"} design on ${color.name}`;
 }
 
-/** One artwork on a flat square of the item color, so members can see the design itself. */
-export function ArtworkSwatch({ assetId, hex, label }: { assetId: string; hex: string; label: string }) {
- const [failed, setFailed] = useState<string | null>(null);
- return <div className="design-view"><div className="design-fit"><div className="design-swatch" role="img" aria-label={label} style={{ backgroundColor: hex }}>
-  {failed === assetId ? <span className="design-swatch-error">Artwork unavailable</span> : <img src={`/api/assets/${assetId}`} alt="" draggable={false} onError={() => setFailed(assetId)} />}
+/**
+ * One artwork on a flat square of the item color, so members can see the design itself. A newly
+ * picked artwork keeps the previous one in view, with a spinner, until it has loaded.
+ */
+export function ArtworkSwatch({ assetId, hex, label, size = "preview" }: { assetId: string; hex: string; label: string; size?: ImageSize }) {
+ const url = `/api/assets/${assetId}`;
+ const [failed, setFailed] = useState<string | null>(null), [shown, setShown] = useState<string | null>(() => isLoaded(sizedUrl(url, "preview")) ? url : null);
+ useEffect(() => { let active = true; void loadImage(sizedUrl(url, "preview")).then(() => { if (active) setShown(url); }); return () => { active = false; }; }, [url]);
+ const drawn = useSharpest(shown, size), loading = shown !== url, sharpening = !!drawn && drawn !== (shown && sizedUrl(shown, size));
+ return <div className="design-view"><div className="design-fit"><div className={`design-swatch${loading && shown ? " is-updating" : ""}`} role="img" aria-label={label} aria-busy={loading || undefined} style={{ backgroundColor: hex }}>
+  {failed === assetId ? <span className="design-swatch-error">Artwork unavailable</span> : drawn && <img src={drawn} alt="" draggable={false} onError={() => setFailed(shown === url ? assetId : null)} />}
+  {failed !== assetId && (loading ? <PreviewSpinner /> : sharpening && <PreviewSpinner corner />)}
  </div></div></div>;
 }
 
-export function ProductPreview({ style, color, design, view, revision }: { style: StyleView; color: ColorView; design: DesignView | null; view: ProductView; revision: number }) {
+export function ProductPreview({ style, color, design, view, revision, size = "preview" }: { style: StyleView; color: ColorView; design: DesignView | null; view: ProductView; revision: number; size?: ImageSize }) {
  const label = viewLabel(style, color, view);
  if (view === "front-design" || view === "back-design") {
   const assetId = view === "front-design" ? design?.frontAssetId : design?.backAssetId;
-  if (assetId) return <ArtworkSwatch assetId={assetId} hex={color.hex} label={label} />;
+  if (assetId) return <ArtworkSwatch assetId={assetId} hex={color.hex} label={label} size={size} />;
  }
  const side = view === "back" ? "back" : "front";
- return <CompositePreview styleId={style.id} designId={design?.id ?? null} colorId={color.id} side={side} revision={revision} label={label} />;
+ return <CompositePreview styleId={style.id} designId={design?.id ?? null} colorId={color.id} side={side} revision={revision} label={label} size={size} />;
 }
 
 export function ViewToggle({ views, view, onView }: { views: ProductView[]; view: ProductView; onView: (view: ProductView) => void }) {

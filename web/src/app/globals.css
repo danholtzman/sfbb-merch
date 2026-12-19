@@ -492,3 +492,15 @@ p { color: var(--muted); line-height: 1.6; }
 .season-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 0 0 24px; font-size: 13px; color: #58647b; }
 .season-announcement { white-space: pre-wrap; overflow-wrap: anywhere; flex-basis: 100%; color: var(--muted); font-size: 14px; }
 @media (max-width: 600px) { .lineup-heading { margin-top: 20px; } .lineup-heading h1 { font-size: 24px; } .season-line { margin-bottom: 18px; } }
+/* Loading state: a changing preview keeps the previous image, faded, under a spinner until the new one is ready. */
+.product-image, .style-preview, .bag-thumb, .zoom-content { position: relative; }
+.composite-svg, .design-swatch img { transition: opacity .15s; }
+.composite-svg.is-updating, .design-swatch.is-updating img { opacity: .45; }
+.preview-spinner { position: absolute; top: 50%; left: 50%; width: 32px; height: 32px; margin: -16px 0 0 -16px; border-radius: 50%; border: 3px solid #1247ed33; border-top-color: var(--blue); background: #ffffffb3; box-shadow: 0 0 0 4px #ffffffb3; animation: preview-spin .8s linear infinite; pointer-events: none; z-index: 1; }
+.preview-spinner.is-corner { top: 12px; left: 12px; width: 18px; height: 18px; margin: 0; border-width: 2px; }
+.preview-spinner.is-inline { position: static; display: inline-block; width: 16px; height: 16px; margin: 0 8px 0 0; border-width: 2px; background: none; box-shadow: none; vertical-align: -3px; }
+.bag-thumb .preview-spinner:not(.is-inline) { width: 20px; height: 20px; margin: -10px 0 0 -10px; border-width: 2px; }
+.bag-thumb .preview-spinner.is-corner { top: 12px; left: 12px; width: 18px; height: 18px; margin: 0; border-width: 2px; }
+.preview-spinner.is-inline { display: none; }
+@keyframes preview-spin { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) { .preview-spinner { animation-duration: 2.4s; } }

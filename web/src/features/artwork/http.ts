@@ -78,9 +78,15 @@ export function draftBlankUpload(request: Request) {
   return jsonData(await runtimeAssets().storeImage(ctx, form.get("file") as File, "blank"));
  });
 }
+/** Serves an image. `?size=preview` gives the smaller copy for cards; without it, the original at full resolution. */
 export function assetRead(request: Request, params: Promise<{ id: string }>) {
- return apiResponse(async () => { await requireActor(request); const { id } = await params, { bytes, mime } = await runtimeAssets().readAsset(id);
- return new Response(new Uint8Array(bytes), { headers: { "Content-Type": mime, "Content-Length": String(bytes.length), "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" } }); });
+ return apiResponse(async () => {
+  await requireActor(request); const { id } = await params, size = new URL(request.url).searchParams.get("size");
+  if (size !== null && size !== "preview") throw new AppError("INVALID_INPUT", 422, "Unknown image size.");
+  const store = runtimeAssets(), { bytes, mime } = size === "preview" ? await store.readPreview(id) : await store.readAsset(id);
+  // An asset id always names the same bytes (a new upload gets a new id), so the browser may keep it.
+  return new Response(new Uint8Array(bytes), { headers: { "Content-Type": mime, "Content-Length": String(bytes.length), "Cache-Control": "private, max-age=31536000, immutable", "X-Content-Type-Options": "nosniff" } });
+ });
 }
 export function compositeRead(request: Request) {
  return apiResponse(async () => { const ctx = await requireActor(request), query = new URL(request.url).searchParams;

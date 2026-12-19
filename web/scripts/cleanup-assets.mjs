@@ -29,6 +29,13 @@ try {
    database.prepare("DELETE FROM Asset WHERE id = ?").run(asset.id);
   }
   for (const key of files) unlinkSync(join(folder, key));
+  // Smaller preview copies can always be rendered again, so any that no longer match an asset are removed.
+  const previews = join(folder, "previews"), remaining = new Set(database.prepare("SELECT id FROM Asset").all().map(row => row.id));
+  let entries = []; try { if (!lstatSync(previews).isDirectory()) throw new Error("Unexpected previews entry"); entries = readdirSync(previews); } catch (error) { if (error.code !== "ENOENT") throw error; }
+  for (const key of entries) {
+   const match = /^([a-f0-9-]{36})\.webp$/.exec(key), pending = /^\.[a-f0-9-]{36}\.[a-f0-9-]{36}\.pending$/.test(key);
+   if ((match && !remaining.has(match[1])) || pending) { const stat = lstatSync(join(previews, key)); if (stat.isFile() && (match || stat.mtimeMs < cutoff)) unlinkSync(join(previews, key)); }
+  }
  }
  database.exec("COMMIT");
  console.log(JSON.stringify({ mode: apply ? "applied" : "dry-run", graceHours: 24, unreferencedAssets: unused.map(a => a.id), orphanFiles: files }, null, 2));

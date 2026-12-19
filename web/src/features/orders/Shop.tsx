@@ -7,6 +7,8 @@ import { useBag } from "./BagProvider";
 import { formatUsd } from "../../domain/money";
 import { checkPersonalization } from "../merch-types/personalization";
 import { ImageZoomDialog } from "./ImageZoom";
+import { prefetchComposite } from "../artwork/ShirtComposite";
+import { loadImage, sizedUrl } from "../artwork/image-loading";
 import { ProductPreview, ViewToggle, availableViews, viewLabel, type ProductView } from "./ProductPreview";
 export function displayDate(date: string) { return new Intl.DateTimeFormat("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" }).format(new Date(`${date}T00:00:00Z`)); }
 export function Shop({ initial }: { initial: ShopData }) {
@@ -42,6 +44,12 @@ function Product({ style, data, hidden = false }: { style: StyleView; data: Shop
  const range = priceRange(style), variesBySize = range.min !== range.max;
  // A view the chosen color or design lacks falls back to the front photo.
  const views = availableViews(style, color, design), view = views.includes(chosenView) ? chosenView : "front", revision = data.season?.version ?? 0;
+ // Start loading a color or design as soon as the member points at it, so it is usually ready by the click.
+ function prefetch(nextColorId: string, nextDesignId: string | null) {
+  if (view === "front-design" || view === "back-design") { const next = style.designs.find(d => d.id === nextDesignId), asset = view === "front-design" ? next?.frontAssetId : next?.backAssetId; if (asset) void loadImage(sizedUrl(`/api/assets/${asset}`, "preview")); return; }
+  prefetchComposite(style.id, nextDesignId, nextColorId, view === "back" ? "back" : "front", revision);
+ }
+ function prefetchDesigns() { if (color) for (const d of style.designs) if (d.id !== design?.id) prefetch(color.id, d.id); }
  function add() {
   setError(""); setMessage(""); const size = style.sizes.find(s => s.id === sizeId), qty = Number(quantity);
   if (!size) { setError("Select your size before adding this item."); return; }
@@ -55,12 +63,12 @@ function Product({ style, data, hidden = false }: { style: StyleView; data: Shop
  return <article className="product" aria-label={style.name} hidden={hidden}>
   <div className="product-image">{color && design !== undefined && <><ProductPreview style={style} color={color} design={design} view={view} revision={revision} /><button type="button" className="zoom-trigger" aria-label={`Zoom in on ${viewLabel(style, color, view)}`} onClick={() => setZooming(true)}><span aria-hidden="true"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="7" cy="7" r="5" /><path d="m11 11 4 4M7 5v4M5 7h4" /></svg>Zoom</span></button></>}<ViewToggle views={views} view={view} onView={setView} /></div>
   <span className="product-type">{style.typeName}</span><div className="product-head"><h3>{style.name}</h3><strong>{variesBySize ? `From ${formatUsd(range.min)}` : formatUsd(range.min)}</strong></div><p>{style.description}</p>
-  <div className="color-row" role="group" aria-label="Color">{style.colors.map(c => <button key={c.id} className="swatch" style={{ backgroundColor: c.hex }} aria-label={c.name} aria-pressed={color?.id === c.id} onClick={() => setColorId(c.id)} />)}<span>{color?.name}</span></div>
-  {style.supportsArtwork && style.designs.length > 1 && <label className="product-design">Design<select value={design?.id ?? ""} onChange={e => setDesignId(e.target.value)}>{style.designs.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}</select></label>}
+  <div className="color-row" role="group" aria-label="Color">{style.colors.map(c => <button key={c.id} className="swatch" style={{ backgroundColor: c.hex }} aria-label={c.name} aria-pressed={color?.id === c.id} onPointerEnter={() => prefetch(c.id, design?.id ?? null)} onFocus={() => prefetch(c.id, design?.id ?? null)} onClick={() => setColorId(c.id)} />)}<span>{color?.name}</span></div>
+  {style.supportsArtwork && style.designs.length > 1 && <label className="product-design">Design<select value={design?.id ?? ""} onPointerDown={prefetchDesigns} onFocus={prefetchDesigns} onChange={e => setDesignId(e.target.value)}>{style.designs.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}</select></label>}
   {style.personalization && <div className="product-personalization"><label>{style.personalization.label}{style.personalization.required ? "" : " (optional)"}<input maxLength={style.personalization.maxLength} required={style.personalization.required} aria-describedby={`personalization-help-${style.id}`} placeholder="Example: Alex M." value={personalization} onChange={e => setPersonalization(e.target.value)} /></label><small id={`personalization-help-${style.id}`}>Up to {style.personalization.maxLength} characters. We add this text to your item.</small></div>}
   <div className="product-controls"><select aria-label="Size" value={sizeId} onChange={e => setSizeId(e.target.value)}><option value="">Select your size</option>{style.sizes.map(s => <option key={s.id} value={s.id}>{variesBySize ? `${s.label} · ${formatUsd(sizePrice(style, s))}` : s.label}</option>)}</select><label className="product-quantity">Qty<input type="number" min="1" max="2147483647" step="1" inputMode="numeric" value={quantity} onChange={e => setQuantity(e.target.value)} /></label><button className="add-button" disabled={!bag.ready || (!data.open && !data.preview)} onClick={add}>Add +</button></div>
   {style.manufacturerUrl && <p><a href={style.manufacturerUrl} target="_blank" rel="noopener noreferrer">View manufacturer details ↗</a></p>}
   {error && <p className="form-error" role="alert">{error}</p>}<span className="add-message" role="status">{message}</span>
-  {zooming && color && design !== undefined && <ImageZoomDialog title={style.name} views={views} view={view} onView={setView} resetKey={`${view}:${color.id}:${design?.id ?? ""}`} onClose={() => setZooming(false)}><ProductPreview style={style} color={color} design={design} view={view} revision={revision} /></ImageZoomDialog>}
+  {zooming && color && design !== undefined && <ImageZoomDialog title={style.name} views={views} view={view} onView={setView} resetKey={`${view}:${color.id}:${design?.id ?? ""}`} onClose={() => setZooming(false)}><ProductPreview style={style} color={color} design={design} view={view} revision={revision} size="full" /></ImageZoomDialog>}
  </article>;
 }
