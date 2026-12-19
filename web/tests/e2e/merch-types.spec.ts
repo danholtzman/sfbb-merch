@@ -23,6 +23,18 @@ test("admin adds a type without artwork, adds personalized merchandise of that t
  await dialog.getByRole("button", { name: "Add type", exact: true }).click();
  await expect(dialog.getByRole("status")).toHaveText(`Added ${name}`);
  await expect(dialog.getByRole("listitem").filter({ hasText: name })).toContainText("No artwork · 0 items");
+ // A new type goes last. Dragging it onto the first row moves it to the top.
+ const names = async () => (await dialog.getByRole("listitem").locator("strong").allTextContents());
+ const start = await names(); expect(start.at(-1)).toBe(name);
+ const handle = dialog.getByRole("button", { name: `Reorder ${name}`, exact: true }), first = dialog.getByRole("listitem").first();
+ const from = (await handle.boundingBox())!, to = (await first.boundingBox())!;
+ await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2); await page.mouse.down();
+ await page.mouse.move(from.x + from.width / 2, to.y + 4, { steps: 8 }); await page.mouse.up();
+ await expect(dialog.getByRole("status")).toHaveText(`Moved ${name} to position 1`);
+ expect(await names()).toEqual([name, ...start.slice(0, -1)]);
+ // Arrow keys on the handle move it too. Put it back last.
+ for (let i = 1; i < start.length; i++) { await handle.focus(); await page.keyboard.press("ArrowDown"); await expect(dialog.getByRole("status")).toHaveText(`Moved ${name} to position ${i + 1}`); }
+ expect(await names()).toEqual(start);
  await page.screenshot({ path: info.outputPath("merch-types.png"), fullPage: true });
  await dialog.getByRole("button", { name: "Done", exact: true }).click();
  await page.getByRole("button", { name: "+ Add merchandise", exact: true }).click();

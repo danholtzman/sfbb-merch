@@ -9,6 +9,7 @@ import { createMerchTypeService } from "../../src/features/merch-types/service";
 import { createCatalogService } from "../../src/features/catalog/service";
 import { createSeasonService } from "../../src/features/seasons/service";
 import { DEFAULT_MERCH_TYPE_ID } from "../../src/features/merch-types/personalization";
+import { createMemberData } from "../../src/features/orders/member-data";
 import type { RequestContext } from "../../src/domain/types";
 const ctx: RequestContext = { actor: { role: "admin", sessionId: randomUUID() }, now: new Date("2026-10-14T12:00:00Z") };
 const member: RequestContext = { ...ctx, actor: { ...ctx.actor, role: "member" } };
@@ -127,4 +128,26 @@ it("moves each type's personalization onto its items and keeps artwork on existi
     expect(() => connection.exec(`UPDATE "OrderLine" SET designId = NULL`)).toThrow();
     expect(connection.prepare(`PRAGMA foreign_key_check`).all()).toEqual([]);
   } finally { connection.close(); rmSync(directory, { recursive: true, force: true }); }
+});
+
+it("reorders types and the shop shows its type tabs in that order", async () => {
+  const c = await seedCatalog(database.client);
+  const hoodie = await service.createType(ctx, { name: "Hoodie" }), bottleType = await service.createType(ctx, bottle);
+  const catalog = createCatalogService(database.client);
+  await catalog.createStyle(ctx, c.season.id, { ...pjs, name: "Zip hoodie", typeId: hoodie.id });
+  await catalog.createStyle(ctx, c.season.id, { ...pjs, name: "Bottle", typeId: bottleType.id, designs: [] });
+  const shopTypes = async () => (await createMemberData(database.client).shop(ctx, c.season.id)).types?.map(t => t.name);
+  expect(await shopTypes()).toEqual(["T-shirt", "Hoodie", "Water bottle"]);
+  const before = (await database.client.season.findUniqueOrThrow({ where: { id: c.season.id } })).version;
+  const order = [bottleType.id, DEFAULT_MERCH_TYPE_ID, hoodie.id];
+  const reordered = await service.reorderTypes(ctx, { typeIds: order });
+  expect(reordered.map(t => [t.id, t.position])).toEqual(order.map((id, i) => [id, i]));
+  expect((await service.listTypes(ctx)).map(t => t.name)).toEqual(["Water bottle", "T-shirt", "Hoodie"]);
+  expect(await shopTypes()).toEqual(["Water bottle", "T-shirt", "Hoodie"]);
+  // Open shop pages reload when the season version changes.
+  expect((await database.client.season.findUniqueOrThrow({ where: { id: c.season.id } })).version).toBe(before + 1);
+  // The list must name every type exactly once.
+  for (const typeIds of [[bottleType.id, hoodie.id], [...order, randomUUID()], [bottleType.id, bottleType.id, hoodie.id]]) await expect(service.reorderTypes(ctx, { typeIds })).rejects.toMatchObject({ status: 409 });
+  for (const bad of [{ typeIds: [] }, { typeIds: ["nope"] }, { typeIds: order, extra: 1 }]) await expect(service.reorderTypes(ctx, bad)).rejects.toMatchObject({ status: 422 });
+  await expect(service.reorderTypes(member, { typeIds: order })).rejects.toMatchObject({ status: 403 });
 });

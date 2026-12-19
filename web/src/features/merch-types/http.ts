@@ -20,3 +20,9 @@ export function merchTypeMutation(request: Request, params: Promise<{ id: string
   const { expectedVersion } = parseMerchType(versioned, raw); await service.deleteType(ctx, id, expectedVersion); return jsonData({ deletedTypeId: id });
  });
 }
+export function merchTypeOrder(request: Request) {
+ return apiResponse(async () => {
+  const ctx = await requireActor(request, "admin"); await authorizeMutation(request, ctx);
+  return jsonData(await createMerchTypeService().reorderTypes(ctx, await readSmallJson(request, 16384)));
+ });
+}
