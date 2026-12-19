@@ -4,9 +4,14 @@ import type { MerchTypeView, RequestContext } from "../../domain/types";
 import { AppError } from "../../domain/errors";
 import { db, withTransaction, assertVersionWrite, type DbTransaction } from "../../server/db";
 import { idSchema, versionSchema, normalizedName } from "../../domain/schemas";
+import { DEFAULT_SIZE_LABEL, DEFAULT_SIZES, sizeList } from "./options";
 export const merchTypeSchema = z.strictObject({
  name: z.string().trim().min(1).max(40),
  supportsArtwork: z.boolean().default(true),
+ hasSizes: z.boolean().default(true),
+ sizeLabel: z.string().trim().max(30).default(DEFAULT_SIZE_LABEL),
+ defaultSizes: z.array(z.string().trim().min(1).max(40)).max(100).default(DEFAULT_SIZES),
+ hasColors: z.boolean().default(true),
 });
 export type MerchTypeInput = z.input<typeof merchTypeSchema>;
 export function parseMerchType<T>(schema: z.ZodType<T>, raw: unknown): T {
@@ -15,13 +20,17 @@ export function parseMerchType<T>(schema: z.ZodType<T>, raw: unknown): T {
  return result.data;
 }
 function admin(ctx: RequestContext) { if (ctx.actor.role !== "admin") throw new AppError("FORBIDDEN", 403, "Administrator access is required."); }
-const withCount = { _count: { select: { styles: true } } } as const;
-type Loaded = { id: string; name: string; supportsArtwork: boolean; position: number; version: number; _count: { styles: number } };
+// Each item's size and color counts decide whether sizes or colors can be turned off.
+const withCount = { _count: { select: { styles: true } }, styles: { select: { name: true, _count: { select: { sizes: true, colors: true } } }, orderBy: [{ name: "asc" }, { id: "asc" }] } } as const;
+type Loaded = { id: string; name: string; supportsArtwork: boolean; hasSizes: boolean; sizeLabel: string; defaultSizes: string; hasColors: boolean; position: number; version: number; _count: { styles: number }; styles: Array<{ name: string; _count: { sizes: number; colors: number } }> };
 function view(type: Loaded): MerchTypeView {
- return { id: type.id, name: type.name, supportsArtwork: type.supportsArtwork, position: type.position, version: type.version, styleCount: type._count.styles };
+ return { id: type.id, name: type.name, supportsArtwork: type.supportsArtwork, hasSizes: type.hasSizes, sizeLabel: type.sizeLabel || DEFAULT_SIZE_LABEL, defaultSizes: sizeList(type.defaultSizes), hasColors: type.hasColors, position: type.position, version: type.version, styleCount: type._count.styles,
+  multiSizeItem: type.styles.find(s => s._count.sizes > 1)?.name ?? null, multiColorItem: type.styles.find(s => s._count.colors > 1)?.name ?? null };
 }
 function data(input: z.output<typeof merchTypeSchema>) {
- return { name: input.name, normalizedName: normalizedName(input.name), supportsArtwork: input.supportsArtwork };
+ const defaultSizes = sizeList(input.defaultSizes.join(","));
+ if (input.hasSizes && !defaultSizes.length) throw new AppError("INVALID_INPUT", 422, "Give at least one starting size.", { defaultSizes: "Separate sizes with commas, such as 20 oz, 32 oz." });
+ return { name: input.name, normalizedName: normalizedName(input.name), supportsArtwork: input.supportsArtwork, hasSizes: input.hasSizes, sizeLabel: input.sizeLabel || DEFAULT_SIZE_LABEL, defaultSizes: (defaultSizes.length ? defaultSizes : DEFAULT_SIZES).join(", "), hasColors: input.hasColors };
 }
 async function uniqueName(tx: DbTransaction, name: string, id?: string) {
  const clash = await tx.merchType.findFirst({ where: { normalizedName: normalizedName(name), ...(id ? { id: { not: id } } : {}) } });
@@ -53,6 +62,11 @@ export function createMerchTypeService(client: PrismaClient = db) {
     const type = await current(tx, id, version); await uniqueName(tx, input.name, id);
     // Items and past orders of a type either all have artwork or none do.
     if (type._count.styles && type.supportsArtwork !== input.supportsArtwork) throw new AppError("TYPE_IN_USE", 409, `“${type.name}” is used by ${type._count.styles} merchandise item${type._count.styles === 1 ? "" : "s"}, so its artwork setting can't change.`, { supportsArtwork: "Delete or move that merchandise first." });
+    // Sizes and colors can always be turned on, but only turned off when every
+    // item has a single size or color, so no choice members made is hidden.
+    const existing = view(type);
+    if (type.hasSizes && !input.hasSizes && existing.multiSizeItem) throw new AppError("TYPE_IN_USE", 409, `${existing.multiSizeItem} has more than one ${type.sizeLabel.toLowerCase()}, so sizes can't be turned off. Remove its extra ${type.sizeLabel.toLowerCase()} options first.`, { hasSizes: "An item has more than one size." });
+    if (type.hasColors && !input.hasColors && existing.multiColorItem) throw new AppError("TYPE_IN_USE", 409, `${existing.multiColorItem} has more than one color, so colors can't be turned off. Remove its extra colors first.`, { hasColors: "An item has more than one color." });
     assertVersionWrite((await tx.merchType.updateMany({ where: { id, version }, data: { ...data(input), version: { increment: 1 } } })).count);
     // The type name shows in each season's shop. Bump the seasons that use
     // this type so open shop pages reload it.

@@ -7,8 +7,9 @@ import { useBag, type MemberError } from "./BagProvider";
 import { formatUsd } from "../../domain/money";
 import { cartTotal } from "./cart";
 import { displayDate } from "./Shop";
+import { variantText } from "../merch-types/options";
 export function OrderSummary({ lines, amount }: { lines: Array<{ styleName: string; designName: string; colorName: string; sizeLabel: string; quantity: number; unitPriceCents: number; personalization?: string }>; amount: number }) {
- return <div className="checkout-summary">{lines.map((l, i) => <div key={i}><span>{l.quantity} × {l.styleName}<small>{l.designName && `${l.designName} · `}{l.colorName} / {l.sizeLabel}</small>{l.personalization && <small className="personalization-text">Personalization: {l.personalization}</small>}</span><strong>{formatUsd(l.quantity*l.unitPriceCents)}</strong></div>)}<div className="total-line"><strong>Total owed</strong><strong>{formatUsd(amount)}</strong></div></div>;
+ return <div className="checkout-summary">{lines.map((l, i) => <div key={i}><span>{l.quantity} × {l.styleName}{(l.designName || variantText(l)) && <small>{[l.designName, variantText(l)].filter(Boolean).join(" · ")}</small>}{l.personalization && <small className="personalization-text">Personalization: {l.personalization}</small>}</span><strong>{formatUsd(l.quantity*l.unitPriceCents)}</strong></div>)}<div className="total-line"><strong>Total owed</strong><strong>{formatUsd(amount)}</strong></div></div>;
 }
 export function CheckoutDialog({ catalog, onClose, getKey, onCatalogChanged, onSaved }: { catalog: ShopData; onClose: () => void; getKey: (input: unknown) => Promise<string>; onCatalogChanged: () => Promise<unknown>; onSaved: (order: OrderView) => void }) {
  const bag = useBag(), editing = bag.state.editing;

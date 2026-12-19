@@ -58,6 +58,14 @@ model MerchType {
   name                     String
   normalizedName           String             @unique
   supportsArtwork          Boolean            @default(true)
+  /// Off: each item has one hidden size and members don't choose one.
+  hasSizes                 Boolean            @default(true)
+  /// What sizes are called for this type, such as "Size" or "Capacity".
+  sizeLabel                String             @default("Size")
+  /// Comma-separated sizes that new items of this type start with.
+  defaultSizes             String             @default("XS, S, M, L, XL, 2XL, 3XL")
+  /// Off: each item has one hidden color and members don't choose one.
+  hasColors                Boolean            @default(true)
   position                 Int                @default(0)
   version                  Int                @default(1)
   createdAt                DateTime           @default(now())

@@ -1,3 +1,4 @@
+import { lineNames } from "../merch-types/options";
 import { createHash } from "node:crypto";
 import type { PrismaClient, Prisma } from "../../generated/prisma/client";
 import type { RequestContext, OrderView, OrderLineInput, Progress } from "../../domain/types";
@@ -44,7 +45,7 @@ async function newLine(tx: DbTransaction, seasonId: string, input: OrderLineInpu
  // Items of a type without artwork are ordered without a design; a design needs its front artwork.
  if (style.type.supportsArtwork ? !design || design.frontArtwork?.asset.mime !== "image/png" || (design.backArtwork !== null && design.backArtwork.asset.mime !== "image/png") : input.designId !== null) throw unavailable();
  const personalization = assertPersonalization(personalizationOf(style), input.personalization, style.name);
- return { ...input, personalization, unitPriceCents: sizePrice(style, size), styleName: style.name, designName: design?.name ?? "", colorName: color.name, colorHex: color.hex, sizeLabel: size.label };
+ return { ...input, personalization, unitPriceCents: sizePrice(style, size), styleName: style.name, designName: design?.name ?? "", ...lineNames(style.type, color, size), colorHex: color.hex };
 }
 export function createOrderService(client: PrismaClient = db, options: { generateCode?: () => string; now?: () => Date; address?: string } = {}) {
  const clock = (ctx: RequestContext) => options.now?.() ?? ctx.now;

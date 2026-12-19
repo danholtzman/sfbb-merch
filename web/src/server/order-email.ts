@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { OrderView } from "../domain/types";
 import { formatUsd } from "../domain/money";
+import { variantText } from "../features/merch-types/options";
 
 function resendConfig(env: NodeJS.ProcessEnv) {
  const apiKey = env.RESEND_API_KEY?.trim(), from = env.RESEND_FROM_EMAIL?.trim();
@@ -23,7 +24,7 @@ export async function sendOrderConfirmation(order: OrderView, recipient: string,
   const text = [
    `Thanks, ${order.fullName}. Your SFBB Merch order is saved.`,
    `Order code: ${order.code}`, `Season: ${season.name}`, "",
-   ...order.lines.map(line => `${line.quantity} × ${line.styleName} — ${line.designName ? `${line.designName}, ` : ""}${line.colorName} / ${line.sizeLabel}${line.personalization ? `, personalization “${line.personalization}”` : ""}: ${formatUsd(line.quantity * line.unitPriceCents)}`),
+   ...order.lines.map(line => `${line.quantity} × ${line.styleName} — ${[line.designName, variantText(line)].filter(Boolean).join(", ")}${line.personalization ? `, personalization “${line.personalization}”` : ""}: ${formatUsd(line.quantity * line.unitPriceCents)}`),
    "", `Total owed: ${formatUsd(order.amountOwedCents)}`,
    "Pay the band separately. No payment was collected.",
    `Save your code to find, edit or cancel your Open order through ${season.closesOn} (San Francisco time).`,

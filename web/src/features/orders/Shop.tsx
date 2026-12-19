@@ -6,6 +6,7 @@ import type { ShopData } from "./member-data";
 import { useBag } from "./BagProvider";
 import { formatUsd } from "../../domain/money";
 import { checkPersonalization } from "../merch-types/personalization";
+import { DEFAULT_SIZE_LABEL, lineNames, lowerLabel } from "../merch-types/options";
 import { ImageZoomDialog } from "./ImageZoom";
 import { seasonStatusClass } from "../seasons/clock";
 import { ProductPreview, ViewToggle, availableViews, viewLabel, type ProductView } from "./ProductPreview";
@@ -41,25 +42,27 @@ function Product({ style, data, hidden = false }: { style: StyleView; data: Shop
  const bag = useBag(); const [colorId, setColorId] = useState(style.colors[0]?.id ?? ""), [designId, setDesignId] = useState(style.designs[0]?.id ?? ""), [sizeId, setSizeId] = useState(""), [personalization, setPersonalization] = useState(""), [quantity, setQuantity] = useState("1"), [chosenView, setView] = useState<ProductView>("front"), [error, setError] = useState(""), [message, setMessage] = useState(""), [zooming, setZooming] = useState(false);
  const color = style.colors.find(c => c.id === colorId) ?? style.colors[0], design = style.supportsArtwork ? style.designs.find(d => d.id === designId) ?? style.designs[0] : null;
  const range = priceRange(style), variesBySize = range.min !== range.max;
+ // Items of a type without sizes or colors have one of each, which members don't choose.
+ const sizeChoice = style.sizeLabel === DEFAULT_SIZE_LABEL ? "your size" : lowerLabel(style.sizeLabel);
  // A view the chosen color or design lacks falls back to the front photo.
  const views = availableViews(style, color, design), view = views.includes(chosenView) ? chosenView : "front", revision = data.season?.version ?? 0;
  function add() {
-  setError(""); setMessage(""); const size = style.sizes.find(s => s.id === sizeId), qty = Number(quantity);
-  if (!size) { setError("Select your size before adding this item."); return; }
+  setError(""); setMessage(""); const size = style.hasSizes ? style.sizes.find(s => s.id === sizeId) : style.sizes[0], qty = Number(quantity);
+  if (!size) { setError(`Select ${sizeChoice} before adding this item.`); return; }
   if (!/^\d+$/.test(quantity) || !Number.isInteger(qty) || qty < 1 || qty > 2147483647) { setError("Qty must be a positive whole number."); return; }
   if (!color || design === undefined) { setError("This item is currently unavailable."); return; }
   const text = checkPersonalization(style.personalization, personalization);
   if ("error" in text) { setError(text.error); return; }
-  try { bag.dispatch({ type: "ADD", line: { key: crypto.randomUUID(), styleId: style.id, designId: design?.id ?? null, colorId: color.id, sizeId: size.id, quantity: qty, unitPriceCents: sizePrice(style, size), styleName: style.name, designName: design?.name ?? "", colorName: color.name, colorHex: color.hex, sizeLabel: size.label, personalization: text.text } }); setPersonalization(""); setMessage(`${qty} added to your bag.`); }
+  try { bag.dispatch({ type: "ADD", line: { key: crypto.randomUUID(), styleId: style.id, designId: design?.id ?? null, colorId: color.id, sizeId: size.id, quantity: qty, unitPriceCents: sizePrice(style, size), styleName: style.name, designName: design?.name ?? "", ...lineNames(style, color, size), colorHex: color.hex, personalization: text.text } }); setPersonalization(""); setMessage(`${qty} added to your bag.`); }
   catch (e) { setError((e as Error).message); }
  }
  return <article className="product" aria-label={style.name} hidden={hidden}>
   <div className="product-image">{color && design !== undefined && <><ProductPreview style={style} color={color} design={design} view={view} revision={revision} /><button type="button" className="zoom-trigger" aria-label={`Zoom in on ${viewLabel(style, color, view)}`} onClick={() => setZooming(true)}><span aria-hidden="true"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="7" cy="7" r="5" /><path d="m11 11 4 4M7 5v4M5 7h4" /></svg>Zoom</span></button></>}<ViewToggle views={views} view={view} onView={setView} /></div>
   <span className="product-type">{style.typeName}</span><div className="product-head"><h3>{style.name}</h3><strong>{variesBySize ? `From ${formatUsd(range.min)}` : formatUsd(range.min)}</strong></div><p>{style.description}</p>
-  <div className="color-row" role="group" aria-label="Color">{style.colors.map(c => <button key={c.id} className="swatch" style={{ backgroundColor: c.hex }} aria-label={c.name} aria-pressed={color?.id === c.id} onClick={() => setColorId(c.id)} />)}<span>{color?.name}</span></div>
+  {style.hasColors && <div className="color-row" role="group" aria-label="Color">{style.colors.map(c => <button key={c.id} className="swatch" style={{ backgroundColor: c.hex }} aria-label={c.name} aria-pressed={color?.id === c.id} onClick={() => setColorId(c.id)} />)}<span>{color?.name}</span></div>}
   {style.supportsArtwork && style.designs.length > 1 && <label className="product-design">Design<select value={design?.id ?? ""} onChange={e => setDesignId(e.target.value)}>{style.designs.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}</select></label>}
   {style.personalization && <div className="product-personalization"><label>{style.personalization.label}{style.personalization.required ? "" : " (optional)"}<input maxLength={style.personalization.maxLength} required={style.personalization.required} aria-describedby={`personalization-help-${style.id}`} placeholder="Example: Alex M." value={personalization} onChange={e => setPersonalization(e.target.value)} /></label><small id={`personalization-help-${style.id}`}>Up to {style.personalization.maxLength} characters. We add this text to your item.</small></div>}
-  <div className="product-controls"><select aria-label="Size" value={sizeId} onChange={e => setSizeId(e.target.value)}><option value="">Select your size</option>{style.sizes.map(s => <option key={s.id} value={s.id}>{variesBySize ? `${s.label} · ${formatUsd(sizePrice(style, s))}` : s.label}</option>)}</select><label className="product-quantity">Qty<input type="number" min="1" max="2147483647" step="1" inputMode="numeric" value={quantity} onChange={e => setQuantity(e.target.value)} /></label><button className="add-button" disabled={!bag.ready || (!data.open && !data.preview)} onClick={add}>Add +</button></div>
+  <div className={`product-controls${style.hasSizes ? "" : " no-size"}`}>{style.hasSizes && <select aria-label={style.sizeLabel} value={sizeId} onChange={e => setSizeId(e.target.value)}><option value="">Select {sizeChoice}</option>{style.sizes.map(s => <option key={s.id} value={s.id}>{variesBySize ? `${s.label} · ${formatUsd(sizePrice(style, s))}` : s.label}</option>)}</select>}<label className="product-quantity">Qty<input type="number" min="1" max="2147483647" step="1" inputMode="numeric" value={quantity} onChange={e => setQuantity(e.target.value)} /></label><button className="add-button" disabled={!bag.ready || (!data.open && !data.preview)} onClick={add}>Add +</button></div>
   {style.manufacturerUrl && <p><a href={style.manufacturerUrl} target="_blank" rel="noopener noreferrer">View manufacturer details ↗</a></p>}
   {error && <p className="form-error" role="alert">{error}</p>}<span className="add-message" role="status">{message}</span>
   {zooming && color && design !== undefined && <ImageZoomDialog title={style.name} views={views} view={view} onView={setView} resetKey={`${view}:${color.id}:${design?.id ?? ""}`} onClose={() => setZooming(false)}><ProductPreview style={style} color={color} design={design} view={view} revision={revision} /></ImageZoomDialog>}
