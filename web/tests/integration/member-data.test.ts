@@ -27,13 +27,12 @@ it("hides drafts from members, selects open published collection, and gates admi
  expect(await data.shop(ctx)).toMatchObject({ open: true, preview: false, season: { id: catalog.season.id }, styles: [{ colors: [{ hex: "#1247ED" }] }] });
  expect((await data.shop({ ...ctx, now: new Date("2026-11-02") })).open).toBe(false);
 });
-it("lookup presentation preserves ordered swatch and removed set association and derives member edit gate", async () => {
+it("lookup presentation preserves ordered swatch and design and derives member edit gate", async () => {
  await database.client.season.update({ where: { id: catalog.season.id }, data: { lifecycle: "PUBLISHED" } });
  const record = await database.client.order.create({ data: { seasonId: catalog.season.id, code: "BR4SS2", fullName: "Member", lines: { create: lineData(catalog) } } });
  const session = await database.client.session.create({ data: { tokenHash: randomUUID(), csrfTokenHash: "a".repeat(64), role: "member", expiresAt: new Date("2030-01-01") } }); ctx.actor.sessionId = session.id;
  const order = await createOrderService(database.client).lookupOrder(ctx, record.code);
  await database.client.styleColor.update({ where: { id: catalog.color.id }, data: { hex: "#000000", name: "New" } });
- await database.client.styleArtworkSet.deleteMany({ where: { styleId: catalog.style.id } });
  const shown = await data.present(ctx, order);
  expect(shown.canEdit).toBe(true); expect(shown.previews[order.lines[0].id].front.color).toBe("#1247ED"); expect(shown.previews[order.lines[0].id].back.artworkUrl).toBeNull();
  expect((await data.present({ ...ctx, now: new Date("2026-11-02") }, order)).canEdit).toBe(false);
@@ -48,7 +47,8 @@ it("includes manufacturer links in the member catalog", async () => {
 it("offers back previews only for colors with an actual back shirt photo, including shared fallback",async()=>{
  const other=await database.client.styleColor.create({data:{styleId:catalog.style.id,name:"Black",normalizedName:"black",hex:"#000000",position:1}});
  const asset=await database.client.asset.create({data:{mime:"image/png",width:40,height:60,byteSize:1024,storageKey:randomUUID(),sha256:"a".repeat(64)}});
- await database.client.artworkSet.update({where:{id:catalog.artwork.id},data:{backAssetId:asset.id}});
+ const artwork=await database.client.artwork.create({data:{name:"Back",assetId:asset.id}});
+ await database.client.design.update({where:{id:catalog.design.id},data:{backArtworkId:artwork.id}});
  const actor={...ctx,actor:{...ctx.actor,role:"admin" as const}};
  const read=async()=> (await data.shop(actor,catalog.season.id)).styles[0].backPhotoColorIds;
  expect(await read()).toEqual([]);

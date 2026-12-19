@@ -13,12 +13,12 @@ import { mergeCartLines, cartTotal, variantKey } from "./cart";
 import { submitSchema, memberEditSchema, adminEditSchema, idempotencySchema, parseOrder, type SubmitOrderInput, type MemberEditInput, type AdminEditInput } from "./validation";
 const include = { lines: { orderBy: { position: "asc" } }, season: true } as const;
 type LoadedOrder = Prisma.OrderGetPayload<{ include: typeof include }>;
-type Prepared = OrderLineInput & { unitPriceCents: number; styleName: string; artworkSetName: string; colorName: string; colorHex: string; sizeLabel: string; personalization: string; originalLineId?: string };
+type Prepared = OrderLineInput & { unitPriceCents: number; styleName: string; designName: string; colorName: string; colorHex: string; sizeLabel: string; personalization: string; originalLineId?: string };
 export type OrderContext = RequestContext & { preview?: boolean; expectedCatalogVersion?: number };
 const missing = () => new AppError("ORDER_NOT_FOUND", 404, "Order not found. Check the six-character code and try again.");
 function admin(ctx: RequestContext) { if (ctx.actor.role !== "admin") throw new AppError("FORBIDDEN", 403, "Administrator access is required."); }
 export function toOrderView(order: LoadedOrder): OrderView {
- return { id: order.id, code: order.code, seasonId: order.seasonId, fullName: order.fullName, note: order.note, progress: order.progress, cancelled: order.cancelled, version: order.version, lines: order.lines.map(l => ({ id: l.id, styleId: l.styleId, artworkSetId: l.artworkSetId, colorId: l.colorId, sizeId: l.sizeId, quantity: l.quantity, unitPriceCents: l.unitPriceCents, styleName: l.styleName, artworkSetName: l.artworkSetName, colorName: l.colorName, colorHex: l.colorHex, sizeLabel: l.sizeLabel, personalization: l.personalization })), amountOwedCents: order.cancelled || order.progress === "COMPLETE" ? 0 : cartTotal(order.lines) };
+ return { id: order.id, code: order.code, seasonId: order.seasonId, fullName: order.fullName, note: order.note, progress: order.progress, cancelled: order.cancelled, version: order.version, lines: order.lines.map(l => ({ id: l.id, styleId: l.styleId, designId: l.designId, colorId: l.colorId, sizeId: l.sizeId, quantity: l.quantity, unitPriceCents: l.unitPriceCents, styleName: l.styleName, designName: l.designName, colorName: l.colorName, colorHex: l.colorHex, sizeLabel: l.sizeLabel, personalization: l.personalization })), amountOwedCents: order.cancelled || order.progress === "COMPLETE" ? 0 : cartTotal(order.lines) };
 }
 async function session(tx: DbTransaction, ctx: RequestContext, now: Date) {
  if (!Number.isFinite(now.getTime())) throw new AppError("INVALID_DATE", 422, "Invalid server time.");
@@ -36,14 +36,14 @@ function memberMayChange(ctx: RequestContext, order: LoadedOrder, now: Date) {
  if (ctx.actor.role !== "admin" && (!isOrderingOpen(order.season, now) || order.progress !== "OPEN")) throw new AppError("ORDER_LOCKED", 409, "This order is locked. Contact an administrator to make changes.");
 }
 async function newLine(tx: DbTransaction, seasonId: string, input: OrderLineInput): Promise<Prepared> {
- const style = await tx.merchandiseStyle.findFirst({ where: { id: input.styleId, seasonId }, include: { type: true, colors: true, sizes: true, artworkSets: { include: { artworkSet: { include: { frontAsset: true, backAsset: true } } } } } });
- const color = style?.colors.find(c => c.id === input.colorId), size = style?.sizes.find(s => s.id === input.sizeId), set = input.artworkSetId === null ? null : style?.artworkSets.find(s => s.artworkSetId === input.artworkSetId)?.artworkSet;
+ const style = await tx.merchandiseStyle.findFirst({ where: { id: input.styleId, seasonId }, include: { type: true, colors: true, sizes: true, designs: { include: { frontArtwork: { include: { asset: true } }, backArtwork: { include: { asset: true } } } } } });
+ const color = style?.colors.find(c => c.id === input.colorId), size = style?.sizes.find(s => s.id === input.sizeId), design = input.designId === null ? null : style?.designs.find(d => d.id === input.designId);
  const unavailable = () => new AppError("INVALID_VARIANT", 422, "A selected item is no longer available in this season. Refresh your bag.");
  if (!style || !color || !size) throw unavailable();
- // Items of a type without artwork are ordered without an artwork set.
- if (style.type.supportsArtwork ? !set || set.seasonId !== seasonId || set.frontAsset?.mime !== "image/png" || (set.backAssetId !== null && set.backAsset?.mime !== "image/png") : input.artworkSetId !== null) throw unavailable();
+ // Items of a type without artwork are ordered without a design; a design needs its front artwork.
+ if (style.type.supportsArtwork ? !design || design.frontArtwork?.asset.mime !== "image/png" || (design.backArtwork !== null && design.backArtwork.asset.mime !== "image/png") : input.designId !== null) throw unavailable();
  const personalization = assertPersonalization(personalizationOf(style), input.personalization, style.name);
- return { ...input, personalization, unitPriceCents: style.unitPriceCents, styleName: style.name, artworkSetName: set?.name ?? "", colorName: color.name, colorHex: color.hex, sizeLabel: size.label };
+ return { ...input, personalization, unitPriceCents: style.unitPriceCents, styleName: style.name, designName: design?.name ?? "", colorName: color.name, colorHex: color.hex, sizeLabel: size.label };
 }
 export function createOrderService(client: PrismaClient = db, options: { generateCode?: () => string; now?: () => Date; address?: string } = {}) {
  const clock = (ctx: RequestContext) => options.now?.() ?? ctx.now;
@@ -76,7 +76,7 @@ export function createOrderService(client: PrismaClient = db, options: { generat
      if (seen.has(line.originalLineId)) throw new AppError("INVALID_INPUT", 422, "An original item may appear only once."); seen.add(line.originalLineId);
      original = order.lines.find(l => l.id === line.originalLineId); if (!original) throw new AppError("INVALID_INPUT", 422, "An original item does not belong to this order.");
     }
-    const row: Prepared = original && variantKey(original) === variantKey(line) ? { styleId: original.styleId, artworkSetId: original.artworkSetId, colorId: original.colorId, sizeId: original.sizeId, quantity: line.quantity, unitPriceCents: original.unitPriceCents, styleName: original.styleName, artworkSetName: original.artworkSetName, colorName: original.colorName, colorHex: original.colorHex, sizeLabel: original.sizeLabel, personalization: original.personalization } : await newLine(tx, order.seasonId, line);
+    const row: Prepared = original && variantKey(original) === variantKey(line) ? { styleId: original.styleId, designId: original.designId, colorId: original.colorId, sizeId: original.sizeId, quantity: line.quantity, unitPriceCents: original.unitPriceCents, styleName: original.styleName, designName: original.designName, colorName: original.colorName, colorHex: original.colorHex, sizeLabel: original.sizeLabel, personalization: original.personalization } : await newLine(tx, order.seasonId, line);
     if (asAdmin) row.unitPriceCents = parseOrder(centsSchema, "unitPriceCents" in line ? line.unitPriceCents : undefined);
     if (original) row.originalLineId = original.id;
     rows.push(row);

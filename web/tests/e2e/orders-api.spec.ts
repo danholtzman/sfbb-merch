@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { uploadArtwork } from "./member-setup";
 import { randomUUID } from "node:crypto";
 import sharp from "sharp";
 import credentials from "../fixtures/credentials.json" with { type: "json" };
@@ -10,14 +11,14 @@ test("order APIs enforce prices, replay, preview, member edit gates, and admin c
  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
  const created = await request.post("/api/admin/seasons", { headers, data: { name: `Order API ${randomUUID()}`, opensOn: today, closesOn: today, announcement: "", copyFromSeasonId: first.id, reuseArtwork: false } }); expect(created.status()).toBe(200);
  const season = (await created.json()).data, catalog = (await (await request.get(`/api/admin/seasons/${season.id}/catalog`)).json()).data;
- const set = catalog.artworkSets[0], style = catalog.styles[0];
+ const style = catalog.styles[0], set = style.designs[0];
  const png = await sharp({ create: { width: 10, height: 10, channels: 4, background: "white" } }).png().toBuffer();
- let version = set.version;
- for (const side of ["front", "back"]) { const response = await request.post(`/api/admin/artwork-sets/${set.id}/${side}`, { headers, multipart: { file: { name: `${side}.png`, mimeType: "image/png", buffer: png }, expectedVersion: String(version) } }); expect(response.status()).toBe(200); version = (await response.json()).data.version; }
+ const artworkId = await uploadArtwork(request, headers, png);
+ expect((await request.patch(`/api/admin/designs/${set.id}`, { headers, data: { expectedVersion: set.version, name: set.name, frontArtworkId: artworkId, backArtworkId: artworkId } })).status()).toBe(200);
  const current = (await (await request.get("/api/admin/seasons")).json()).data.find((s: { id: string }) => s.id === season.id);
  expect((await request.post(`/api/admin/seasons/${season.id}/publish`, { headers, data: { expectedVersion: current.version } })).status()).toBe(200);
  headers = await login("user", credentials.memberPassword);
- const payload = { seasonId: season.id, fullName: "API Member", note: "", lines: [{ styleId: style.id, artworkSetId: set.id, colorId: style.colors[0].id, sizeId: style.sizes[0].id, quantity: 2 }] }, key = randomUUID();
+ const payload = { seasonId: season.id, fullName: "API Member", note: "", lines: [{ styleId: style.id, designId: set.id, colorId: style.colors[0].id, sizeId: style.sizes[0].id, quantity: 2 }] }, key = randomUUID();
  expect((await request.post("/api/orders", { data: payload })).status()).toBe(403);
  expect((await request.post("/api/orders", { headers: { ...headers, "Idempotency-Key": key, "X-SFBB-Preview": "1" }, data: payload })).status()).toBe(403);
  const post = () => request.post("/api/orders", { headers: { ...headers, "Idempotency-Key": key }, data: payload });

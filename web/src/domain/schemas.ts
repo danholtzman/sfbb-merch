@@ -18,7 +18,7 @@ export const placementSchema = z.strictObject({
   width: z.number().min(5).max(90), rotation: z.number().min(-180).max(180),
 });
 export const orderLineSchema = z.strictObject({
-  styleId: idSchema, artworkSetId: idSchema.nullable(), colorId: idSchema, sizeId: idSchema, quantity: quantitySchema,
+  styleId: idSchema, designId: idSchema.nullable(), colorId: idSchema, sizeId: idSchema, quantity: quantitySchema,
   // The service checks the item's rule; 200 is the largest limit an item can set.
   personalization: z.string().max(1000).optional(),
 });

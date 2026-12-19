@@ -1,20 +1,20 @@
 import { beforeEach, afterEach, expect, it, vi } from "vitest";
 import { randomUUID } from "node:crypto";
-import { testDatabase, seedCatalog } from "../fixtures/database";
+import { testDatabase, seedCatalog, galleryArtwork } from "../fixtures/database";
 import { createOrderService } from "../../src/features/orders/service";
 import type { RequestContext } from "../../src/domain/types";
 let database: Awaited<ReturnType<typeof testDatabase>>, service: ReturnType<typeof createOrderService>, catalog: Awaited<ReturnType<typeof seedCatalog>>, member: RequestContext, admin: RequestContext;
 beforeEach(async () => {
  database = await testDatabase(); catalog = await seedCatalog(database.client);
- const asset = await database.client.asset.create({ data: { mime: "image/png", width: 30, height: 40, byteSize: 100, storageKey: randomUUID()+".png", sha256: "a".repeat(64) } });
- await database.client.artworkSet.update({ where: { id: catalog.artwork.id }, data: { frontAssetId: asset.id, backAssetId: asset.id } });
+ const artwork = await galleryArtwork(database.client);
+ await database.client.design.update({ where: { id: catalog.design.id }, data: { frontArtworkId: artwork.id, backArtworkId: artwork.id } });
  await database.client.season.update({ where: { id: catalog.season.id }, data: { lifecycle: "PUBLISHED" } });
  const now = new Date("2026-10-14T12:00:00Z");
  const session = async (role: "member" | "admin") => ({ actor: { role, sessionId: (await database.client.session.create({ data: { tokenHash: randomUUID(), csrfTokenHash: "a".repeat(64), role, expiresAt: new Date("2030-01-01") } })).id }, now });
  member = await session("member"); admin = await session("admin"); service = createOrderService(database.client);
 });
 afterEach(async () => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.restoreAllMocks(); await database.close(); });
-const line = () => ({ styleId: catalog.style.id, artworkSetId: catalog.artwork.id, colorId: catalog.color.id, sizeId: catalog.size.id, quantity: 2 });
+const line = () => ({ styleId: catalog.style.id, designId: catalog.design.id, colorId: catalog.color.id, sizeId: catalog.size.id, quantity: 2 });
 const input = () => ({ seasonId: catalog.season.id, fullName: "  Alex Morgan  ", note: " Rehearsal pickup ", lines: [line()] });
 const submit = () => service.submitOrder(member, input(), randomUUID());
 it("merges identical variants and computes integer-cent server prices with trimmed name/note", async () => {
@@ -25,7 +25,7 @@ it("merges identical variants and computes integer-cent server prices with trimm
 });
 it("rejects malformed quantities, empty lines, oversized names/notes, client prices, cross-season and unavailable variants", async () => {
  const other = await seedCatalog(database.client);
- for (const bad of [{ ...input(), lines: [] }, { ...input(), fullName: " " }, { ...input(), fullName: "x".repeat(101) }, { ...input(), note: "x".repeat(2001) }, { ...input(), lines: [{ ...line(), quantity: 0 }] }, { ...input(), lines: [{ ...line(), quantity: 1.5 }] }, { ...input(), lines: [{ ...line(), unitPriceCents: 0 }] }, { ...input(), lines: [{ ...line(), colorId: other.color.id }] }, { ...input(), lines: [{ ...line(), artworkSetId: other.artwork.id }] }]) await expect(service.submitOrder(member, bad, randomUUID())).rejects.toMatchObject({ status: 422 });
+ for (const bad of [{ ...input(), lines: [] }, { ...input(), fullName: " " }, { ...input(), fullName: "x".repeat(101) }, { ...input(), note: "x".repeat(2001) }, { ...input(), lines: [{ ...line(), quantity: 0 }] }, { ...input(), lines: [{ ...line(), quantity: 1.5 }] }, { ...input(), lines: [{ ...line(), unitPriceCents: 0 }] }, { ...input(), lines: [{ ...line(), colorId: other.color.id }] }, { ...input(), lines: [{ ...line(), designId: other.design.id }] }]) await expect(service.submitOrder(member, bad, randomUUID())).rejects.toMatchObject({ status: 422 });
  expect(await database.client.order.count()).toBe(0);
  const withoutNote = { seasonId: catalog.season.id, fullName: "Member", lines: [line()] };
  expect((await service.submitOrder(member, withoutNote, randomUUID())).note).toBe("");
@@ -187,7 +187,7 @@ it("rejects malformed recipients before creating an order and accepts blank emai
 });
 
 it("accepts checkout and member edits with front-only artwork and no blank photos", async () => {
- await database.client.artworkSet.update({ where: { id: catalog.artwork.id }, data: { backAssetId: null } });
+ await database.client.design.update({ where: { id: catalog.design.id }, data: { backArtworkId: null } });
  const order = await submit();
  expect(order).toMatchObject({ amountOwedCents: 5020 });
  const edited = await service.editMemberOrder(member, order.code, order.version, { fullName: order.fullName, note: order.note, lines: [{ ...line(), quantity: 3 }] });
@@ -196,15 +196,15 @@ it("accepts checkout and member edits with front-only artwork and no blank photo
 async function personalize(settings: { required?: boolean; maxLength?: number } = {}) {
  await database.client.merchandiseStyle.update({ where: { id: catalog.style.id }, data: { personalizable: true, personalizationLabel: "Name to add", personalizationMaxLength: settings.maxLength ?? 10, personalizationRequired: settings.required ?? false } });
 }
-it("orders merchandise whose type has no artwork without an artwork set", async () => {
+it("orders merchandise whose type has no artwork without a design", async () => {
  const type = await database.client.merchType.create({ data: { name: "Bottle", normalizedName: "bottle", supportsArtwork: false, updatedAt: new Date() } });
- await database.client.styleArtworkSet.deleteMany({ where: { styleId: catalog.style.id } });
+ await database.client.design.deleteMany({ where: { styleId: catalog.style.id } });
  await database.client.merchandiseStyle.update({ where: { id: catalog.style.id }, data: { typeId: type.id } });
  await expect(service.submitOrder(member, input(), randomUUID())).rejects.toMatchObject({ code: "INVALID_VARIANT" });
- const order = await service.submitOrder(member, { ...input(), lines: [{ ...line(), artworkSetId: null }] }, randomUUID());
- expect(order.lines[0]).toMatchObject({ artworkSetId: null, artworkSetName: "", quantity: 2 });
- const edited = await service.editAdminOrder(admin, order.id, order.version, { fullName: "Alex", lines: [{ ...line(), artworkSetId: null, quantity: 3, unitPriceCents: 100, originalLineId: order.lines[0].id }] });
- expect(edited.lines[0]).toMatchObject({ artworkSetId: null, quantity: 3, unitPriceCents: 100 });
+ const order = await service.submitOrder(member, { ...input(), lines: [{ ...line(), designId: null }] }, randomUUID());
+ expect(order.lines[0]).toMatchObject({ designId: null, designName: "", quantity: 2 });
+ const edited = await service.editAdminOrder(admin, order.id, order.version, { fullName: "Alex", lines: [{ ...line(), designId: null, quantity: 3, unitPriceCents: 100, originalLineId: order.lines[0].id }] });
+ expect(edited.lines[0]).toMatchObject({ designId: null, quantity: 3, unitPriceCents: 100 });
 });
 it("saves trimmed personalization per line and keeps different text on separate lines", async () => {
  await personalize();
@@ -214,7 +214,7 @@ it("saves trimmed personalization per line and keeps different text on separate 
  const edited = await service.editMemberOrder(member, order.code, order.version, { fullName: "Alex", lines: [{ ...line(), quantity: 3, personalization: "Alex M", originalLineId: order.lines[0].id }, { ...line(), quantity: 1, personalization: "Jo", originalLineId: order.lines[1].id }] });
  expect(edited.lines.map(l => [l.personalization, l.quantity])).toEqual([["Alex M", 3], ["Jo", 1]]);
  expect(edited.lines[0].id).toBe(order.lines[0].id);
- const admined = await service.editAdminOrder(admin, order.id, edited.version, { fullName: "Alex", lines: edited.lines.map(l => ({ styleId: l.styleId, artworkSetId: l.artworkSetId, colorId: l.colorId, sizeId: l.sizeId, quantity: l.quantity, unitPriceCents: 0, personalization: l.personalization, originalLineId: l.id })) });
+ const admined = await service.editAdminOrder(admin, order.id, edited.version, { fullName: "Alex", lines: edited.lines.map(l => ({ styleId: l.styleId, designId: l.designId, colorId: l.colorId, sizeId: l.sizeId, quantity: l.quantity, unitPriceCents: 0, personalization: l.personalization, originalLineId: l.id })) });
  expect(admined.lines.map(l => l.personalization)).toEqual(["Alex M", "Jo"]);
 });
 it("rejects personalization that breaks the item's rules", async () => {

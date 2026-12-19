@@ -35,9 +35,9 @@ export function BagProvider({ sessionId, csrfToken, children }: { sessionId: str
  function configure(catalog: ShopData) { setData(catalog); try { const next = cartReducer(state, { type: "REMOVE_UNAVAILABLE", catalog }); if (state.lines.length && bagSignature(state) !== bagSignature(next)) setNotice("Your bag changed: prices or available items were updated. Review it before continuing."); replaceState(next); persist(next); } catch (e) { setNotice((e as Error).message + " Reduce quantities or remove items before continuing."); } }
  useEffect(() => {
   const changed = (event: Event) => {
-   const detail = (event as CustomEvent<{ seasonId: string; styleId: string; deletedStyleId?: string; removedColorIds?: string[]; removedSetIds?: string[] }>).detail;
+   const detail = (event as CustomEvent<{ seasonId: string; styleId: string; deletedStyleId?: string; removedColorIds?: string[]; removedDesignIds?: string[] }>).detail;
    if (!detail || detail.seasonId !== state.seasonId) return;
-   const removed = state.lines.filter(l => !l.originalLineId && (l.styleId === detail.deletedStyleId || ((!detail.styleId || l.styleId === detail.styleId) && (detail.removedColorIds?.includes(l.colorId) || (!!l.artworkSetId && detail.removedSetIds?.includes(l.artworkSetId))))));
+   const removed = state.lines.filter(l => !l.originalLineId && (l.styleId === detail.deletedStyleId || ((!detail.styleId || l.styleId === detail.styleId) && (detail.removedColorIds?.includes(l.colorId) || (!!l.designId && detail.removedDesignIds?.includes(l.designId))))));
    if (removed.length) { removed.forEach(l => dispatch({ type: "REMOVE", key: l.key })); setNotice("Your bag changed: unavailable items were removed."); }
   };
   window.addEventListener("sfbb:catalog-change", changed); return () => window.removeEventListener("sfbb:catalog-change", changed);
@@ -56,7 +56,7 @@ export function BagProvider({ sessionId, csrfToken, children }: { sessionId: str
   let active = true;
   const unsubscribe = subscribePreviewChanges(detail => {
    const current = cartRef.current;
-   if (!current.lines.some(line => affectsPreview(detail, { styleId: line.styleId, setId: line.artworkSetId, colorId: line.colorId, side: "front" }))) return;
+   if (!current.lines.some(line => affectsPreview(detail, { styleId: line.styleId, designId: line.designId, colorId: line.colorId, side: "front" }))) return;
    void request<MemberOrder>("/api/orders/lookup", "POST", { code: editing.code }).then(latest => {
     const current = cartRef.current;
     // Refresh only imagery: retain the draft quantities, snapshots and optimistic order version.

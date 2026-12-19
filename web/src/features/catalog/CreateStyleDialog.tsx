@@ -6,22 +6,27 @@ import { ColorRows, type ColorDraft } from "./ColorRows";
 import { ErrorMessage, type SeasonError } from "../seasons/SeasonDialog";
 import { catalogRequest } from "./api";
 import type { CatalogStyle } from "./service";
-import type { ArtworkSetView, MerchTypeView } from "../../domain/types";
+import type { MerchTypeView } from "../../domain/types";
 import { cutLabels, cuts } from "../merch-types/personalization";
 import { artworkSummary } from "../merch-types/MerchTypesDialog";
 import { DraftBlankPhotos, type DraftPhotos } from "./DraftBlankPhotos";
 import { uploadImage } from "../artwork/UploadField";
+import { useGallery } from "../artwork/gallery-client";
+import { DesignRows, nextDesignName, type DesignDraft } from "./DesignRows";
+import { DEFAULT_DESIGN_NAME } from "../artwork/designs";
 import { createStyleSchema, parseCatalog, validateColorNames } from "./colors";
 import { PersonalizationFields, blankPersonalization, personalizationDraft, personalizationInput, type PersonalizationDraft } from "./PersonalizationFields";
 const defaults = { name: "", description: "", manufacturerUrl: "", price: "25", cut: "classic", sizes: "XS, S, M, L, XL, 2XL, 3XL" };
 const defaultColors = (): ColorDraft[] => [{ key: "initial", name: "Band blue", hex: "#1349DF" }];
+const defaultDesigns = (): DesignDraft[] => [{ key: "initial", name: DEFAULT_DESIGN_NAME, frontArtworkId: null, backArtworkId: null }];
 /** Adding merchandise starts with its type; the type decides whether artwork applies. */
-export function CreateStyleDialog({ types, styles, sets, seasonId, csrfToken, onClose, onCreated }: { types: MerchTypeView[]; styles: CatalogStyle[]; sets: ArtworkSetView[]; seasonId: string; csrfToken: string; onClose: () => void; onCreated: (style: CatalogStyle) => Promise<void> }) {
+export function CreateStyleDialog({ types, styles, seasonId, csrfToken, onClose, onCreated }: { types: MerchTypeView[]; styles: CatalogStyle[]; seasonId: string; csrfToken: string; onClose: () => void; onCreated: (style: CatalogStyle) => Promise<void> }) {
  const [type, setType] = useState<MerchTypeView | null>(null), [choice, setChoice] = useState(types[0]?.id ?? "");
  const [values, setValues] = useState(defaults), [template, setTemplate] = useState("");
  const [personalization, setPersonalization] = useState<PersonalizationDraft>(blankPersonalization);
  const [colors, setColors] = useState<ColorDraft[]>(defaultColors);
- const [setIds, setSetIds] = useState(sets.map(set => set.id)), [photos, setPhotos] = useState<DraftPhotos>({});
+ const [designs, setDesigns] = useState<DesignDraft[]>(defaultDesigns), [photos, setPhotos] = useState<DraftPhotos>({});
+ const gallery = useGallery(csrfToken);
  const urls = useRef(new Set<string>()), stored = useRef(new Map<File, string>());
  useEffect(() => { const tracked = urls.current; return () => { for (const url of tracked) URL.revokeObjectURL(url); }; }, []);
  const [busy, setBusy] = useState(false), [error, setError] = useState<SeasonError | null>(null);
@@ -33,20 +38,20 @@ export function CreateStyleDialog({ types, styles, sets, seasonId, csrfToken, on
  }
  function start(next: MerchTypeView) {
   // A new type starts from a clean form so no artwork or copy carries over.
-  setType(next); setTemplate(""); setValues(defaults); setColors(defaultColors()); setPersonalization(blankPersonalization); setSetIds(sets.map(set => set.id)); setPhotos({}); setError(null);
+  setType(next); setTemplate(""); setValues(defaults); setColors(defaultColors()); setPersonalization(blankPersonalization); setDesigns(defaultDesigns()); setPhotos({}); setError(null);
  }
  function copyFrom(id: string) {
   setTemplate(id); setPhotos({});
   const style = styles.find(s => s.id === id);
-  if (!style) { setValues(defaults); setColors(defaultColors()); setPersonalization(blankPersonalization); setSetIds(sets.map(set => set.id)); return; }
+  if (!style) { setValues(defaults); setColors(defaultColors()); setPersonalization(blankPersonalization); setDesigns(defaultDesigns()); return; }
   setValues({ name: style.name, description: style.description, manufacturerUrl: style.manufacturerUrl, price: (style.unitPriceCents / 100).toFixed(2), cut: style.cut, sizes: style.sizes.map(s => s.label).join(", ") });
-  setColors(style.colors.map(c => ({ key: c.id, name: c.name, hex: c.hex }))); setPersonalization(personalizationDraft(style.personalization)); setSetIds(style.artworkSetIds);
+  setColors(style.colors.map(c => ({ key: c.id, name: c.name, hex: c.hex }))); setPersonalization(personalizationDraft(style.personalization));
+  setDesigns(style.designs.length ? style.designs.map(d => ({ key: d.id, name: d.name, frontArtworkId: d.frontArtworkId, backArtworkId: d.backArtworkId, frontAssetId: d.frontAssetId, backAssetId: d.backAssetId })) : defaultDesigns());
  }
  async function submit(event: FormEvent) {
   event.preventDefault(); if (!type) return; setBusy(true); setError(null);
   try {
-   const input = { name: values.name, description: values.description, manufacturerUrl: values.manufacturerUrl, unitPriceCents: parseUsd(values.price), cut: values.cut, typeId: type.id, ...personalizationInput(personalization), colors: colors.map(({ name, hex }) => ({ name, hex })), sizes: values.sizes.split(",").map(s => s.trim()).filter(Boolean), artworkSetIds: type.supportsArtwork ? setIds : [], ...(styles.some(s => s.id === template) ? { templateStyleId: template } : {}) };
-   if (type.supportsArtwork && !setIds.length) throw { message: "Select at least one artwork set." };
+   const input = { name: values.name, description: values.description, manufacturerUrl: values.manufacturerUrl, unitPriceCents: parseUsd(values.price), cut: values.cut, typeId: type.id, ...personalizationInput(personalization), colors: colors.map(({ name, hex }) => ({ name, hex })), sizes: values.sizes.split(",").map(s => s.trim()).filter(Boolean), designs: type.supportsArtwork ? designs.map(({ name, frontArtworkId, backArtworkId }) => ({ name, frontArtworkId, backArtworkId })) : [], ...(styles.some(s => s.id === template) ? { templateStyleId: template } : {}) };
    parseCatalog(createStyleSchema, input); validateColorNames(input.colors);
    const blankPhotos: Array<{ colorPosition: number; side: "front" | "back"; assetId: string }> = [];
    for (const [colorPosition, color] of colors.entries()) for (const side of ["front", "back"] as const) {
@@ -74,7 +79,10 @@ export function CreateStyleDialog({ types, styles, sets, seasonId, csrfToken, on
   <label>Manufacturer URL (optional)<input type="url" maxLength={2048} placeholder="https://" value={values.manufacturerUrl} onChange={e => setValues({ ...values, manufacturerUrl: e.target.value })} /></label>
   <label>Price ($)<input type="number" min="0" step="0.01" required value={values.price} onChange={e => setValues({ ...values, price: e.target.value })} /></label>
   <PersonalizationFields draft={personalization} onChange={setPersonalization} />
-  {type.supportsArtwork && <section><h3>Available artwork sets</h3>{sets.map(set => <label className="checkbox-label" key={set.id}><input type="checkbox" checked={setIds.includes(set.id)} onChange={e => setSetIds(current => e.target.checked ? [...current, set.id] : current.filter(id => id !== set.id))} />{set.name}</label>)}<p className="field-help">Select at least one artwork set.</p></section>}
+  {type.supportsArtwork && <DesignRows rows={designs} gallery={gallery.items} onUpload={file => gallery.upload(file)}
+   onChange={(row, patch) => setDesigns(current => current.map(d => d.key === row.key ? { ...d, ...patch } : d))}
+   onAdd={() => setDesigns(current => [...current, { key: crypto.randomUUID(), name: nextDesignName(current), frontArtworkId: null, backArtworkId: null }])}
+   onRemove={row => setDesigns(current => current.filter(d => d.key !== row.key))} />}
   <section className="form-section"><h3>Options</h3>
    <ColorRows rows={colors} setRows={setColors} />
    <label>Sizes<input required maxLength={1000} value={values.sizes} onChange={e => setValues({ ...values, sizes: e.target.value })} /></label><p className="field-help">Separate labels with commas, such as Youth S or 4XL. Use “One size” for items without sizes.</p>

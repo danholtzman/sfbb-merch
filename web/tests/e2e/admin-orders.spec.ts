@@ -18,7 +18,7 @@ test.describe("admin order management", { tag: "@admin-orders" }, () => {
  test.beforeEach(({ isMobile }) => { test.skip(isMobile,"Order administration is desktop only"); });
  test("edits, preserves status, cancels/restores, and downloads all selected-season CSVs regardless of search", async ({ page, request }, info) => {
   const fixture = await memberFixture(request);
-  const line = { styleId: fixture.style.id, artworkSetId: fixture.set.id, colorId: fixture.style.colors[0].id, sizeId: fixture.style.sizes[0].id, quantity: 2 };
+  const line = { styleId: fixture.style.id, designId: fixture.set.id, colorId: fixture.style.colors[0].id, sizeId: fixture.style.sizes[0].id, quantity: 2 };
   const orders = [];
   for (const [name, quantity] of [["Alex Morgan",2],["Bea Chen",3],["Cancelled Member",1]] as const) {
    const response = await request.post("/api/orders", { headers: { ...fixture.headers, "Idempotency-Key": randomUUID() }, data: { seasonId: fixture.season.id, fullName: name, note: name === "Alex Morgan" ? 'Pickup, "please"\nThank you' : "", lines: [{ ...line, quantity }] } }); expect(response.status()).toBe(200); orders.push((await response.json()).data);
@@ -37,9 +37,9 @@ test.describe("admin order management", { tag: "@admin-orders" }, () => {
   await expect(page.getByRole("button",{name:"↓ Delivery by item & artwork CSV",exact:true})).toHaveCount(0);
   const expected = [
    ["Billing CSV",["Full name","Order code","Total items","Amount Owed","Paid?","Comment"],4,"billing"],
-   ["Fulfillment by customer CSV",["Name","Item","Artwork set","Color","Size","Personalization","Quantity","Fulfilled"],3,"fulfillment-by-member"],
-   ["Fulfillment by product CSV",["Item","Artwork set","Color","Size","Personalization","Quantity","Fulfilled"],1,"fulfillment-by-product"],
-   ["Manufacturer ordering CSV",["Item","Artwork set","Color","Size","Personalization","Total","Ordered?"],1,"manufacturer-order"]
+   ["Fulfillment by customer CSV",["Name","Item","Design","Color","Size","Personalization","Quantity","Fulfilled"],3,"fulfillment-by-member"],
+   ["Fulfillment by product CSV",["Item","Design","Color","Size","Personalization","Quantity","Fulfilled"],1,"fulfillment-by-product"],
+   ["Manufacturer ordering CSV",["Item","Design","Color","Size","Personalization","Total","Ordered?"],1,"manufacturer-order"]
   ] as const;
   for (const [button,header,count,suffix] of expected) {
    const downloadPromise=page.waitForEvent("download"); await page.getByRole("button",{name:`↓ ${button}`,exact:true}).click(); const download=await downloadPromise;
@@ -70,7 +70,7 @@ test.describe("admin order management", { tag: "@admin-orders" }, () => {
   await download;await expect(billing).toBeEnabled();expect(await appearance()).toEqual(before);
  });
  test("admin edits work after closing, discard preserves data, and conflicts preserve unsaved editor input", async ({ page, request }) => {
-  const fixture = await memberFixture(request); const payload = { seasonId: fixture.season.id, fullName: "Closed Member", note: "Original", lines: [{styleId:fixture.style.id,artworkSetId:fixture.set.id,colorId:fixture.style.colors[0].id,sizeId:fixture.style.sizes[0].id,quantity:1}] };
+  const fixture = await memberFixture(request); const payload = { seasonId: fixture.season.id, fullName: "Closed Member", note: "Original", lines: [{styleId:fixture.style.id,designId:fixture.set.id,colorId:fixture.style.colors[0].id,sizeId:fixture.style.sizes[0].id,quantity:1}] };
   const submitted=await request.post("/api/orders",{headers:{...fixture.headers,"Idempotency-Key":randomUUID()},data:payload}); expect(submitted.status()).toBe(200); const order=(await submitted.json()).data;
   const current=(await (await request.get("/api/admin/seasons")).json()).data.find((s:{id:string})=>s.id===fixture.season.id);
   expect((await request.patch(`/api/admin/seasons/${current.id}`,{headers:fixture.headers,data:{expectedVersion:current.version,name:current.name,opensOn:"1790-01-01",closesOn:"1790-01-01",announcement:""}})).status()).toBe(200);
@@ -85,10 +85,10 @@ test.describe("admin order management", { tag: "@admin-orders" }, () => {
 test.describe("admin item editor safeguards", { tag: "@admin-orders" }, () => {
  test("merchandise changes reset dependent variants/prices, originals retain snapshots, empty reports and role guards hold", async ({ page, request, isMobile }, info) => {
   test.skip(isMobile,"Desktop admin only"); const fixture=await memberFixture(request);
-  const submit=await request.post("/api/orders",{headers:{...fixture.headers,"Idempotency-Key":randomUUID()},data:{seasonId:fixture.season.id,fullName:"Variant Member",note:"",lines:[{styleId:fixture.style.id,artworkSetId:fixture.set.id,colorId:fixture.style.colors[0].id,sizeId:fixture.style.sizes[0].id,quantity:2}]}}); expect(submit.status()).toBe(200); const original=(await submit.json()).data;
+  const submit=await request.post("/api/orders",{headers:{...fixture.headers,"Idempotency-Key":randomUUID()},data:{seasonId:fixture.season.id,fullName:"Variant Member",note:"",lines:[{styleId:fixture.style.id,designId:fixture.set.id,colorId:fixture.style.colors[0].id,sizeId:fixture.style.sizes[0].id,quantity:2}]}}); expect(submit.status()).toBe(200); const original=(await submit.json()).data;
   const price=await request.patch(`/api/admin/styles/${fixture.style.id}/price`,{headers:fixture.headers,data:{expectedVersion:fixture.style.version,unitPriceCents:3500}}); expect(price.status()).toBe(200);
   expect((await request.patch(`/api/admin/styles/${fixture.style.id}/colors`,{headers:fixture.headers,data:{expectedVersion:(await price.json()).data.version,colors:[{id:fixture.style.colors[0].id,name:"Current blue",hex:"#003399"}]}})).status()).toBe(200);
-  const created=await request.post(`/api/admin/seasons/${fixture.season.id}/catalog`,{headers:fixture.headers,data:{name:"Encore tee",description:"Fitted",unitPriceCents:3100,cut:"fitted",colors:[{name:"Gold",hex:"#DDCC11"},{name:"Black",hex:"#111111"}],sizes:["S","L"]}}); expect(created.status()).toBe(200); const newStyle=(await created.json()).data;
+  const created=await request.post(`/api/admin/seasons/${fixture.season.id}/catalog`,{headers:fixture.headers,data:{name:"Encore tee",description:"Fitted",unitPriceCents:3100,cut:"fitted",colors:[{name:"Gold",hex:"#DDCC11"},{name:"Black",hex:"#111111"}],sizes:["S","L"],designs:[{name:"Main design",frontArtworkId:fixture.artwork.front,backArtworkId:null}]}}); expect(created.status()).toBe(200); const newStyle=(await created.json()).data;
   await page.goto("/login"); await page.getByLabel("Username",{exact:true}).fill("admin"); await page.getByLabel("Password",{exact:true}).fill(credentials.adminPassword); await page.getByRole("button",{name:/Sign in/}).click(); const row=page.getByRole("row").filter({hasText:"Variant Member"}); await row.getByRole("button",{name:"View ↗",exact:true}).click(); await page.getByRole("button",{name:"Edit order",exact:true}).click(); const editor=page.getByRole("dialog");
   await expect(editor.getByLabel("Unit price ($)",{exact:true})).toHaveValue("25.00"); await expect(editor.getByRole("combobox",{name:"Color",exact:true}).locator("option:checked")).toHaveText("Blue (ordered)");
   await editor.getByRole("button",{name:"+ Add item",exact:true}).click(); const added=editor.getByRole("region",{name:"Item 2",exact:true}); await added.getByRole("combobox",{name:"Merchandise",exact:true}).selectOption(newStyle.id); await expect(added.getByLabel("Unit price ($)",{exact:true})).toHaveValue("31.00"); await expect(added.getByRole("combobox",{name:"Color",exact:true}).locator("option:checked")).toHaveText("Gold"); await expect(added.getByRole("combobox",{name:"Size",exact:true}).locator("option:checked")).toHaveText("S");

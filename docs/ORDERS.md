@@ -4,7 +4,7 @@ Stage 7 implements authoritative order creation, code lookup, member/admin editi
 
 ## Input and pricing
 
-A new order contains seasonId, fullName, optional note, and 1–100 item lines. Full name is trimmed, nonempty, and limited to 100 characters; note is trimmed and limited to 2000 characters, defaulting to empty. Each line contains stable style, artwork-set, color, and size UUIDs plus a positive 32-bit integer quantity. New-order input rejects unit prices and unknown fields. The server validates that all variants belong to the selected season/style and that the set is currently offered with a valid front/back PNG pair, then reads current prices and snapshots from the catalog.
+A new order contains seasonId, fullName, optional note, and 1–100 item lines. Full name is trimmed, nonempty, and limited to 100 characters; note is trimmed and limited to 2000 characters, defaulting to empty. Each line contains stable style, design, color, and size UUIDs plus a positive 32-bit integer quantity. New-order input rejects unit prices and unknown fields. The server validates that all variants belong to the selected season/style and that the design belongs to the item and has a valid front PNG (and a valid back PNG when it has one), then reads current prices and snapshots from the catalog.
 
 Repeated new-order variants merge quantities. Integer-cent totals use BigInt internally and reject values above JavaScript's safe-integer range before any order is written. Unit prices remain nonnegative 32-bit integer cents. Cart helpers do not mutate inputs and distinguish original line IDs, unit prices, and historical names/swatches from current catalog variants; recoloring the catalog must not silently merge historical items into new ones.
 
@@ -20,7 +20,7 @@ Codes use six cryptographically random characters from ABCDEFGHJKLMNPQRSTUVWXYZ2
 
 Every line may include `personalization` text. The server trims it, collapses inner whitespace, and checks it against the item's own personalization settings: text is refused for an item without personalization, required text must not be empty, and the item's character limit applies. The text is part of the variant identity, so equal text merges and different text stays on separate lines. The stored line keeps the text even if the item's settings change later.
 
-`artworkSetId` is required for items whose merchandise type supports artwork and must be `null` for items whose type has none; those lines store an empty `artworkSetName`.
+`designId` is required for items whose merchandise type supports artwork and must be `null` for items whose type has none; those lines store an empty `designName`.
 
 Member rows may include originalLineId. An unchanged existing variant preserves its original unit price, style/set names, color name/hex, and size label; quantity may change. New or changed variants require current availability and current server prices. Existing unchanged variants can remain when their association has subsequently been removed from current availability. Original IDs must belong to that order and appear at most once. Admin rows additionally require explicit unitPriceCents; an override may change price while unchanged variants retain their snapshots. Changing variant IDs obtains current catalog snapshots.
 

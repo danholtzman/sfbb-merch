@@ -39,7 +39,7 @@ test.describe("member ordering", { tag: "@member-ui" }, () => {
  });
  test("single-set checkout, copy, lookup, edit, cancel and restore preserve one order", async ({ page, request }, info) => {
   const fixture = await memberFixture(request); await memberLogin(page);
-  const card = page.getByRole("article").first(); await expect(card.getByRole("combobox", { name: "Artwork set" })).toHaveCount(0);
+  const card = page.getByRole("article").first(); await expect(card.getByRole("combobox", { name: "Design" })).toHaveCount(0);
   await card.getByRole("button", { name: "Add +", exact: true }).click(); await expect(card.getByRole("alert")).toContainText("size");
   await addShirt(page, "2"); await addShirt(page);
   await page.getByRole("button", { name: /Bag 3/ }).click(); const bag = page.getByRole("dialog", { name: "Your bag" }); await expect(bag).toBeVisible(); await expect(bag.getByText("$75.00", { exact: true })).toBeVisible();
@@ -65,7 +65,7 @@ test.describe("member ordering", { tag: "@member-ui" }, () => {
   await page.getByRole("button", { name: "Continue to checkout" }).click(); await page.getByLabel("Full name", { exact: true }).fill("Stale Member"); await page.getByRole("button", { name: "Place order" }).click(); const code = await page.getByTestId("order-code").innerText(); await page.getByRole("button", { name: "Return to shop" }).click();
   await page.getByRole("link", { name: "Find my order" }).click(); await page.getByLabel("Order code", { exact: true }).fill(code); await page.getByRole("button", { name: "Look up order" }).click(); await page.getByRole("button", { name: "Edit order", exact: true }).click();
   const orders = (await (await request.get(`/api/admin/orders?seasonId=${fixture.season.id}`)).json()).data;
-  expect((await request.patch(`/api/admin/orders/${orders[0].id}`, { headers: fixture.headers, data: { expectedVersion: orders[0].version, fullName: "Admin revision", note: "", lines: orders[0].lines.map((l: { id: string; styleId: string; artworkSetId: string; colorId: string; sizeId: string; quantity: number; unitPriceCents: number }) => ({ originalLineId: l.id, styleId: l.styleId, artworkSetId: l.artworkSetId, colorId: l.colorId, sizeId: l.sizeId, quantity: l.quantity, unitPriceCents: l.unitPriceCents })) } })).status()).toBe(200);
+  expect((await request.patch(`/api/admin/orders/${orders[0].id}`, { headers: fixture.headers, data: { expectedVersion: orders[0].version, fullName: "Admin revision", note: "", lines: orders[0].lines.map((l: { id: string; styleId: string; designId: string; colorId: string; sizeId: string; quantity: number; unitPriceCents: number }) => ({ originalLineId: l.id, styleId: l.styleId, designId: l.designId, colorId: l.colorId, sizeId: l.sizeId, quantity: l.quantity, unitPriceCents: l.unitPriceCents })) } })).status()).toBe(200);
   await page.getByRole("button", { name: "Continue to checkout" }).click(); await page.getByLabel("Full name", { exact: true }).fill("My unsaved name"); await page.getByRole("button", { name: "Save order changes" }).click(); await expect(page.getByRole("dialog").getByRole("alert")).toContainText("changed"); await expect(page.getByLabel("Full name", { exact: true })).toHaveValue("My unsaved name");
  });
 });

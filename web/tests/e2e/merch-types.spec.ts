@@ -30,7 +30,7 @@ test("admin adds a type without artwork, adds personalized merchandise of that t
  await page.screenshot({ path: info.outputPath("add-merchandise-type.png"), fullPage: true });
  await dialog.getByRole("button", { name: "Continue", exact: true }).click();
  await expect(dialog.getByRole("heading", { name: `Add ${name}`, exact: true })).toBeVisible();
- await expect(dialog.getByRole("heading", { name: "Available artwork sets", exact: true })).toHaveCount(0);
+ await expect(dialog.getByRole("heading", { name: "Designs", exact: true })).toHaveCount(0);
  await dialog.getByLabel("Merchandise name", { exact: true }).fill(`${name} item`);
  await dialog.getByLabel("Members can personalize this item", { exact: true }).check();
  await dialog.getByLabel("Field label", { exact: true }).fill("Name on the side");
@@ -92,10 +92,10 @@ test("members enter personalization when ordering and see it on their order", { 
 test("members order merchandise without artwork and its order has no artwork set", { tag: "@member-ui" }, async ({ page, request }, info) => {
  const fixture = await memberFixture(request);
  const type = await request.post("/api/admin/merch-types", { headers: fixture.headers, data: { name: `Tote ${randomUUID().slice(0, 6)}`, supportsArtwork: false } }); expect(type.status()).toBe(200);
- const created = await request.post(`/api/admin/seasons/${fixture.season.id}/catalog`, { headers: fixture.headers, data: { name: "Plain tote", description: "Canvas bag", unitPriceCents: 1500, cut: "plain", typeId: (await type.json()).data.id, colors: [{ name: "Natural", hex: "#EEE6D2" }], sizes: ["One size"], artworkSetIds: [] } }); expect(created.status()).toBe(200);
+ const created = await request.post(`/api/admin/seasons/${fixture.season.id}/catalog`, { headers: fixture.headers, data: { name: "Plain tote", description: "Canvas bag", unitPriceCents: 1500, cut: "plain", typeId: (await type.json()).data.id, colors: [{ name: "Natural", hex: "#EEE6D2" }], sizes: ["One size"], designs: [] } }); expect(created.status()).toBe(200);
  await memberLogin(page);
  const card = page.getByRole("article").filter({ has: page.getByRole("heading", { name: "Plain tote", exact: true }) });
- await expect(card.getByLabel("Artwork set")).toHaveCount(0);
+ await expect(card.getByLabel("Design")).toHaveCount(0);
  await expect(card.locator('svg image[data-artwork="true"]')).toHaveCount(0);
  await card.getByRole("combobox", { name: "Size" }).selectOption({ label: "One size" });
  await card.getByRole("button", { name: "Add +", exact: true }).click();
@@ -109,12 +109,12 @@ test("members order merchandise without artwork and its order has no artwork set
  await page.getByRole("button", { name: "Place order", exact: true }).click();
  const code = await page.getByTestId("order-code").textContent();
  const orders = (await (await request.get(`/api/admin/orders?seasonId=${fixture.season.id}`)).json()).data;
- expect(orders.find((o: { code: string }) => o.code === code).lines[0]).toMatchObject({ styleName: "Plain tote", artworkSetId: null, artworkSetName: "" });
+ expect(orders.find((o: { code: string }) => o.code === code).lines[0]).toMatchObject({ styleName: "Plain tote", designId: null, designName: "" });
 });
 test("force delete removes a season whose orders are all complete or cancelled", async ({ page, request, isMobile }) => {
  test.skip(isMobile, "Season administration is desktop only.");
  const fixture = await memberFixture(request);
- const submit = await request.post("/api/orders", { headers: { ...fixture.headers, "Idempotency-Key": randomUUID() }, data: { seasonId: fixture.season.id, fullName: "Done Member", lines: [{ styleId: fixture.style.id, artworkSetId: fixture.set.id, colorId: fixture.style.colors[0].id, sizeId: fixture.style.sizes[0].id, quantity: 1 }] } }); expect(submit.status()).toBe(200);
+ const submit = await request.post("/api/orders", { headers: { ...fixture.headers, "Idempotency-Key": randomUUID() }, data: { seasonId: fixture.season.id, fullName: "Done Member", lines: [{ styleId: fixture.style.id, designId: fixture.set.id, colorId: fixture.style.colors[0].id, sizeId: fixture.style.sizes[0].id, quantity: 1 }] } }); expect(submit.status()).toBe(200);
  const order = (await submit.json()).data;
  await adminLogin(page); await page.getByRole("tab", { name: "Seasons", exact: true }).click();
  const card = page.getByRole("article").filter({ has: page.getByRole("heading", { name: fixture.season.name, exact: true }) });

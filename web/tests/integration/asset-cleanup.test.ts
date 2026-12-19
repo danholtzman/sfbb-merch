@@ -14,7 +14,8 @@ it("cleanup is dry-run by default and preserves referenced/shared assets and rec
   const ctx = { actor: { role: "admin" as const, sessionId: randomUUID() }, now: new Date() };
   const retained = await store.storeImage(ctx, file, "artwork"), unused = await store.storeImage(ctx, file, "artwork"), recent = await store.storeImage(ctx, file, "artwork");
   const catalog = await seedCatalog(database.client);
-  await database.client.artworkSet.update({ where: { id: catalog.artwork.id }, data: { frontAssetId: retained.id, backAssetId: retained.id } });
+  const gallery = await database.client.artwork.create({ data: { name: "Retained", assetId: retained.id } });
+  await database.client.design.update({ where: { id: catalog.design.id }, data: { frontArtworkId: gallery.id, backArtworkId: gallery.id } });
   await database.client.asset.updateMany({ where: { id: { in: [retained.id, unused.id] } }, data: { createdAt: new Date("2020-01-01") } });
   const orphan = join(root, "assets", `${randomUUID()}.png`); await writeFile(orphan, "orphan"); await utimes(orphan, new Date("2020-01-01"), new Date("2020-01-01"));
   const run = (args: string[]) => spawnSync(process.execPath, ["scripts/cleanup-assets.mjs", ...args], { encoding: "utf8", env: { ...process.env, DATA_DIR: root, DATABASE_URL: `file:${database.path}` } });

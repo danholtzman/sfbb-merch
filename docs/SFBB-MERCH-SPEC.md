@@ -33,7 +33,7 @@ For conflicts, apply the latest decisions recorded here. The mockup's current CS
 - Member order management within the permitted window and progress state.
 - Desktop administration through Orders, Merchandise, and Seasons tabs.
 - Mobile member ordering and Find my order; no mobile admin dashboard.
-- Custom shirt styles, colors, sizes, prices, blank photos, and paired artwork sets.
+- Custom shirt styles, colors, sizes, prices, blank photos, and designs whose front/back artwork comes from a shared artwork gallery.
 - Front/back composites and per-style placement editing.
 - Admin order editing, cancellation, restoration, and progress management.
 - Billing, fulfillment by customer/product, delivery by item/artwork, and T-shirt ordering CSV exports.
@@ -75,7 +75,7 @@ Every admin mutation and export must be authorized on the server. Hiding control
 
 ### Fields
 
-Each season has a stable ID, name, opening date, closing date, member announcement, lifecycle state, its own merchandise, artwork sets, and orders.
+Each season has a stable ID, name, opening date, closing date, member announcement, lifecycle state, its own merchandise (with designs), and orders.
 
 Persisted lifecycle states in the mockup are Draft, Published, and Archived. Display status is derived:
 
@@ -89,7 +89,7 @@ Persisted lifecycle states in the mockup are Draft, Published, and Archived. Dis
 
 Evaluate dates in `America/Los_Angeles`. Opening and closing dates are inclusive. In timestamp terms, accept orders from the start of opening day until the start of the day after closing day in that timezone. Do not rely on the client's timezone or clock.
 
-Closing date cannot precede opening date. Published season windows may not overlap, including their boundary dates. Recheck overlap when publishing and when editing dates of an already published season. A draft may overlap while being prepared, but cannot be published with that overlap. Publication also requires at least one merchandise item and a valid uploaded front PNG for every artwork set offered by the season’s merchandise. Back artwork and blank shirt photos are optional. After publication, admins may remove either artwork side while ordering stays available with that side blank. Unassigned additional sets do not block publication.
+Closing date cannot precede opening date. Published season windows may not overlap, including their boundary dates. Recheck overlap when publishing and when editing dates of an already published season. A draft may overlap while being prepared, but cannot be published with that overlap. Publication also requires at least one merchandise item and a valid uploaded front PNG for every design of the season’s merchandise. Back artwork and blank shirt photos are optional. After publication, admins may remove either artwork side while ordering stays available with that side blank. Unassigned additional sets do not block publication.
 
 ### Seasons tab
 
@@ -107,7 +107,7 @@ A separate archive/unarchive control has not been designed; the retained Archive
 
 New season opens a modal with name, opening/closing dates, and Starting merchandise: empty catalog or copy an existing season. It creates a draft and opens Merchandise for that draft.
 
-By default, the new season receives one new **artwork set** with front/back upload slots. Copying merchandise copies shirt details, colors, sizes, prices, and blank shirt photos. It starts with fresh season artwork and clears the previous artwork placements unless **Also copy the previous season's designs and placements** is selected. That explicit option copies the prior sets and their placements. Never copy orders. Production copies must not share mutable season records; image files can be shared only with safe reference management.
+Copying merchandise copies shirt details, colors, sizes, prices, blank shirt photos, and each item's designs by name. Designs start without artwork and placements unless **Also copy each design’s artwork and placements** is selected; that option reuses the same gallery artwork and copies the placements. Never copy orders. Production copies must not share mutable season records; image files can be shared only with safe reference management.
 
 ### Deleting a season
 
@@ -125,7 +125,7 @@ Admin Preview shop can display any season. It allows a **test bag**, including d
 
 ## 5. Catalog, shirt styles, colors, and sizes
 
-A season contains merchandise styles, each with name, description, unit price, type, colors, sizes, available artwork sets, blank photos, and placements. A style is more than a sample SVG shape: admins can define a new make/cut using its description and actual uploaded shirt photos.
+A season contains merchandise styles, each with name, description, unit price, type, colors, sizes, designs, blank photos, and placements. A style is more than a sample SVG shape: admins can define a new make/cut using its description and actual uploaded shirt photos.
 
 ### Add shirt style modal
 
@@ -138,20 +138,20 @@ Provide:
 - Sample shirt shape: Regular short sleeve, Fitted short sleeve, or Long sleeve.
 - Color rows with required names and color-picker swatches; Add color and removal of rows during creation.
 - Required Available sizes, entered as comma-separated labels; trim and deduplicate them while preserving order.
-- Available artwork-set checkboxes, with at least one selected.
+- Designs (for types with artwork): each with a name and front/back artwork picked from the gallery or uploaded; starts with one design.
 - Optional front/back blank shirt photos per color, with local previews and removal before saving.
 
 Defaults: USD 25, one Band blue color, and `XS, S, M, L, XL, 2XL, 3XL`. Sizes are not fixed: labels such as Youth S and 4XL are permitted. Color names are unique within the style, case-insensitively, and limited to 40 characters. The sample shape is explicitly a fallback until real blank photos are uploaded.
 
-Default to all season artwork sets, and let admins select availability within the creation form. Stage selected shirt photos first, then create the style with its available sets and per-color photo associations in one database transaction. On success, close the creation modal and show the new style; do not open a second setup modal. Keep form inputs and selected files on validation/upload failures, without creating a partial style. Name, description, shape, and size-list editing after creation are not currently exposed by the mockup; do not assume those extra controls are established UI requirements.
+Stage selected shirt photos first, then create the style with its designs and per-color photo associations in one database transaction. On success, close the creation modal and show the new style; do not open a second setup modal. Keep form inputs and selected files on validation/upload failures, without creating a partial style. Name, description, shape, and size-list editing after creation are not currently exposed by the mockup; do not assume those extra controls are established UI requirements.
 
 ### Merchandise tab and Manage style
 
-The tab begins with filled blue Manage artwork and Add shirt style buttons. Each style has its own section with name, price, and outlined Manage style button in the same header/container, its color/size summary, preview selectors, and front/back previews. Use the available section width; do not leave a fixed narrow preview area with a large empty right-hand region.
+The tab begins with Merchandise types and Add merchandise buttons; artwork is managed on the Artwork tab. Each style has its own section with name, price, and outlined Manage style button in the same header/container, its color/size summary, preview selectors, and front/back previews. Use the available section width; do not leave a fixed narrow preview area with a large empty right-hand region.
 
 Manage style opens a modal containing price, available-set checkboxes when applicable, color management, blank shirt photos, Done, and Delete style. Price, available sets, and uploads save immediately. Colors use their own explicit Save colors action. Price changes affect new lines/orders, not historical order prices.
 
-At least one artwork set remains available for every style. With one season set, apply it automatically and omit the checkbox group. If multiple sets exist, admins choose which are available for the style.
+Every style whose type supports artwork keeps at least one design. Manage merchandise lists its designs; name and artwork changes save immediately, and designs can be added or removed there.
 
 ### Colors
 
@@ -165,30 +165,23 @@ Before renaming/recoloring a color, preserve the original ordered color name and
 
 ### Delete style
 
-Open a named confirmation. Protect styles used in any order in that season, including cancelled orders. Deleting an unused style removes its blank photos, placements, available-set associations, and unsent bag lines. It does not delete shared artwork sets or styles in other seasons. Refresh the collection and season merchandise count.
+Open a named confirmation. Protect styles used in any order in that season, including cancelled orders. Deleting an unused style removes its blank photos, designs, placements, and unsent bag lines. It does not delete gallery artwork or styles in other seasons. Refresh the collection and season merchandise count.
 
-## 6. Artwork sets and blank shirt photos
+## 6. Artwork gallery, designs and blank shirt photos
 
-### Core definition
+### Artwork gallery
 
-An **artwork set** is one named pair:
+Admins keep one **artwork gallery** shared by every season: each transparent PNG ever uploaded. The admin **Artwork** tab uploads (one or more files), renames and deletes gallery artwork, and shows where each image is used. Wherever artwork is needed, the admin picks it from the gallery or uploads a new PNG on the spot, which joins the gallery. Uploaded PNGs retain transparency and their original colors; do not recolor artwork automatically.
 
-1. Transparent PNG printed on the front.
-2. Transparent PNG printed on the back.
+Deleting gallery artwork names every season, item and design using it and clears that side of those designs; placements, blank photos and orders are kept. Front artwork of a design in a published season can't be deleted.
 
-These are two different artworks belonging to one set, not two alternatives for the shopper to choose independently. Each season starts with one set; additional front/back sets are optional. A cart line selects a set, which determines both printed sides.
+### Designs
 
-This replaces the earlier notion of a single front-only design. In the mockup, `design`/`designs` identifiers now mean artwork-set identifiers. Legacy single image data is interpreted as front artwork only.
+Each item whose type supports artwork offers one or more **designs**. A design is a name plus front artwork and optional back artwork from the gallery; the two sides print together, they are not alternatives. Members choose a design only when an item offers more than one, and a cart line's design determines both printed sides. A new item starts with one design, “Main design”. Design names are unique per item (ignoring case), at most 60 characters. Protect an item's last design and designs used by any order, including cancelled orders. Removing a design deletes its placements and removes unsent bag lines using it; its artwork stays in the gallery.
 
-### Manage artwork modal
+Publishing requires front artwork on every design. Changing artwork afterwards is allowed; a design without front artwork can't be ordered until it has one again.
 
-Provide Front artwork and Back artwork upload controls and separately labelled thumbnails. With one set, show Season artwork set and omit the set selector. With multiple sets, show the Artwork set selector. Put creation of another set under **Additional artwork sets (optional)**; its creation modal asks for a required set name, maximum 60 characters, unique ignoring case.
-
-Provide Remove front artwork and Remove back artwork buttons when that side is uploaded. Removing a side clears only its image association, preserves the set, other side and saved placements, and refreshes previews using version checks. Ordering in a published season stays available with the removed side blank. Existing orders remain intact.
-
-Uploading either side updates that side across all applicable shirt styles and colors. It does not overwrite the other side. Uploaded PNGs retain transparency and use their original colors; do not recolor uploaded artwork automatically.
-
-Delete artwork set opens a confirmation removing both files and this set's saved placements. Protect the season's last set and sets referenced by any order, including cancelled orders. Styles using only the deleted set switch to the remaining set explicitly named in the confirmation; other styles retain their remaining associations. Remove unsent bag lines using the deleted set. Do not delete blank shirt photos.
+This replaces the earlier season-wide **artwork sets**. Existing sets were migrated to gallery artwork plus per-item designs with the same names, artwork and placements.
 
 ### Blank shirt photos
 
@@ -206,13 +199,13 @@ Missing artwork during setup is allowed and labelled. The sample front drawing i
 
 Member cards show one side at a time with Front/Back toggle buttons. Admin Merchandise shows both sides side by side. Clicking either preview image or its Edit button opens the editor to the appropriate side, retaining the chosen color and set. Front/Back captions are distinct bold uppercase labels; Edit is a separate blue action.
 
-The editor handles **placement only**. No artwork or blank-photo upload controls belong there. Explain that uploads are managed in Manage artwork and Manage style.
+The editor handles **placement only**. No artwork or blank-photo upload controls belong there. Explain that artwork is chosen and blank photos are uploaded in Manage merchandise.
 
 ### Editor controls
 
 - View: Front / Back.
 - Color.
-- Artwork set selector only if the style has more than one available set.
+- Design selector only if the style has more than one design.
 - Apply placement to: all colors of this shirt style or only this color.
 - Horizontal (%), Vertical (%), Width (%), Rotation (degrees).
 - Drag the artwork, resize proportionally using corner handles, and nudge using arrow keys.
@@ -244,17 +237,17 @@ Saving updates member, admin, and bag previews. Production may cache generated c
 Use the current open collection, season name, announcement, status, and closing date. Each shirt card shows photo/composite, front/back toggle, name, price, description, selectable color swatches with visible selected color name, size dropdown, quantity input, and Add.
 
 
-Use a single 20px top margin for color choices and artwork-set selection (when shown). The size/quantity/Add product controls have a 12px top margin only when the artwork-set selector is immediately above them; otherwise they have no top margin. Place the optional manufacturer details link below the product controls. Avoid stacking margins between neighboring fields.
+Use a single 20px top margin for color choices and artwork-set selection (when shown). The size/quantity/Add product controls have a 12px top margin only when the design selector is immediately above them; otherwise they have no top margin. Place the optional manufacturer details link below the product controls. Avoid stacking margins between neighboring fields.
 
-Display Artwork set selection only when the style offers multiple sets. One set is selected automatically and must work without a visible selector. Size is required; default quantity is 1 and must be a positive whole number.
+Display Design selection only when the style offers multiple designs. One design is selected automatically and must work without a visible selector. Size is required; default quantity is 1 and must be a positive whole number.
 
 Do not include uneditable marketing badges such as THE BAND FAVORITE, or the removed bottom strip about mixing items/paying with the band/order codes. The existing member hero, brand treatment, and season announcement remain part of the mockup.
 
 ### Cart
 
-Use a bag/drawer with item preview, style, artwork-set name, color, size, unit price, editable quantity, plus/minus, Remove, total owed, Continue to checkout, and Keep browsing.
+Use a bag/drawer with item preview, style, design name, color, size, unit price, editable quantity, plus/minus, Remove, total owed, Continue to checkout, and Keep browsing.
 
-Merge repeated additions of the same actual variant: style, artwork set, color, and size. Different variants remain separate lines. Respect historical color snapshots when comparing an edited order with current catalog variants. Removing a line removes it entirely; decrement cannot produce a zero or negative quantity. Checkout requires at least one line.
+Merge repeated additions of the same actual variant: style, design, color, and size. Different variants remain separate lines. Respect historical color snapshots when comparing an edited order with current catalog variants. Removing a line removes it entirely; decrement cannot produce a zero or negative quantity. Checkout requires at least one line.
 
 ### Checkout and confirmation
 
@@ -297,7 +290,7 @@ Metrics: active orders = non-cancelled order count; items to fulfill = total qua
 
 View opens details with Edit order and Cancel order for a non-cancelled order. Admins may edit/cancel regardless of dates or progress, including closed seasons and Complete orders. Cancelled orders offer Restore order. Require confirmation for cancellation.
 
-Admin Edit order is a direct modal, not a detour through member checkout. Fields: full name, note, editable item rows with style, color, size, artwork set when needed, positive whole-number quantity, nonnegative unit price, Remove item, Add item, Save order, and Discard changes. It must contain at least one valid item to save.
+Admin Edit order is a direct modal, not a detour through member checkout. Fields: full name, note, editable item rows with style, color, size, design when needed, positive whole-number quantity, nonnegative unit price, Remove item, Add item, Save order, and Discard changes. It must contain at least one valid item to save.
 
 Changing a row's style resets its dependent variant choices and defaults its unit price to the new style price. Unchanged lines preserve their stored unit prices and original color snapshots. Saving preserves order code, season, cancellation/progress state, and updates totals/exports. Discard leaves the order unchanged. An admin can adjust progress separately on the table.
 
@@ -307,7 +300,7 @@ Updated 2026-10-20 to match the owner's supplied CSV layouts, omitting email add
 
 ### File names
 
-Keep the established season/date filenames: `sfbb-{season-name-slug}-{opening-date}-{report}.csv`. Filename suffixes are `billing`, `fulfillment-by-member`, `fulfillment-by-product`, and `manufacturer-order`. The existing API report IDs `member-delivery` and `product-delivery` remain unchanged. The `product-delivery` download groups by item and artwork set; there is no separate item/artwork export. Slugs normalize Unicode, remove combining accents, lowercase, replace runs outside ASCII letters/digits with hyphens, trim boundary hyphens, limit to 80 characters, and use `season` if empty.
+Keep the established season/date filenames: `sfbb-{season-name-slug}-{opening-date}-{report}.csv`. Filename suffixes are `billing`, `fulfillment-by-member`, `fulfillment-by-product`, and `manufacturer-order`. The existing API report IDs `member-delivery` and `product-delivery` remain unchanged. The `product-delivery` download groups by item and design; there is no separate item/artwork export. Slugs normalize Unicode, remove combining accents, lowercase, replace runs outside ASCII letters/digits with hyphens, trim boundary hyphens, limit to 80 characters, and use `season` if empty.
 
 ### Billing CSV
 
@@ -320,32 +313,32 @@ One row per non-cancelled order, sorted by full name then order code. Full name 
 ### Fulfillment by customer CSV
 
 ```text
-Name,Item,Artwork set,Color,Size,Quantity,Fulfilled
+Name,Item,Design,Color,Size,Quantity,Fulfilled
 ```
 
-Group by exact customer name and combine matching variants across that customer's orders, including delivered/Complete orders. Print the name on the first item row only, with a blank separator row between customers. Repeat item, artwork set, color and size for each variant; leave Fulfilled blank.
+Group by exact customer name and combine matching variants across that customer's orders, including delivered/Complete orders. Print the name on the first item row only, with a blank separator row between customers. Repeat item, design, color and size for each variant; leave Fulfilled blank.
 
 ### Fulfillment by product CSV
 
 ```text
-Item,Artwork set,Color,Size,Quantity,Fulfilled
+Item,Design,Color,Size,Quantity,Fulfilled
 ```
 
-Group by shirt item and artwork set, retaining all colors and sizes of each pair in one section. Combine matching variant quantities across members and orders; omit member names. Print Item and Artwork set only on the first row of each section, with a blank separator between sections. Sort sections by item/artwork names and stable identity, then rows by color and clothing size from smallest to largest. Fulfilled remains blank. Include delivered/Complete orders and exclude cancellations. Stable style/set IDs and ordered names distinguish sections; full variant/swatch identity distinguishes rows. Use the `fulfillment-by-product` filename suffix.
+Group by shirt item and design, retaining all colors and sizes of each pair in one section. Combine matching variant quantities across members and orders; omit member names. Print Item and Design only on the first row of each section, with a blank separator between sections. Sort sections by item/artwork names and stable identity, then rows by color and clothing size from smallest to largest. Fulfilled remains blank. Include delivered/Complete orders and exclude cancellations. Stable style/set IDs and ordered names distinguish sections; full variant/swatch identity distinguishes rows. Use the `fulfillment-by-product` filename suffix.
 
 ### T-shirt ordering CSV
 
 ```text
-Item,Artwork set,Color,Size,Total,Ordered?
+Item,Design,Color,Size,Total,Ordered?
 ```
 
-Combine matching variants across all non-cancelled orders regardless of progress. Group by item (stable style ID and ordered name), with the item name only on the first row and a blank separator between items. Within each item, sort by artwork set, color, then clothing size from smallest to largest. Print one row per variant, with Ordered? blank. This remains the `manufacturer-order` endpoint/filename suffix.
+Combine matching variants across all non-cancelled orders regardless of progress. Group by item (stable style ID and ordered name), with the item name only on the first row and a blank separator between items. Within each item, sort by design, color, then clothing size from smallest to largest. Print one row per variant, with Ordered? blank. This remains the `manufacturer-order` endpoint/filename suffix.
 
 ### Product labels, identities, and sorting
 
-Item, Artwork set and Color are separate columns in both fulfillment exports and the T-shirt ordering export. Product fulfillment puts Color third, Size fourth, Quantity fifth and Fulfilled sixth. Use ordered snapshots, never current renamed colors or changed prices. Matching variants retain stable style/set/color/size identities and ordered names/swatches. Unit price does not split fulfillment/purchasing variants. Different styles or historical swatches remain separate even if visible labels coincide.
+Item, Design and Color are separate columns in both fulfillment exports and the T-shirt ordering export. Product fulfillment puts Color third, Size fourth, Quantity fifth and Fulfilled sixth. Use ordered snapshots, never current renamed colors or changed prices. Matching variants retain stable style/set/color/size identities and ordered names/swatches. Unit price does not split fulfillment/purchasing variants. Different styles or historical swatches remain separate even if visible labels coincide.
 
-For member fulfillment, sort customers by exact name and variants by style name, color name, artwork-set name, then standard clothing size order (XXXS through 6XL; 2X/XXL aliases sort with 2XL and 3X/XXXL with 3XL). Unknown size labels follow standard sizes in deterministic lexical order. Stable identity breaks display ties. Preserve existing per-order identities in the application; name grouping applies only to the member fulfillment export. Do not merge different spellings/case variants of customer names.
+For member fulfillment, sort customers by exact name and variants by style name, color name, design name, then standard clothing size order (XXXS through 6XL; 2X/XXL aliases sort with 2XL and 3X/XXXL with 3XL). Unknown size labels follow standard sizes in deterministic lexical order. Stable identity breaks display ties. Preserve existing per-order identities in the application; name grouping applies only to the member fulfillment export. Do not merge different spellings/case variants of customer names.
 
 ### CSV encoding and safety
 
@@ -365,7 +358,7 @@ Admin pages are functional: no removed marketing intros or slogans. Admin tab la
 
 At widths of 600px and below, show only the member experience. Use a compact sticky header with logo, Sign out, Bag, and a second navigation row containing Season shop and Find my order. Collapse product cards into one column. Hide the decorative hero artwork, preserve the season announcement/status, and allow vertical scrolling without horizontal overflow.
 
-Mobile size, quantity, and Add controls align on the same baseline and are **46px tall**, with **14px Arial/Helvetica typography and 20px line height**. Fields use normal weight; Add uses weight 600. The artwork-set dropdown uses matching field typography. Do not apply a lower-priority mobile rule that loses to an older desktop selector.
+Mobile size, quantity, and Add controls align on the same baseline and are **46px tall**, with **14px Arial/Helvetica typography and 20px line height**. Fields use normal weight; Add uses weight 600. The design dropdown uses matching field typography. Do not apply a lower-priority mobile rule that loses to an older desktop selector.
 
 The mobile bag fills the phone viewport. Checkout, confirmation, and lookup dialogs fit within the viewport and scroll when needed. Keep input controls, totals, errors, and actions legible. Admin-session mobile rendering still opens the shop, not the dashboard. Test at the mockup's 390px content width and at narrower phone widths.
 
@@ -387,17 +380,17 @@ The following is an implementation-oriented model, not a mandated Prisma schema.
 | MerchandiseStyle | ID, season ID, type, name, description, USD unit-price cents, fallback cut |
 | StyleColor | ID, style ID, name, RGB swatch, display order |
 | StyleSize | ID, style ID, label, display order |
-| ArtworkSet | ID, season ID, name, front asset ID, back asset ID |
-| StyleArtworkSet | Style ID, artwork-set ID, availability/display order |
+| Artwork | ID, name, asset ID (the shared gallery) |
+| Design | ID, style ID, name, front artwork ID, back artwork ID, display order |
 | Asset | ID, validated media type, dimensions, byte size, durable path, ownership/reference metadata |
 | BlankPhoto | Style ID, color ID or shared fallback, side, asset ID |
-| Placement | Style ID, set ID, side, color ID or shared scope, x/y/width percentages, rotation |
+| Placement | Style ID, design ID, side, color ID or shared scope, x/y/width percentages, rotation |
 | Order | ID, unique lookup code, season ID, full name, optional note, progress, cancellation flag, timestamps |
-| OrderLine | Order ID, stable style/set/color/size references, positive quantity, unit-price cents, ordered display/color snapshots |
+| OrderLine | Order ID, stable style/design/color/size references, positive quantity, unit-price cents, ordered display/color snapshots |
 
-Each season owns its catalog associations and sets. Each style has at least one color, size, and available artwork set. Each set has two side-specific asset slots, even if temporarily empty during setup. Reference checks for destructive actions include cancelled orders.
+Each season owns its catalog; gallery artwork is shared across seasons. Each style has at least one color and size, and each style whose type supports artwork has at least one design. Each design has two side-specific artwork slots, even if temporarily empty during setup. Reference checks for destructive actions include cancelled orders.
 
-Snapshot order-line descriptions needed for reports and lookup, especially unit price, style/set names, size label, and ordered color name/swatch. Do not recompute historical amounts from current catalog prices. Use transactions for order submission/edit/cancel/restore, color changes, and deletion/reference updates. Recheck window and authorization at mutation time, not just when displaying controls. Avoid duplicate submissions with idempotency handling and stale-edit protection; an audit trail is a recommended implementation safeguard for shared admin credentials.
+Snapshot order-line descriptions needed for reports and lookup, especially unit price, style/design names, size label, and ordered color name/swatch. Do not recompute historical amounts from current catalog prices. Use transactions for order submission/edit/cancel/restore, color changes, and deletion/reference updates. Recheck window and authorization at mutation time, not just when displaying controls. Avoid duplicate submissions with idempotency handling and stale-edit protection; an audit trail is a recommended implementation safeguard for shared admin credentials.
 
 Stable color IDs should eliminate the mockup's reindexing complexity. If migrating mockup data, map existing index references to stable IDs and preserve color-specific blank photos and placements. Do not copy obsolete product-tag fields into a user-facing feature.
 
@@ -465,7 +458,7 @@ The earlier Basic Auth architecture note predates the designed login page; recon
 - Member delivery lists variants by member/code with quantities and notes.
 - Manufacturer ordering combines variants across progress states without splitting them by status.
 - CSV quoting, Unicode, multiline notes, formula neutralization, and empty results are handled.
-- A production restart and backup restore preserve orders, photos, artwork sets, and placements.
+- A production restart and backup restore preserve orders, photos, gallery artwork, designs, and placements.
 
 ### Supplied branding assets
 

@@ -7,8 +7,8 @@ import { useBag, type MemberError } from "./BagProvider";
 import { formatUsd } from "../../domain/money";
 import { cartTotal } from "./cart";
 import { displayDate } from "./Shop";
-export function OrderSummary({ lines, amount }: { lines: Array<{ styleName: string; artworkSetName: string; colorName: string; sizeLabel: string; quantity: number; unitPriceCents: number; personalization?: string }>; amount: number }) {
- return <div className="checkout-summary">{lines.map((l, i) => <div key={i}><span>{l.quantity} × {l.styleName}<small>{l.artworkSetName && `${l.artworkSetName} · `}{l.colorName} / {l.sizeLabel}</small>{l.personalization && <small className="personalization-text">Personalization: {l.personalization}</small>}</span><strong>{formatUsd(l.quantity*l.unitPriceCents)}</strong></div>)}<div className="total-line"><strong>Total owed</strong><strong>{formatUsd(amount)}</strong></div></div>;
+export function OrderSummary({ lines, amount }: { lines: Array<{ styleName: string; designName: string; colorName: string; sizeLabel: string; quantity: number; unitPriceCents: number; personalization?: string }>; amount: number }) {
+ return <div className="checkout-summary">{lines.map((l, i) => <div key={i}><span>{l.quantity} × {l.styleName}<small>{l.designName && `${l.designName} · `}{l.colorName} / {l.sizeLabel}</small>{l.personalization && <small className="personalization-text">Personalization: {l.personalization}</small>}</span><strong>{formatUsd(l.quantity*l.unitPriceCents)}</strong></div>)}<div className="total-line"><strong>Total owed</strong><strong>{formatUsd(amount)}</strong></div></div>;
 }
 export function CheckoutDialog({ catalog, onClose, getKey, onCatalogChanged, onSaved }: { catalog: ShopData; onClose: () => void; getKey: (input: unknown) => Promise<string>; onCatalogChanged: () => Promise<unknown>; onSaved: (order: OrderView) => void }) {
  const bag = useBag(), editing = bag.state.editing;
@@ -16,7 +16,7 @@ export function CheckoutDialog({ catalog, onClose, getKey, onCatalogChanged, onS
  const [email, setEmail] = useState("");
  async function submit(event: FormEvent) {
   event.preventDefault(); setBusy(true); setError(null);
-  const input = { fullName: name.trim(), note: note.trim(), lines: bag.state.lines.map(l => ({ styleId: l.styleId, artworkSetId: l.artworkSetId, colorId: l.colorId, sizeId: l.sizeId, quantity: l.quantity, ...(l.personalization ? { personalization: l.personalization } : {}), ...(editing && l.originalLineId ? { originalLineId: l.originalLineId } : {}) })) };
+  const input = { fullName: name.trim(), note: note.trim(), lines: bag.state.lines.map(l => ({ styleId: l.styleId, designId: l.designId, colorId: l.colorId, sizeId: l.sizeId, quantity: l.quantity, ...(l.personalization ? { personalization: l.personalization } : {}), ...(editing && l.originalLineId ? { originalLineId: l.originalLineId } : {}) })) };
   try {
    const payload = editing ? { ...input, expectedVersion: editing.version } : { ...input, seasonId: bag.state.seasonId, ...(catalog.confirmationEmailsEnabled && email.trim() ? { confirmationEmail: email.trim() } : {}) };
    const order = await bag.request<OrderView>(editing ? `/api/orders/${editing.code}` : "/api/orders", editing ? "PATCH" : "POST", payload, { "X-SFBB-Catalog-Version": String(catalog.season!.version), ...(editing ? {} : { "Idempotency-Key": await getKey(payload) }) }); onSaved(order);

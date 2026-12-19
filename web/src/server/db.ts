@@ -63,7 +63,6 @@ export async function initializeDatabase(client: PrismaClient, now: Date): Promi
     if (await tx.season.count() === 0) {
       await tx.season.create({ data: {
         name: "First season", opensOn: date, closesOn: date, lifecycle: "DRAFT",
-        artworkSets: { create: { name: "Season artwork", normalizedName: "season artwork" } },
       } });
     }
     await tx.initializationMarker.create({ data: { key: "initial-season-v1" } });

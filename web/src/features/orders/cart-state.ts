@@ -18,17 +18,17 @@ export function cartReducer(state: CartState, action: CartAction): CartState {
    if (state.seasonId !== action.catalog.season?.id || state.preview !== action.catalog.preview) return { seasonId: action.catalog.season?.id ?? "", preview: action.catalog.preview, lines: [], editing: null };
    const lines = state.lines.flatMap(l => {
     if (l.originalLineId) return [l];
-    const style = action.catalog.styles.find(s => s.id === l.styleId), color = style?.colors.find(c => c.id === l.colorId), size = style?.sizes.find(s => s.id === l.sizeId), set = l.artworkSetId === null ? null : action.catalog.artworkSets.find(s => s.id === l.artworkSetId);
-    // A line needs an offered artwork set exactly when its merchandise supports artwork.
-    if (!style || !color || !size || (style.supportsArtwork ? !set || !style.artworkSetIds.includes(set.id) : set !== null) || "error" in checkPersonalization(style.personalization, l.personalization)) return [];
-    return [{ ...l, unitPriceCents: style.unitPriceCents, styleName: style.name, colorName: color.name, colorHex: color.hex, sizeLabel: size.label, artworkSetName: set?.name ?? "" }];
+    const style = action.catalog.styles.find(s => s.id === l.styleId), color = style?.colors.find(c => c.id === l.colorId), size = style?.sizes.find(s => s.id === l.sizeId), design = l.designId === null ? null : style?.designs.find(d => d.id === l.designId);
+    // A line needs one of its item's designs exactly when the item supports artwork.
+    if (!style || !color || !size || (style.supportsArtwork ? !design : design !== null) || "error" in checkPersonalization(style.personalization, l.personalization)) return [];
+    return [{ ...l, unitPriceCents: style.unitPriceCents, styleName: style.name, colorName: color.name, colorHex: color.hex, sizeLabel: size.label, designName: design?.name ?? "" }];
    });
    const merged = mergeCartLines(lines); cartTotal(merged); return { ...state, lines: merged };
   }
  }
 }
 export function bagSignature(state: CartState): string { return JSON.stringify(state.lines.map(l => [cartLineKey(l), l.quantity])); }
-const lineSchema = z.object({ key: z.string().min(1), originalLineId: z.string().optional(), styleId: z.string().min(1), artworkSetId: z.string().min(1).nullable(), colorId: z.string().min(1), sizeId: z.string().min(1), quantity: z.number().int().min(1).max(2147483647), unitPriceCents: z.number().int().min(0).max(2147483647), styleName: z.string().max(60), artworkSetName: z.string().max(60), colorName: z.string().max(40), colorHex: z.string().regex(/^#[0-9A-Fa-f]{6}$/), sizeLabel: z.string().max(40), personalization: z.string().max(1000).default("") });
+const lineSchema = z.object({ key: z.string().min(1), originalLineId: z.string().optional(), styleId: z.string().min(1), designId: z.string().min(1).nullable(), colorId: z.string().min(1), sizeId: z.string().min(1), quantity: z.number().int().min(1).max(2147483647), unitPriceCents: z.number().int().min(0).max(2147483647), styleName: z.string().max(60), designName: z.string().max(60), colorName: z.string().max(40), colorHex: z.string().regex(/^#[0-9A-Fa-f]{6}$/), sizeLabel: z.string().max(40), personalization: z.string().max(1000).default("") });
 export function restoreCart(raw: string | null, sessionId: string): CartState | null {
  try {
   if (!raw || raw.length > 1500000) return null;

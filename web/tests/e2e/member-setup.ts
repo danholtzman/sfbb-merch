@@ -14,15 +14,21 @@ export async function memberFixture(request: APIRequestContext) {
  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
  const created = await request.post("/api/admin/seasons", { headers, data: { name: `Member UI ${randomUUID().slice(0,8)}`, opensOn: today, closesOn: today, announcement: "Pick up at rehearsal.", copyFromSeasonId: seasons.find((s: { name: string }) => s.name === "First season").id, reuseArtwork: false } }); expect(created.status()).toBe(200);
  const season = (await created.json()).data, catalog = (await (await request.get(`/api/admin/seasons/${season.id}/catalog`)).json()).data;
- const set = catalog.artworkSets[0], style = catalog.styles[0];
- let version = set.version;
+ const set = catalog.styles[0].designs[0], artwork: Record<string, string> = {};
  for (const side of ["front", "back"]) {
   const png = await sharp({ create: { width: 40, height: 60, channels: 4, background: side === "front" ? "white" : "black" } }).png().toBuffer();
-  const response = await request.post(`/api/admin/artwork-sets/${set.id}/${side}`, { headers, multipart: { file: { name: `${side}.png`, mimeType: "image/png", buffer: png }, expectedVersion: String(version) } }); expect(response.status()).toBe(200); version = (await response.json()).data.version;
+  const response = await request.post("/api/admin/artwork", { headers, multipart: { file: { name: `${side}.png`, mimeType: "image/png", buffer: png } } }); expect(response.status()).toBe(200); artwork[side] = (await response.json()).data.id;
  }
+ const designed = await request.patch(`/api/admin/designs/${set.id}`, { headers, data: { expectedVersion: set.version, name: set.name, frontArtworkId: artwork.front, backArtworkId: artwork.back } }); expect(designed.status()).toBe(200);
+ const style = (await designed.json()).data;
  const latest = (await (await request.get("/api/admin/seasons")).json()).data.find((s: { id: string }) => s.id === season.id);
  expect((await request.post(`/api/admin/seasons/${season.id}/publish`, { headers, data: { expectedVersion: latest.version } })).status()).toBe(200);
- return { season, style, set, headers };
+ return { season, style, set, headers, artwork };
+}
+/** Uploads a PNG to the artwork gallery and returns its gallery ID. */
+export async function uploadArtwork(request: APIRequestContext, headers: Record<string, string>, buffer: Buffer, name = "artwork.png"): Promise<string> {
+ const response = await request.post("/api/admin/artwork", { headers, multipart: { file: { name, mimeType: "image/png", buffer } } }); expect(response.status()).toBe(200);
+ return (await response.json()).data.id;
 }
 export async function memberLogin(page: Page) {
  await page.goto("/login"); await page.getByLabel("Username", { exact: true }).fill("user"); await page.getByLabel("Password", { exact: true }).fill(credentials.memberPassword); await page.getByRole("button", { name: /Sign in/ }).click(); await expect(page).toHaveURL(/\/shop$/);
