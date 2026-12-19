@@ -7,13 +7,14 @@ import { clampView, zoomAt, fit, MIN_ZOOM, MAX_ZOOM, TAP_ZOOM, type View } from 
 
 export function ImageZoomDialog({ title, views, view, onView, onClose, resetKey, children }: { title: string; views: ProductView[]; view: ProductView; onView: (view: ProductView) => void; onClose: () => void; resetKey: string; children: ReactNode }) {
  const frame = useRef<HTMLDivElement>(null);
- const [zoom, setZoom] = useState<View>(fit);
+ const [zoom, setZoom] = useState<View>(fit), [zoomedKey, setZoomedKey] = useState(resetKey);
  const pointers = useRef(new Map<number, { x: number; y: number }>());
  const gesture = useRef<{ startX: number; startY: number; moved: boolean; pinch?: { distance: number; scale: number; mid: { x: number; y: number } } } | null>(null);
  const size = () => { const r = frame.current!.getBoundingClientRect(); return { r, w: r.width, h: r.height }; };
  const zoomBy = (factor: number) => { const { w, h } = size(); setZoom(v => zoomAt(v, v.scale * factor, w / 2, h / 2, w, h)); };
- // A new view or color starts fitted, so the whole image is in view first.
- useEffect(() => setZoom(fit), [resetKey]);
+ // A new view or color starts fitted, so the whole image is in view first. Resetting while
+ // rendering avoids drawing one frame of the new image at the old zoom.
+ if (zoomedKey !== resetKey) { setZoomedKey(resetKey); setZoom(fit); }
  useEffect(() => {
   // Wheel and trackpad zoom need a listener that may cancel page scrolling.
   const el = frame.current!;
