@@ -23,6 +23,16 @@ test("admin adds a type without artwork, adds personalized merchandise of that t
  await dialog.getByRole("button", { name: "Add type", exact: true }).click();
  await expect(dialog.getByRole("status")).toHaveText(`Added ${name}`);
  await expect(dialog.getByRole("listitem").filter({ hasText: name })).toContainText("No artwork · 0 items");
+ // A new type goes last. Moving it up swaps it with the type above it.
+ const names = async () => (await dialog.getByRole("listitem").locator("strong").allTextContents());
+ const start = await names(); expect(start.at(-1)).toBe(name);
+ await expect(dialog.getByRole("button", { name: `Move ${name} down`, exact: true })).toBeDisabled();
+ await dialog.getByRole("button", { name: `Move ${name} up`, exact: true }).click();
+ await expect(dialog.getByRole("status")).toHaveText(`Moved ${name} up`);
+ expect(await names()).toEqual([...start.slice(0, -2), name, start.at(-2)]);
+ await dialog.getByRole("button", { name: `Move ${name} down`, exact: true }).click();
+ await expect(dialog.getByRole("status")).toHaveText(`Moved ${name} down`);
+ expect(await names()).toEqual(start);
  await page.screenshot({ path: info.outputPath("merch-types.png"), fullPage: true });
  await dialog.getByRole("button", { name: "Done", exact: true }).click();
  await page.getByRole("button", { name: "+ Add merchandise", exact: true }).click();

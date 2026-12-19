@@ -24,6 +24,11 @@ export function MerchTypesDialog({ types, csrfToken, onClose, onChanged }: { typ
    await onChanged(); setEditing(null); setMessage(target === "new" ? `Added ${input.name.trim()}` : `Saved ${input.name.trim()}`);
   });
  }
+ function move(index: number, offset: -1 | 1) {
+  const order = types.map(t => t.id), [type] = order.splice(index, 1); order.splice(index + offset, 0, type);
+  const name = types[index].name;
+  void run(async () => { await catalogRequest<MerchTypeView[]>(csrfToken, "/api/admin/merch-types/order", "PUT", { typeIds: order }); await onChanged(); setMessage(`Moved ${name} ${offset < 0 ? "up" : "down"}`); });
+ }
  function remove(type: MerchTypeView) {
   void run(async () => { await catalogRequest(csrfToken, `/api/admin/merch-types/${type.id}`, "DELETE", { expectedVersion: type.version }); await onChanged(); setConfirm(null); setMessage(`Deleted ${type.name}`); });
  }
@@ -39,8 +44,8 @@ export function MerchTypesDialog({ types, csrfToken, onClose, onChanged }: { typ
   <div className="dialog-actions"><button className="primary" type="submit" disabled={busy}>{busy ? "Saving…" : editing === "new" ? "Add type" : "Save type"}</button><button className="secondary" type="button" disabled={busy} onClick={() => { setEditing(null); setError(null); }}>Back to types</button></div>
  </form></Modal>;
  return <Modal title="Merchandise types" onClose={onClose} busy={busy}>
-  <p>Types apply to every season. Each merchandise item belongs to one type. Personalization is set on each item.</p>
-  <ul className="merch-type-list">{types.map(type => <li key={type.id}><div><strong>{type.name}</strong><small>{artworkSummary(type)} · {countLabel(type.styleCount)}</small></div><button className="secondary" disabled={busy} onClick={() => open(type)}>Edit</button><button className="text-button" disabled={busy || type.styleCount > 0 || types.length <= 1} title={type.styleCount > 0 ? "Merchandise uses this type" : undefined} onClick={() => { setConfirm(type); setError(null); }}>Delete</button></li>)}</ul>
+  <p>Types apply to every season. Each merchandise item belongs to one type. Personalization is set on each item. The shop shows its type tabs in this order.</p>
+  <ul className="merch-type-list">{types.map((type, index) => <li key={type.id}><div className="merch-type-order"><button className="secondary" disabled={busy || index === 0} aria-label={`Move ${type.name} up`} title="Move up" onClick={() => move(index, -1)}>↑</button><button className="secondary" disabled={busy || index === types.length - 1} aria-label={`Move ${type.name} down`} title="Move down" onClick={() => move(index, 1)}>↓</button></div><div><strong>{type.name}</strong><small>{artworkSummary(type)} · {countLabel(type.styleCount)}</small></div><button className="secondary" disabled={busy} onClick={() => open(type)}>Edit</button><button className="text-button" disabled={busy || type.styleCount > 0 || types.length <= 1} title={type.styleCount > 0 ? "Merchandise uses this type" : undefined} onClick={() => { setConfirm(type); setError(null); }}>Delete</button></li>)}</ul>
   <ErrorMessage error={error} />{message && <p role="status" className="saved-message">{message}</p>}
   <div className="dialog-actions"><button className="primary" disabled={busy} onClick={() => open("new")}>+ Add type</button><button className="secondary" disabled={busy} onClick={onClose}>Done</button></div>
  </Modal>;
