@@ -20,8 +20,21 @@ FROM dependencies AS production-dependencies
 # client uses @prisma/client/runtime; only the maintenance image needs the CLI.
 RUN npm prune --omit=dev --omit=peer && rm -rf node_modules/prisma node_modules/.bin/prisma
 
+# The maintenance image needs only Prisma's CLI, better-sqlite3, @next/env and
+# Python (backup.py runs in it), plus OpenSSL (via ca-certificates) so Prisma
+# finds its schema engine. Production pruning keeps Prisma, which the
+# lockfile marks devOptional; Next, React and Sharp are web-only and removed.
+# Leaving out the compilers and test tooling keeps the release archive small.
+FROM dependencies AS migration-dependencies
+RUN npm prune --omit=dev \
+  && rm -rf node_modules/next node_modules/@next/swc-* node_modules/sharp node_modules/@img node_modules/react node_modules/react-dom \
+  && test -f node_modules/prisma/build/index.js && test -d node_modules/better-sqlite3/build && test -d node_modules/@next/env
+
 # Invoke this target only for private migration jobs, never as the web server.
-FROM dependencies AS migration
+FROM base AS migration
+RUN apt-get update && apt-get install -y --no-install-recommends python3 ca-certificates && rm -rf /var/lib/apt/lists/*
+COPY --chown=10001:10001 package.json ./
+COPY --from=migration-dependencies --chown=10001:10001 /app/node_modules ./node_modules
 COPY --chown=10001:10001 prisma.config.ts ./
 COPY --chown=10001:10001 prisma ./prisma
 COPY --chown=10001:10001 scripts/migrate.mjs scripts/cleanup-assets.mjs ./scripts/
