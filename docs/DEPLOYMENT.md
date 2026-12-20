@@ -44,6 +44,20 @@ Release-specific steps after deployment:
 
 After this release, publishing a **new** season needs a front product photo for every color (and a back photo when a design has back artwork). Seasons that are already published are not affected, and colors without a photo show “No product photo” instead of a sample shape. Upload the photos in each color's row in Manage merchandise before publishing.
 
+### Friendly "updating" page during a deploy
+
+A deploy stops the app for a minute or more (backup, image load, migration, startup). `deploy/Caddyfile.example` routes the site through Caddy on `127.0.0.1:8081`, and while the app is stopped Caddy answers with a friendly "SFBB Merch is updating" page (503, `Retry-After: 30`, `no-store`) instead of an error. The page reloads itself every 20 seconds, so visitors land back in the shop once the new release is healthy; their bag (kept in the browser) and sign-in are not lost. Requests to `/api/*` get a JSON 503 in the app's usual error shape. The page only appears when Caddy cannot reach the app (502, 503 or 504); the app's own errors and 404s pass through unchanged.
+
+The page only shows if Cloudflare sends traffic to Caddy rather than straight to the app. The deploy scripts never change Caddy or the tunnel, so set this up once by hand:
+
+1. On the Pi, run `caddy version` and confirm it is 2.7 or later (the page is written as a Caddyfile heredoc).
+2. Add the whole `http://:8081 { ... }` block from `deploy/Caddyfile.example` to `/etc/caddy/Caddyfile`, next to the existing sites. Leave the personal site's `:8080` block as it is.
+3. Check and reload: `sudo caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile`, then `sudo systemctl reload caddy`. A reload keeps both sites up. Then `curl -I http://127.0.0.1:8081/api/health` should return 200.
+4. In Cloudflare Zero Trust, open Networks → Tunnels → the tunnel → Public Hostname (or "Published application routes"), edit `sfbb.holtzman.io`, and change its Service from `http://localhost:3000` to `http://localhost:8081`. Do this last, so the tunnel only moves once Caddy is answering.
+5. Open https://sfbb.holtzman.io and sign in to confirm the site works through Caddy. During the next deploy, open the shop while the "Deploying on the Pi" step runs: you should see the updating page instead of Cloudflare's 502.
+
+To undo it, change the tunnel's Service back to `http://localhost:3000`. To change the wording or colors, edit the block in the live Caddyfile and validate and reload again; no app deploy is needed.
+
 ## Overview
 
 Stage 11 packages releases for the Raspberry Pi 5 (8 GB, 64-bit OS, microSD). Caddy and Cloudflare Tunnel keep running on the Pi's OS. The app is one Linux ARM64 Node 24 container, SQLite and uploaded images live together in `/srv/sfbb-merch/data`, and source lives on GitHub. Builds and transfers are manual; no registry, CI, paid service, or scheduled deployment is required. Nothing in this stage has changed the Pi, Caddy, tunnel, or live domain.
@@ -111,7 +125,7 @@ The health endpoint checks process liveness, not storage integrity. Migration va
 
 ## Existing Caddy and Cloudflare Tunnel
 
-`deploy/Caddyfile.example` is an **additive reference**, never an installer. Before applying anything, inspect the existing Caddyfile/site, service environment, listen address, TLS policy, and cloudflared ingress route. Preserve the existing tunnel-to-Caddy route and certificate choices. The tunnel must route to existing Caddy, which reverse proxies to `127.0.0.1:3000`; do not route a publicly exposed Docker listener or replace the tunnel configuration. The app's only published port is `127.0.0.1:3000:3000`.
+`deploy/Caddyfile.example` is an **additive reference**, never an installer. Before applying anything, inspect the existing Caddyfile/site, service environment, listen address, TLS policy, and cloudflared ingress route. The tunnel routes `sfbb.holtzman.io` to Caddy's loopback-only `http://localhost:8081` listener, which reverse proxies to `127.0.0.1:3000` (see the updating-page steps above); do not route a publicly exposed Docker listener or replace the tunnel configuration. Cloudflare terminates HTTPS, so the SFBB listener needs no certificate. The app's only published port is `127.0.0.1:3000:3000`.
 
 Merge the reverse-proxy stanza into the actual site. Adapt the site address/TLS settings to the existing deployment; blindly adding a hostname block may change automatic HTTPS behavior. Use `caddy validate --config <actual-config>` before a deliberate Caddy reload. No Caddy command runs from release scripts. See Caddy's [reverse proxy documentation](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy).
 
