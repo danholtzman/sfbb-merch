@@ -44,12 +44,17 @@ CMD ["node", "scripts/migrate.mjs"]
 
 FROM base AS runtime
 ENV NODE_ENV=production PORT=3000 HOSTNAME=0.0.0.0
-COPY --from=build --chown=10001:10001 /app/.next/standalone ./
-COPY --from=build --chown=10001:10001 /app/.next/static ./.next/static
-COPY --from=build --chown=10001:10001 /app/public ./public
+# Layers are ordered from least to most often changed. A release that only
+# changes app code reuses the node_modules and Prisma client layers, so the Pi
+# already has them and only the small layers below them are new.
 # Native modules are rebuilt for Linux; migration CLI stays in the separate migration target.
 COPY --from=production-dependencies --chown=10001:10001 /app/node_modules ./node_modules
 COPY --from=build --chown=10001:10001 /app/src/generated/prisma ./src/generated/prisma
+# The standalone server's traced node_modules are a subset of the same install,
+# so copying it on top changes no file the dependency layer already holds.
+COPY --from=build --chown=10001:10001 /app/.next/standalone ./
+COPY --from=build --chown=10001:10001 /app/public ./public
+COPY --from=build --chown=10001:10001 /app/.next/static ./.next/static
 USER 10001:10001
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s CMD node -e "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"

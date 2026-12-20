@@ -10,7 +10,11 @@ sfbb_need python3; sfbb_need docker
 sfbb_init
 export SFBB_RELEASE_TAG=$2
 sfbb_manifest="$1.manifest.json"
+# Print how long each part takes, so slow steps on the Pi are easy to spot.
+sfbb_mark_start=$SECONDS
+sfbb_mark() { printf 'sfbb: %s took %ss.\n' "$1" $((SECONDS - sfbb_mark_start)); sfbb_mark_start=$SECONDS; }
 python3 "$sfbb_scripts/lib/release.py" verify "$1" "$2"
+sfbb_mark 'Checking the archive checksum'
 [[ -x "$SFBB_ROOT/scripts/backup.sh" ]] || sfbb_die 'Install and verify Stage 12 backup scripts before deployment.'
 [[ -f "$SFBB_ROOT/deploy/compose.yaml" && -d "$SFBB_ROOT/data" ]] || sfbb_die 'Install deployment files and prepare the private data directory first.'
 sfbb_private_env
@@ -43,22 +47,30 @@ sfbb_load() {
 if [[ "$sfbb_load_later" == 0 ]]; then
   printf 'Loading release %s while the current release keeps serving...\n' "$2"
   sfbb_load "$1"
+  sfbb_mark 'Loading the images (site still up)'
 fi
 # Stop before taking the backup so no write can slip between backup and migration.
 # Stage 12 backup detects an already stopped app and leaves it stopped.
+sfbb_down_start=$SECONDS
 sfbb_compose stop app
+sfbb_mark 'Stopping the app'
 SFBB_OPERATION_LOCK_HELD=1 "$SFBB_ROOT/scripts/backup.sh" "$SFBB_ROOT/backups"
+sfbb_mark 'Backing up the data'
 if [[ "$sfbb_load_later" == 1 ]]; then
   printf 'Loading release %s...\n' "$2"
   sfbb_load "$1"
+  sfbb_mark 'Loading the images'
 fi
 if ! sfbb_compose run --rm --no-deps migrate; then
   sfbb_die 'Migration failed; app remains stopped. Retain the backup and previous release. Follow BACKUP-RESTORE.md; never start an older image against the changed database.'
 fi
+sfbb_mark 'Migrating the database'
 if ! sfbb_compose up -d --no-deps --wait --wait-timeout 90 app; then
   sfbb_compose stop app || true
   sfbb_die 'Health check failed; app is stopped. Inspect private container logs and follow BACKUP-RESTORE.md. No automatic rollback was attempted.'
 fi
+sfbb_mark 'Starting the app and waiting for health'
+printf 'sfbb: The site was down for %ss.\n' $((SECONDS - sfbb_down_start))
 cp "$sfbb_manifest" "$SFBB_ROOT/active-release.json.pending"
 mv "$SFBB_ROOT/active-release.json.pending" "$SFBB_ROOT/active-release.json"
 printf 'Release %s is healthy on the loopback listener. Complete the HTTPS domain acceptance checks.\n' "$2"

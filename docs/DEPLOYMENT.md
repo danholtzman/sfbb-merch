@@ -21,6 +21,8 @@ It does every step of a manual update, in order, and stops at the first problem:
 7. Prints the active release and the health check, and lists any database migrations this release adds so you can check the release-specific steps below.
 8. Cleans up: runs `scripts/cleanup.sh --apply` on the Pi (see below), and on the Mac removes old builds in `releases/` and their images, keeping this one and the 2 newest others. A cleanup problem only prints a warning, because the new release is already live.
 
+Each step prints how long it took, and the run ends with a list of step timings. The Pi step also prints its own parts (checksum, image load, stop, backup, migration, startup) and how long the site was down.
+
 The manual commands it replaces are in [Build on the Mac](#build-on-the-mac) and [Deploy on the Pi](#deploy-on-the-pi-after-stage-12-and-approval).
 
 ### Free space on the Pi
@@ -94,7 +96,7 @@ release_tag=$(git rev-parse --short=12 HEAD)
 scripts/build-release.sh "$release_tag"
 ```
 
-Default output: `releases/<tag>/sfbb-merch-<tag>.tar`, `.tar.sha256`, and `.tar.manifest.json` (ignored by Git). `RELEASE_OUTPUT_DIR` can select another **new** output directory. Each target is built with `docker buildx build --platform linux/arm64 --load`, tagged `sfbb-merch:<tag>` and `sfbb-merch-migrate:<tag>`, and labelled with the full source commit. Docker save includes the matching pair in one archive. Migration tooling stays in the maintenance image; the web runtime omits Prisma CLI and test/lint tooling. The maintenance image holds only what migrations and backups need (Prisma CLI, better-sqlite3, `@next/env`, Python and OpenSSL), not the compilers, Next.js or test tooling, which keeps the release archive small.
+Default output: `releases/<tag>/sfbb-merch-<tag>.tar`, `.tar.sha256`, and `.tar.manifest.json` (ignored by Git). `RELEASE_OUTPUT_DIR` can select another **new** output directory. Each target is built with `docker buildx build --platform linux/arm64 --load`, tagged `sfbb-merch:<tag>` and `sfbb-merch-migrate:<tag>`, and labelled with the full source commit. Docker save includes the matching pair in one archive. The web image adds its layers from least to most often changed (production `node_modules`, the Prisma client, then the standalone server, `public/` and static files), so a release that changes only app code reuses the large dependency layer the Pi already has. Migration tooling stays in the maintenance image; the web runtime omits Prisma CLI and test/lint tooling. The maintenance image holds only what migrations and backups need (Prisma CLI, better-sqlite3, `@next/env`, Python and OpenSSL), not the compilers, Next.js or test tooling, which keeps the release archive small.
 
 The manifest records format version, commit/tag, Linux ARM64 platform, actual Node 24 version, both image names/content IDs, archive SHA-256 and schema migration directory names. Verification streams the archive checksum and compares loaded image IDs, platform, and commit labels. SHA-256 detects accidental corruption; it is not a signature. Transfer the archive, checksum, and manifest together through your trusted SSH connection.
 
