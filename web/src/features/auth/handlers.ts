@@ -4,7 +4,7 @@ import { runtimeAuth } from "./service";
 import { readSessionCookie, sessionCookie } from "./cookies";
 import { AppError } from "../../domain/errors";
 import { readConfig, type AppConfig } from "../../server/config";
-import { assertSameOrigin, createAuthorization, trustedClientAddress, type Authorization } from "../../server/authorization";
+import { assertSameOrigin, createAuthorization, type Authorization } from "../../server/authorization";
 import { apiResponse, jsonData, readSmallJson } from "../../server/http";
 
 const loginInput = z.strictObject({ username: z.string().min(1).max(128), password: z.string().min(1).max(1024) });
@@ -13,7 +13,7 @@ export function createAuthHandlers({ auth, authorization, config, now = () => ne
     assertSameOrigin(request, config);
     const input = loginInput.safeParse(await readSmallJson(request));
     if (!input.success) throw new AppError("INVALID_INPUT", 422, "Enter a username and password.");
-    const session = await auth.signIn(input.data.username, input.data.password, now(), trustedClientAddress(request, config));
+    const session = await auth.signIn(input.data.username, input.data.password, now());
     return jsonData({ role: session.actor.role, csrfToken: session.csrfToken, redirect: session.actor.role === "admin" ? "/admin" : "/shop" }, { "Set-Cookie": sessionCookie(config, session.token) });
   });
   const session = (request: Request) => apiResponse(async () => {
