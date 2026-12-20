@@ -35,7 +35,7 @@ For conflicts, apply the latest decisions recorded here. The mockup's current CS
 - Mobile member ordering and Find my order; no mobile admin dashboard.
 - Custom shirt styles, colors, sizes, prices, blank photos, and designs whose front/back artwork comes from a shared artwork gallery.
 - Front/back composites and per-style placement editing.
-- Admin order editing, cancellation, restoration, and progress management.
+- Admin order editing, cancellation, restoration, permanent deletion, and progress management.
 - Billing, fulfillment by customer/product, delivery by item/artwork, and T-shirt ordering CSV exports.
 - Durable server storage, persistent uploads, and self-hosted operation.
 

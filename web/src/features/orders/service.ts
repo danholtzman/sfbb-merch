@@ -144,6 +144,16 @@ export function createOrderService(client: PrismaClient = db, options: { generat
     return toOrderView(await tx.order.findUniqueOrThrow({ where: { id }, include }));
    }, client);
   },
+  async deleteOrder(ctx: RequestContext, id: string, version: number): Promise<{ id: string }> {
+   admin(ctx); parseOrder(idSchema, id); parseOrder(versionSchema, version);
+   return withTransaction(async tx => { const now = clock(ctx); await session(tx, ctx, now); const order = await findOrder(tx, ctx, id, version);
+    // Keep checkout replay records so a retried submit cannot recreate the deleted order; they expire with their session.
+    await tx.idempotencyRecord.updateMany({ where: { orderId: order.id }, data: { orderId: null } });
+    await tx.orderLine.deleteMany({ where: { orderId: order.id } });
+    assertVersionWrite((await tx.order.deleteMany({ where: { id: order.id, version } })).count);
+    return { id: order.id };
+   }, client);
+  },
   async listOrders(ctx: RequestContext, seasonId: string, search = ""): Promise<OrderView[]> {
    admin(ctx); parseOrder(idSchema, seasonId); if (search.length > 128) throw new AppError("INVALID_INPUT", 422, "Search is too long.");
    return withTransaction(async tx => { await session(tx, ctx, clock(ctx)); const rows = await tx.order.findMany({ where: { seasonId }, orderBy: [{ fullName: "asc" }, { code: "asc" }], include }); const needle = search.normalize("NFKC").trim().toLowerCase(); return rows.filter(o => o.fullName.normalize("NFKC").toLowerCase().includes(needle) || o.code.toLowerCase().includes(needle)).map(toOrderView); }, client);
@@ -157,4 +167,5 @@ export const editMemberOrder = (ctx: RequestContext, code: string, version: numb
 export const editAdminOrder = (ctx: RequestContext, id: string, version: number, input: AdminEditInput) => runtimeOrders().editAdminOrder(ctx, id, version, input);
 export const cancelOrder = (ctx: RequestContext, key: string, version: number) => runtimeOrders().cancelOrder(ctx, key, version);
 export const restoreOrder = (ctx: RequestContext, key: string, version: number) => runtimeOrders().restoreOrder(ctx, key, version);
+export const deleteOrder = (ctx: RequestContext, id: string, version: number) => runtimeOrders().deleteOrder(ctx, id, version);
 export const setOrderProgress = (ctx: RequestContext, id: string, version: number, progress: Progress) => runtimeOrders().setOrderProgress(ctx, id, version, progress);
