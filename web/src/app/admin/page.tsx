@@ -11,7 +11,7 @@ export default async function AdminPage() {
   const now = new Date();
   await initializeDatabase(db, now);
   const seasons = await createSeasonService().listSeasons({ actor: session.actor, now });
-  return <BagProvider sessionId={session.actor.sessionId} csrfToken={session.csrfToken}><Header role={session.actor.role} csrfToken={session.csrfToken} active="admin" /><main className="app-content">
+  return <BagProvider sessionId={session.actor.sessionId} csrfToken={session.csrfToken}><Header role={session.actor.role} csrfToken={session.csrfToken} active="admin" /><main className="app-content admin-content">
     <AdminSeasons initial={seasons} csrfToken={session.csrfToken} today={bandDate(now)} now={now.toISOString()} />
   </main></BagProvider>;
 }

@@ -15,10 +15,15 @@ function clearSeasonWork() {
   }
   window.dispatchEvent(new Event("sfbb:season-change"));
 }
+type AdminTab = "orders" | "merchandise" | "seasons" | "artwork" | "notifications";
+// Orders and Merchandise belong to the selected season; the rest apply across every season.
+const SEASON_TABS = ["orders", "merchandise"] as const;
+const SITE_TABS = ["seasons", "artwork", "notifications"] as const;
+const TAB_LABELS: Record<AdminTab, string> = { orders: "Orders", merchandise: "Merchandise", seasons: "Seasons", artwork: "Artwork", notifications: "Notifications" };
 export function AdminSeasons({ initial, csrfToken, today, now }: { initial: SeasonSummary[]; csrfToken: string; today: string; now: string }) {
   const [seasons, setSeasons] = useState(initial);
   const [selectedId, setSelectedId] = useState(preferredSeason(initial, new Date(now))?.id ?? "");
-  const [tab, setTab] = useState<"orders" | "merchandise" | "seasons" | "artwork" | "notifications">("orders");
+  const [tab, setTab] = useState<AdminTab>("orders");
   const [dialog, setDialog] = useState<{ season: SeasonSummary | null } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<SeasonError | null>(null);
@@ -49,12 +54,28 @@ export function AdminSeasons({ initial, csrfToken, today, now }: { initial: Seas
     try { await request(`/api/admin/seasons/${season.id}/publish`, "POST", { expectedVersion: season.version }); await refresh(); }
     catch (e) { setError(e as SeasonError); } finally { setBusy(false); }
   }
+  const seasonTab = tab === "orders" || tab === "merchandise";
+  const navButton = (t: AdminTab) => <button key={t} type="button" role="tab" id={`tab-${t}`} aria-controls={`panel-${t}`} aria-selected={tab === t} onClick={() => { setTab(t); setError(null); }}>{TAB_LABELS[t]}</button>;
   return <section className="admin-dashboard"><h1>Merchandise admin</h1>
-    {(tab === "orders" || tab === "merchandise") && selected && <div className="season-context" data-testid="season-context"><div><span className="eyebrow">Selected season</span><h2>{selected.name}</h2><p>{seasonDates(selected)}</p></div><div className="season-switch"><label>Switch season<select value={selectedId} onChange={e => select(e.target.value)}>{seasons.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label><span className={seasonStatusClass(selected.status)}>{selected.status}</span></div></div>}
-    <div role="tablist" aria-label="Administration" className="admin-tabs">{(["orders", "merchandise", "seasons", "artwork", "notifications"] as const).map(t => <button key={t} role="tab" id={`tab-${t}`} aria-controls={`panel-${t}`} aria-selected={tab === t} onClick={() => { setTab(t); setError(null); }}>{t[0].toUpperCase() + t.slice(1)}</button>)}</div>
-    <ErrorMessage error={error} />
-    <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
-      {tab === "notifications" ? <NotificationSettings csrfToken={csrfToken} /> : tab === "artwork" ? <ArtworkGallery csrfToken={csrfToken} seasons={seasons} /> : tab === "seasons" ? <SeasonList seasons={seasons} onNew={() => setDialog({ season: null })} onManage={season => { select(season.id); setDialog({ season }); }} onPublish={s => void publish(s)} busy={busy} /> : tab === "merchandise" && selected ? <StyleList key={selected.id} seasonId={selected.id} csrfToken={csrfToken} onCatalogChanged={refresh} /> : <AdminOrders key={selected?.id ?? "empty"} season={selected!} csrfToken={csrfToken} onOrdersChanged={refresh} />}
+    <div className="admin-layout">
+      <nav className="admin-nav" aria-label="Administration">
+        <div className="admin-nav-group">
+          <span className="admin-nav-label" id="admin-nav-season">This season</span>
+          {selected ? <div className="season-context" data-testid="season-context"><select aria-label="Switch season" value={selectedId} onChange={e => select(e.target.value)}>{seasons.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select><div className="season-context-meta"><span className={seasonStatusClass(selected.status)}>{selected.status}</span><small>{seasonDates(selected)}</small></div></div> : <p className="season-context-empty">No seasons yet. Create one under Seasons.</p>}
+          <div role="tablist" aria-labelledby="admin-nav-season" className="admin-tabs">{SEASON_TABS.map(navButton)}</div>
+        </div>
+        <div className="admin-nav-group">
+          <span className="admin-nav-label" id="admin-nav-all">All seasons</span>
+          <div role="tablist" aria-labelledby="admin-nav-all" className="admin-tabs">{SITE_TABS.map(navButton)}</div>
+        </div>
+      </nav>
+      <div className="admin-main">
+        {seasonTab && selected && <div className="admin-main-heading"><h2>{TAB_LABELS[tab]}</h2><p>{selected.name} · {seasonDates(selected)}</p></div>}
+        <ErrorMessage error={error} />
+        <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
+          {tab === "notifications" ? <NotificationSettings csrfToken={csrfToken} /> : tab === "artwork" ? <ArtworkGallery csrfToken={csrfToken} seasons={seasons} /> : tab === "seasons" ? <SeasonList seasons={seasons} onNew={() => setDialog({ season: null })} onManage={season => { select(season.id); setDialog({ season }); }} onPublish={s => void publish(s)} busy={busy} /> : tab === "merchandise" && selected ? <StyleList key={selected.id} seasonId={selected.id} csrfToken={csrfToken} onCatalogChanged={refresh} /> : <AdminOrders key={selected?.id ?? "empty"} season={selected!} csrfToken={csrfToken} onOrdersChanged={refresh} />}
+        </div>
+      </div>
     </div>
     {dialog && <SeasonDialog key={dialog.season?.id ?? "new"} season={dialog.season} seasons={seasons} today={today} onClose={() => setDialog(null)} onSubmit={save} onDelete={remove} />}
   </section>;
