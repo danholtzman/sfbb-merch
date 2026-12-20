@@ -25,21 +25,16 @@ test("shared member login, Show/Hide and server logout", async ({ page, context 
   expect(stale.status()).toBe(401);
 });
 
-test("admin desktop access and mobile member experience", async ({ page, isMobile }) => {
+test("admin reaches the dashboard on desktop and phone", async ({ page }) => {
   await page.goto("/login");
   await page.getByLabel("Username", { exact: true }).fill("admin");
   await page.getByLabel("Password", { exact: true }).fill(credentials.adminPassword);
   await page.getByRole("button", { name: /Sign in/ }).click();
   await expect(page).toHaveURL(/\/admin$/);
-  if (isMobile) {
-    await expect(page.getByRole("heading", { name: "Season shop" })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Admin", exact: true })).not.toBeVisible();
-    await expect(page.getByRole("heading", { name: "Merchandise admin" })).not.toBeVisible();
-  } else {
-    await expect(page.getByRole("heading", { name: "Merchandise admin" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Member orders", exact: true })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Admin", exact: true })).toHaveCount(1);
-  }
+  await expect(page.getByRole("heading", { name: "Merchandise admin" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Member orders", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Admin", exact: true })).toHaveCount(1);
+  await expect(page.getByRole("link", { name: "Admin", exact: true })).toBeVisible();
   expect((await page.request.get("/api/admin/session")).status()).toBe(200);
 });
 

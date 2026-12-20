@@ -49,7 +49,7 @@ export function AdminSeasons({ initial, csrfToken, today, now }: { initial: Seas
     try { await request(`/api/admin/seasons/${season.id}/publish`, "POST", { expectedVersion: season.version }); await refresh(); }
     catch (e) { setError(e as SeasonError); } finally { setBusy(false); }
   }
-  return <section className="desktop-only admin-dashboard"><h1>Merchandise admin</h1>
+  return <section className="admin-dashboard"><h1>Merchandise admin</h1>
     {(tab === "orders" || tab === "merchandise") && selected && <div className="season-context" data-testid="season-context"><div><span className="eyebrow">Selected season</span><h2>{selected.name}</h2><p>{seasonDates(selected)}</p></div><div className="season-switch"><label>Switch season<select value={selectedId} onChange={e => select(e.target.value)}>{seasons.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label><span className={seasonStatusClass(selected.status)}>{selected.status}</span></div></div>}
     <div role="tablist" aria-label="Administration" className="admin-tabs">{(["orders", "merchandise", "seasons", "artwork", "notifications"] as const).map(t => <button key={t} role="tab" id={`tab-${t}`} aria-controls={`panel-${t}`} aria-selected={tab === t} onClick={() => { setTab(t); setError(null); }}>{t[0].toUpperCase() + t.slice(1)}</button>)}</div>
     <ErrorMessage error={error} />

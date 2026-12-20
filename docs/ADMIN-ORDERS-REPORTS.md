@@ -1,6 +1,6 @@
 # Admin orders and CSV reports (Stage 9)
 
-The desktop Orders tab uses the selected-season banner. It shows every order in that season, one combined Status column, and server-backed details/editor dialogs. The mobile admin session continues to show the member shop; this dashboard is not a mobile administration flow.
+The Orders tab uses the selected-season banner. It shows every order in that season, one combined Status column, and server-backed details/editor dialogs. On phones each order row is shown as a card with its status and View button.
 
 ## Dashboard and mutations
 

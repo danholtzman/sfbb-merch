@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { randomUUID } from "node:crypto";
 import { memberFixture, memberLogin, addShirt } from "./member-setup";
 import credentials from "../fixtures/credentials.json" with { type: "json" };
 test.describe("responsive member controls", { tag: "@member-ui" }, () => {
@@ -12,7 +13,21 @@ test.describe("responsive member controls", { tag: "@member-ui" }, () => {
   await page.screenshot({ path: info.outputPath(`bag-${width}.png`) }); await page.getByRole("button", { name: "Continue to checkout" }).click(); await page.getByLabel("Full name", { exact: true }).fill("Mobile Member"); await page.getByRole("button", { name: "Place order" }).click(); await expect(page.getByTestId("order-code")).toBeVisible(); const code = await page.getByTestId("order-code").innerText();
   await page.screenshot({ path: info.outputPath(`confirmation-${width}.png`) }); await page.getByRole("button", { name: "Return to shop" }).click(); await page.getByRole("link", { name: "Find my order" }).click(); await page.getByLabel("Order code", { exact: true }).fill(code); await page.getByRole("button", { name: "Look up order" }).click(); await expect(page.getByRole("dialog", { name: "Mobile Member’s order" })).toBeVisible(); expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
  });
- test("admin sign-in on phone provides the live member shop", async ({ page, request, isMobile }) => {
-  test.skip(!isMobile, "Phone only"); await memberFixture(request); await page.goto("/login"); await page.getByLabel("Username", { exact: true }).fill("admin"); await page.getByLabel("Password", { exact: true }).fill(credentials.adminPassword); await page.getByRole("button", { name: /Sign in/ }).click(); await expect(page).toHaveURL(/\/admin$/); await expect(page.getByRole("article")).toBeVisible(); await expect(page.getByRole("link", { name: "Admin", exact: true })).not.toBeVisible(); await addShirt(page); await page.getByRole("button", { name: /Bag 1/ }).click(); await expect(page.getByRole("dialog", { name: "Your bag" })).toBeVisible();
+ test("admin on a phone gets the full dashboard that fits the screen, and can still shop", async ({ page, request, isMobile }, info) => {
+  test.skip(!isMobile, "Phone only"); const fixture = await memberFixture(request);
+  const line = { styleId: fixture.style.id, designId: fixture.set.id, colorId: fixture.style.colors[0].id, sizeId: fixture.style.sizes[0].id, quantity: 2 };
+  expect((await request.post("/api/orders", { headers: { ...fixture.headers, "Idempotency-Key": randomUUID() }, data: { seasonId: fixture.season.id, fullName: "Phone Member", note: "", lines: [line] } })).status()).toBe(200);
+  await page.goto("/login"); await page.getByLabel("Username", { exact: true }).fill("admin"); await page.getByLabel("Password", { exact: true }).fill(credentials.adminPassword); await page.getByRole("button", { name: /Sign in/ }).click(); await expect(page).toHaveURL(/\/admin$/);
+  await expect(page.getByRole("heading", { name: "Merchandise admin" })).toBeVisible(); await expect(page.getByRole("link", { name: "Admin", exact: true })).toBeVisible();
+  const width = page.viewportSize()!.width;
+  await page.getByLabel("Switch season").selectOption({ label: fixture.season.name });
+  const order = page.getByRole("row").filter({ hasText: "Phone Member" }); await expect(order).toBeVisible();
+  for (const tab of ["Orders", "Merchandise", "Seasons", "Artwork", "Notifications"]) {
+   await page.getByRole("tab", { name: tab }).click(); await expect(page.getByRole("tab", { name: tab })).toHaveAttribute("aria-selected", "true");
+   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width); await page.screenshot({ path: info.outputPath(`admin-${tab.toLowerCase()}.png`), fullPage: true });
+  }
+  await page.getByRole("tab", { name: "Orders" }).click(); await order.getByRole("button", { name: "View ↗", exact: true }).click(); await expect(page.getByRole("dialog")).toBeVisible();
+  const dialog = (await page.getByRole("dialog").boundingBox())!; expect(dialog.x).toBeGreaterThanOrEqual(0); expect(dialog.x + dialog.width).toBeLessThanOrEqual(width);
+  await page.keyboard.press("Escape"); await page.getByRole("link", { name: "Season shop" }).click(); await expect(page).toHaveURL(/\/shop$/); await addShirt(page); await page.getByRole("button", { name: /Bag 1/ }).click(); await expect(page.getByRole("dialog", { name: "Your bag" })).toBeVisible();
  });
 });

@@ -31,8 +31,8 @@ For conflicts, apply the latest decisions recorded here. The mockup's current CS
 - Season-specific merchandise and ordering windows.
 - Cart, quantity inputs, checkout, order confirmation code, and order lookup.
 - Member order management within the permitted window and progress state.
-- Desktop administration through Orders, Merchandise, and Seasons tabs.
-- Mobile member ordering and Find my order; no mobile admin dashboard.
+- Administration through Orders, Merchandise, Seasons, Artwork, and Notifications tabs on desktop and phone.
+- Mobile member ordering and Find my order.
 - Custom shirt styles, colors, sizes, prices, blank photos, and designs whose front/back artwork comes from a shared artwork gallery.
 - Front/back composites and per-style placement editing.
 - Admin order editing, cancellation, restoration, permanent deletion, and progress management.
@@ -45,7 +45,6 @@ For conflicts, apply the latest decisions recorded here. The mockup's current CS
 - Individual member accounts, sign-up, personal passwords, profiles, or password reset flows.
 - Required paid services, externally hosted databases, or commercial email providers.
 - Storing email addresses with member orders.
-- Mobile administration.
 
 Checkout may offer an optional confirmation email when the configured email service is enabled. Display “Email addresses are not stored.” under the field. Use the address only for that confirmation request; do not persist it with orders, browser cart data, or CSV exports. Successful checkout must never depend on email delivery. Always show the order code.
 
@@ -59,7 +58,7 @@ After signing in with the shared member credential, the user can view the live c
 
 After signing in with the shared admin credential, the user can administer all seasons, merchandise, assets, orders, and exports, as well as use the member shop.
 
-The desktop header has a single Admin link for administrators. Do not add a redundant Admin role badge next to it. Member sessions must not show admin navigation. On mobile, hide the admin link/dashboard for both roles and show the member experience, including when the shared administrator is signed in.
+The header has a single Admin link for administrators on every screen size. Do not add a redundant Admin role badge next to it. Member sessions must not show admin navigation. On phones the administrator sees the same dashboard as on desktop, laid out for the narrow screen (scrolling tabs, stacked stats and exports, and order rows shown as cards), and can still reach the member shop from the header.
 
 ### Login and production enforcement
 
@@ -359,7 +358,7 @@ At widths of 600px and below, show only the member experience. Use a compact sti
 
 Mobile size, quantity, and Add controls align on the same baseline and are **46px tall**, with **14px Arial/Helvetica typography and 20px line height**. Fields use normal weight; Add uses weight 600. The design dropdown uses matching field typography. Do not apply a lower-priority mobile rule that loses to an older desktop selector.
 
-The mobile bag fills the phone viewport. Checkout, confirmation, and lookup dialogs fit within the viewport and scroll when needed. Keep input controls, totals, errors, and actions legible. Admin-session mobile rendering still opens the shop, not the dashboard. Test at the mockup's 390px content width and at narrower phone widths.
+The mobile bag fills the phone viewport. Checkout, confirmation, and lookup dialogs fit within the viewport and scroll when needed. Keep input controls, totals, errors, and actions legible. An administrator signing in on a phone opens the admin dashboard, which fits the viewport without sideways page scrolling. Test at the mockup's 390px content width and at narrower phone widths.
 
 `mobile.html` is a review wrapper, not a required production iframe architecture. Production should serve the responsive member UI directly on a phone.
 
@@ -421,7 +420,7 @@ The earlier Basic Auth architecture note predates the designed login page; recon
 ### Members and mobile
 
 - Both shared logins work without registration; members cannot access admin APIs.
-- Desktop and mobile show the same catalog/order data; mobile has no admin dashboard.
+- Desktop and mobile show the same catalog/order data, and the admin dashboard works on both.
 - Front/back previews use the correct side of one selected set.
 - A single-set shirt adds successfully without a visible set dropdown.
 - Invalid/missing size and non-integer/zero quantities show useful errors.
