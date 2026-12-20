@@ -14,7 +14,17 @@ sfbb_source=$(cd "$(dirname "$0")/.." && pwd)
 source "$sfbb_source/scripts/lib/runtime.sh"
 [[ $# -eq 0 ]] || sfbb_die 'Usage: scripts/deploy.sh (set PI_SSH_DEST or .deploy-target for the Pi).'
 sfbb_need git; sfbb_need ssh; sfbb_need scp; sfbb_need python3; sfbb_need docker
-sfbb_step() { printf '\n==> %s\n' "$*"; }
+# Each step prints how long it took, and the end of the run lists them all.
+sfbb_step_name=''; sfbb_step_start=$SECONDS; sfbb_run_start=$SECONDS; sfbb_timings=''
+sfbb_duration() { if (( $1 >= 60 )); then printf '%dm %02ds' $(($1 / 60)) $(($1 % 60)); else printf '%ds' "$1"; fi; }
+sfbb_step_done() {
+  [[ -n "$sfbb_step_name" ]] || return 0
+  sfbb_took=$(sfbb_duration $((SECONDS - sfbb_step_start)))
+  printf '    Took %s.\n' "$sfbb_took"
+  sfbb_timings+=$(printf '  %-9s %s' "$sfbb_took" "$sfbb_step_name")$'\n'
+  sfbb_step_name=''
+}
+sfbb_step() { sfbb_step_done; sfbb_step_name=$*; sfbb_step_start=$SECONDS; printf '\n==> %s\n' "$*"; }
 cd "$sfbb_source"
 
 # The Pi's SSH destination, remembered between runs.
@@ -107,7 +117,7 @@ sfbb_step 'Copying the release and deployment files to the Pi'
 scp "${sfbb_ssh_opts[@]}" "$sfbb_archive" "$sfbb_archive.sha256" "$sfbb_archive.manifest.json" "$sfbb_dest:$sfbb_root/releases/"
 scp "${sfbb_ssh_opts[@]}" -r "$sfbb_source/deploy" "$sfbb_source/scripts" "$sfbb_dest:$sfbb_root/"
 
-sfbb_step 'Deploying on the Pi: stop, back up, load, migrate, start, wait for health'
+sfbb_step 'Deploying on the Pi: load, stop, back up, migrate, start, wait for health'
 sfbb_tty=()
 [[ ! -t 0 ]] || sfbb_tty=(-t)
 ssh "${sfbb_ssh_opts[@]}" ${sfbb_tty[@]+"${sfbb_tty[@]}"} "$sfbb_dest" \
@@ -139,6 +149,8 @@ while IFS= read -r sfbb_image; do
   docker image rm "$sfbb_image" >/dev/null 2>&1 && printf 'Removed the old Mac image %s.\n' "$sfbb_image" || true
 done < <(docker image ls --format '{{.Repository}}:{{.Tag}}' 2>/dev/null | grep -E '^sfbb-merch(-migrate)?:' || true)
 
+sfbb_step_done
+printf '\nStep timings (total %s):\n%s' "$(sfbb_duration $((SECONDS - sfbb_run_start)))" "$sfbb_timings"
 printf '\nDone. Release %s is live.\n' "$sfbb_tag"
 printf 'The backup this deploy made is in %s/backups and is kept: it is the only way to undo a database migration.\n' "$sfbb_root"
 if [[ -n "$sfbb_new_migrations" ]]; then
