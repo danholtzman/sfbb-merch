@@ -44,9 +44,11 @@ All APIs return `{ data }` or `{ error: { code, message, fields? } }` with `Cach
 
 Future admin APIs must call `requireActor(request, 'admin')`; authenticated mutations must also call `authorizeMutation(request, context)`. Context roles/session IDs/time come from the server. Services must still enforce their resource ownership, window, and version rules. Do not use viewport width, request body roles, or forwarded role headers as authorization.
 
-## Login throttling and trusted addresses
+## Failed sign-ins and trusted addresses
 
-SQLite persists five failed attempts per normalized shared username and trusted client address within fifteen minutes. The sixth attempt is refused (including a correct password) until that window expires; success before the limit clears failures. Unknown usernames share an `unknown` namespace. Failures are committed before the credential error is raised, and concurrent requests use the database write coordinator so they cannot bypass the counter. Incorrect credentials always produce the same message.
+Failed sign-ins are not counted and never lock a login. Members share the single `user` login, and the app cannot tell visitors apart without a trusted proxy, so a lockout would shut every member out after one person's mistakes. Incorrect credentials always produce the same message. The shared passwords should therefore be long and random enough that guessing them is impractical.
+
+The trusted client address below is still used to throttle failed order-code lookups.
 
 Next route handlers do not expose the TCP peer. Arbitrary `X-Forwarded-For`, `CF-Connecting-IP`, posted addresses, or unauthenticated custom headers are ignored. With no configured proxy secret, all direct requests use the conservative `untrusted` address bucket.
 

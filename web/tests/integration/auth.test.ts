@@ -93,24 +93,11 @@ it("signs in both shared accounts with generic credential errors", async () => {
     await expect(auth.signIn(username, password, now)).rejects.toMatchObject({ code: "INVALID_CREDENTIALS", status: 401, message: "Username or password is incorrect. Please try again." });
   }
 });
-it("limits five failed attempts per username/address for fifteen minutes, persisting across service restart", async () => {
-  for (let i = 0; i < 5; i++) await expect(auth.signIn("user", "wrong", now, "203.0.113.1")).rejects.toMatchObject({ status: 401 });
-  const restarted = createAuthService({ client: database.client, config });
-  await expect(restarted.signIn("user", credentials.memberPassword, now, "203.0.113.1")).rejects.toMatchObject({ status: 429 });
-  expect((await restarted.signIn("admin", credentials.adminPassword, now, "203.0.113.1")).actor.role).toBe("admin");
-  expect((await restarted.signIn("user", credentials.memberPassword, now, "203.0.113.2")).actor.role).toBe("member");
-  expect((await restarted.signIn("user", credentials.memberPassword, new Date(now.getTime() + 900000), "203.0.113.1")).actor.role).toBe("member");
-});
-it("serializes concurrent failed logins so only five are evaluated", async () => {
-  const results = await Promise.allSettled(Array.from({ length: 8 }, () => auth.signIn("user", "wrong", now, "203.0.113.9")));
-  expect(results.filter(r => r.status === "rejected" && r.reason.status === 401)).toHaveLength(5);
-  expect(results.filter(r => r.status === "rejected" && r.reason.status === 429)).toHaveLength(3);
-});
-it("untrusted forwarding headers cannot evade login throttling", async () => {
-  for (let i = 0; i < 5; i++) {
-    expect((await handlers.login(request("/api/auth/login", { body: { username: "user", password: "wrong" }, headers: { "CF-Connecting-IP": `203.0.113.${i}`, "X-Forwarded-For": `203.0.113.${i}`, "X-SFBB-Client-IP": `203.0.113.${i}` } }))).status).toBe(401);
-  }
-  expect((await handlers.login(request("/api/auth/login", { body: { username: "user", password: credentials.memberPassword }, headers: { "X-SFBB-Client-IP": "203.0.113.99" } }))).status).toBe(429);
+it("never locks a login out after failed attempts", async () => {
+  for (let i = 0; i < 12; i++) await expect(auth.signIn("user", "wrong", now)).rejects.toMatchObject({ status: 401 });
+  expect((await auth.signIn("user", credentials.memberPassword, now)).actor.role).toBe("member");
+  for (let i = 0; i < 12; i++) expect((await handlers.login(request("/api/auth/login", { body: { username: "admin", password: "wrong" } }))).status).toBe(401);
+  expect((await handlers.login(request("/api/auth/login", { body: { username: "admin", password: credentials.adminPassword } }))).status).toBe(200);
 });
 it("rejects cross-origin login before creating a session", async () => {
   const response = await handlers.login(request("/api/auth/login", { body: { username: "admin", password: credentials.adminPassword }, origin: "https://evil.example" }));
@@ -139,19 +126,6 @@ it("changing the session secret invalidates existing sessions", async () => {
   expect(await rotated.getActor(session.token, now)).toBeNull();
 });
 
-it("accepts an IP header only from the configured proxy secret", async () => {
-  const secret = "test-proxy-only-secret-".repeat(4);
-  const proxyConfig = { ...config, trustedProxySecret: secret };
-  const proxyAuth = createAuthService({ client: database.client, config: proxyConfig });
-  const proxyAuthorization = createAuthorization({ auth: proxyAuth, config: proxyConfig, now: () => now });
-  const proxyHandlers = createAuthHandlers({ auth: proxyAuth, authorization: proxyAuthorization, config: proxyConfig, now: () => now });
-  const login = (address: string, suppliedSecret: string, password: string) => proxyHandlers.login(request("/api/auth/login", { body: { username: "user", password }, headers: { "X-SFBB-Client-IP": address, "X-SFBB-Proxy-Secret": suppliedSecret } }));
-  for (let i = 0; i < 5; i++) expect((await login("203.0.113.7", secret, "wrong")).status).toBe(401);
-  expect((await login("203.0.113.7", secret, credentials.memberPassword)).status).toBe(429);
-  expect((await login("203.0.113.8", secret, credentials.memberPassword)).status).toBe(200);
-  for (let i = 0; i < 5; i++) expect((await login(`203.0.113.${i}`, "forged", "wrong")).status).toBe(401);
-  expect((await login("203.0.113.99", "forged", credentials.memberPassword)).status).toBe(429);
-});
 it("rejects missing origin and forged mutation context", async () => {
   const session = await auth.signIn("user", credentials.memberPassword, now);
   const mutation = request("/api/auth/logout", { token: session.token, csrf: session.csrfToken, method: "POST" });
