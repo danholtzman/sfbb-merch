@@ -44,19 +44,6 @@ Release-specific steps after deployment:
 
 After this release, publishing a **new** season needs a front product photo for every color (and a back photo when a design has back artwork). Seasons that are already published are not affected, and colors without a photo show “No product photo” instead of a sample shape. Upload the photos in each color's row in Manage merchandise before publishing.
 
-### Friendly "updating" page during a deploy
-
-A deploy stops the app for a minute or more (backup, image load, migration, startup). Without this page, visitors see a bare error from Caddy during that time. `deploy/Caddyfile.example` has a `handle_errors` block that shows a friendly "SFBB Merch is updating" page instead. It reloads itself every 20 seconds, so visitors land back in the shop once the new release is healthy, and their bag (kept in the browser) and sign-in are not lost. Requests to `/api/*` get a JSON 503 in the app's usual error shape, so open admin or shop screens show a readable message. The page only appears when Caddy cannot reach the app (502, 503 or 504); the app's own errors and 404s pass through unchanged.
-
-Caddy config is never changed by the deploy scripts, so add the block to the Pi once by hand:
-
-1. On the Pi, run `caddy version` and confirm it is 2.7 or later (the page is written as a Caddyfile heredoc).
-2. Open the live Caddyfile (usually `/etc/caddy/Caddyfile`) and copy the whole `handle_errors { ... }` block from `deploy/Caddyfile.example` into the existing `sfbb.holtzman.io` site block, next to its `reverse_proxy`. Leave the rest of the file as it is.
-3. Check and reload: `sudo caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile`, then `sudo systemctl reload caddy`. A reload keeps the live site up.
-4. During the next deploy, open the shop while the "Deploying on the Pi" step runs: you should see the updating page, and the shop again once the deploy finishes.
-
-To change the wording or colors later, edit the block in the live Caddyfile and validate and reload again; no app deploy is needed.
-
 ## Overview
 
 Stage 11 packages releases for the Raspberry Pi 5 (8 GB, 64-bit OS, microSD). Caddy and Cloudflare Tunnel keep running on the Pi's OS. The app is one Linux ARM64 Node 24 container, SQLite and uploaded images live together in `/srv/sfbb-merch/data`, and source lives on GitHub. Builds and transfers are manual; no registry, CI, paid service, or scheduled deployment is required. Nothing in this stage has changed the Pi, Caddy, tunnel, or live domain.
