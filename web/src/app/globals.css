@@ -68,19 +68,38 @@ p { color: var(--muted); line-height: 1.6; }
 .secondary, .danger { display: inline-flex; align-items: center; justify-content: center; padding: 12px 18px; min-height: 46px; border: 1px solid var(--border); border-radius: 5px; font-weight: 600; white-space: nowrap; }
 .danger { color: var(--bad); border-color: var(--bad-line); }
 .admin-dashboard h1 { margin: 0 0 28px; }
-.season-context { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, .6fr); gap: 36px; align-items: center; padding: 26px; background: var(--accent-bg); border: 1px solid var(--accent-line); border-left: 4px solid var(--blue); }
-.season-context h2 { margin: 12px 0 8px; font-size: 24px; }
-.season-context p { margin: 0; }
-.season-switch label { font-weight: 600; color: var(--muted); display: grid; gap: 8px; }
-.season-switch select { min-height: 46px; padding-right: 36px; font-weight: 600; }
-.season-switch .status-badge { margin-top: 10px; }
+.admin-layout { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 36px; align-items: start; }
+.admin-nav { position: sticky; top: 118px; display: grid; gap: 28px; padding-right: 20px; border-right: 1px solid var(--line); }
+.admin-nav-group { display: grid; gap: 8px; }
+.admin-nav-label { color: var(--muted); font-size: 10px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; padding: 0 12px; }
+.season-context { display: grid; gap: 10px; padding: 12px; background: var(--accent-bg); border: 1px solid var(--accent-line); border-radius: 7px; }
+.season-context select { width: 100%; min-height: 42px; padding-right: 32px; font-weight: 600; }
+.season-context-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.season-context-meta small { color: var(--muted); }
+.season-context-empty { margin: 0; padding: 0 12px; color: var(--muted); }
+.admin-tabs { display: grid; gap: 2px; }
+.admin-tabs button { text-align: left; padding: 11px 12px; border-radius: 5px; color: var(--soft-ink); font-weight: 600; }
+.admin-tabs button:hover { background: var(--tile); }
+.admin-tabs button[aria-selected="true"] { background: var(--tile); color: var(--blue-text); font-weight: 700; box-shadow: inset 3px 0 var(--blue); }
+.admin-main { min-width: 0; }
+.admin-main-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin-bottom: 24px; }
+.admin-main-heading h2 { margin: 0; font-size: 24px; }
+.admin-main-heading p { margin: 0; color: var(--muted); }
+.admin-content { max-width: 1400px; }
+@media (max-width: 900px) {
+ .admin-layout { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+ .admin-nav { position: static; gap: 16px; padding: 0; border: 0; }
+ .admin-nav-label { padding: 0; }
+ .admin-tabs { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; }
+ .admin-tabs::-webkit-scrollbar { display: none; }
+ .admin-tabs button { flex-shrink: 0; white-space: nowrap; padding: 8px 14px; border: 1px solid var(--border); border-radius: 20px; }
+ .admin-tabs button[aria-selected="true"] { box-shadow: none; border-color: var(--blue); background: var(--accent-bg); }
+ .admin-main-heading { display: none; }
+}
 .status-badge { display: inline-block; font-size: 12px; padding: 6px 9px; border-radius: 4px; background: var(--ok-bg); color: var(--ok); }
 .status-green { background: var(--ok-bg); color: var(--ok); }
 .status-yellow { background: var(--warn-bg); color: var(--warn); }
 .status-red { background: var(--bad-bg); color: var(--bad); }
-.admin-tabs { display: flex; gap: 28px; border-bottom: 1px solid var(--line); margin: 28px 0; }
-.admin-tabs button { padding: 16px 0; border-bottom: 3px solid transparent; color: var(--muted); }
-.admin-tabs button[aria-selected="true"] { color: var(--blue-text); font-weight: 700; border-color: var(--blue); }
 .section-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 24px; gap: 20px; }
 .section-heading h2 { font-size: 24px; margin: 0; }
 .season-list { display: grid; gap: 16px; }
@@ -106,7 +125,7 @@ p { color: var(--muted); line-height: 1.6; }
 .form-error { background: var(--bad-bg); padding: 12px 16px; border-radius: 5px; margin: 16px 0; color: var(--bad); }
 .form-error p { color: inherit; margin: 0; }
 .form-error ul { margin: 10px 0 0; padding-left: 18px; line-height: 1.6; }
-@media (min-width: 601px) and (max-width: 900px) { .season-card { align-items: flex-start; flex-direction: column; } .season-card-actions { justify-content: flex-start; } .season-context { gap: 18px; padding: 20px; } }
+@media (min-width: 601px) and (max-width: 900px) { .season-card { align-items: flex-start; flex-direction: column; } .season-card-actions { justify-content: flex-start; } }
 .preview-notice { padding: 18px; border: 1px solid var(--accent-line); border-radius: 5px; background: var(--accent-bg); color: var(--blue-text); }
 .preview-notice p { margin: 8px 0 0; }
 .merchandise-panel { border: 1px solid var(--line); border-radius: 7px; padding: 28px; }
@@ -663,11 +682,6 @@ p { color: var(--muted); line-height: 1.6; }
 /* Admin on phones: the dashboard is available at every width. */
 @media (max-width: 600px) {
  .admin-dashboard h1 { font-size: 26px; margin-bottom: 20px; }
- .season-context { grid-template-columns: minmax(0,1fr); gap: 16px; padding: 18px; }
- .season-context h2 { font-size: 22px; margin-top: 8px; }
- .admin-tabs { gap: 22px; margin: 20px -16px; padding: 0 16px; overflow-x: auto; scrollbar-width: none; }
- .admin-tabs::-webkit-scrollbar { display: none; }
- .admin-tabs button { flex-shrink: 0; white-space: nowrap; }
  .section-heading, .gallery-toolbar, .table-toolbar { flex-wrap: wrap; gap: 14px; }
  .table-toolbar input { max-width: none; height: 44px; font-size: 16px; }
  .gallery-grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }
