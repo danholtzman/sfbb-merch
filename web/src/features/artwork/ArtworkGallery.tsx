@@ -7,6 +7,7 @@ import { ErrorMessage, type SeasonError } from "../seasons/SeasonDialog";
 import { catalogRequest } from "../catalog/api";
 import { notifyPreviewChange } from "./preview-events";
 import { useGallery } from "./gallery-client";
+import { sizedUrl } from "./image-loading";
 import { UploadSpinner } from "../../components/UploadSpinner";
 import { seasonStatusClass } from "../seasons/clock";
 import { groupGallery, startsCollapsed, UNUSED_GROUP, type GalleryCard, type GalleryGroup, type GallerySeason } from "./gallery-groups";
@@ -38,7 +39,7 @@ export function ArtworkGallery({ csrfToken, seasons }: { csrfToken: string; seas
  const shown = filter && groups.some(g => g.key === filter) ? groups.filter(g => g.key === filter) : groups;
  const isOpen = (g: GalleryGroup) => filter === g.key || (toggled[g.key] ?? !startsCollapsed(g));
  const card = ({ artwork: a, itemCount, otherSeasons }: GalleryCard) => <li key={a.id} className="gallery-card">
-  <img src={a.url} alt={a.name} />
+  <img src={sizedUrl(a.url, "preview")} alt={a.name} loading="lazy" decoding="async" />
   {renaming?.id === a.id ? <form className="gallery-rename" onSubmit={e => { e.preventDefault(); void rename(); }}><label>Artwork name<input autoFocus required maxLength={60} value={renaming.name} onChange={e => setRenaming({ id: a.id, name: e.target.value })} /></label><div className="gallery-card-actions"><button className="secondary" type="submit" disabled={busy}>Save</button><button className="text-button" type="button" onClick={() => setRenaming(null)}>Cancel</button></div></form> : <>
    <h3>{a.name}</h3><p className="field-help" title={a.usage.map(u => `${u.seasonName} · ${u.styleName} · ${u.designName} (${u.side})`).join("\n")}>{usageLabel(itemCount)}</p>
    {otherSeasons.length > 0 && <p className="gallery-also">Also in {otherSeasons.join(", ")}</p>}
@@ -60,7 +61,7 @@ export function ArtworkGallery({ csrfToken, seasons }: { csrfToken: string; seas
    </section>; })}
   </>}
   {deleting && <Modal title={`Delete ${deleting.name}?`} onClose={() => setDeleting(null)} busy={busy}>
-   <img className="gallery-delete-preview" src={deleting.url} alt="" />
+   <img className="gallery-delete-preview" src={sizedUrl(deleting.url, "preview")} alt="" />
    {deleting.usage.length ? <><p>This artwork is removed from these designs, which are left without that side’s artwork until you choose new artwork:</p><ul className="gallery-usage">{deleting.usage.map(u => <li key={`${u.designId}:${u.side}`}>{u.seasonName} · {u.styleName} · {u.designName} ({u.side})</li>)}</ul></> : <p>This artwork isn’t used by any design.</p>}
    <p className="field-help">Front artwork used in a published season can’t be deleted. Past orders keep their item and design names.</p>
    <ErrorMessage error={error} />
