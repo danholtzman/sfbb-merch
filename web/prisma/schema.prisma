@@ -340,3 +340,17 @@ model InitializationMarker {
   key       String   @unique
   createdAt DateTime @default(now())
 }
+
+/// An address that admins chose to email about order activity, with the events it wants.
+model NotificationRecipient {
+  id              String   @id @default(uuid())
+  email           String
+  normalizedEmail String   @unique
+  newOrders       Boolean  @default(true)
+  orderEdited     Boolean  @default(false)
+  /// Cancelled or restored by the member.
+  orderCancelled  Boolean  @default(false)
+  position        Int      @default(0)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}

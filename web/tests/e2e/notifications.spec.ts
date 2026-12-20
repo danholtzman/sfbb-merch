@@ -1,0 +1,33 @@
+import { expect, test } from "@playwright/test";
+import credentials from "../fixtures/credentials.json" with { type: "json" };
+test("admin lists notification emails with per-event checkboxes and saves them", async ({ page, isMobile }, info) => {
+ test.skip(isMobile, "Administration is desktop only.");
+ await page.goto("/login");
+ await page.getByLabel("Username", { exact: true }).fill("admin");
+ await page.getByLabel("Password", { exact: true }).fill(credentials.adminPassword);
+ await page.getByRole("button", { name: /Sign in/ }).click();
+ await expect(page).toHaveURL(/\/admin$/);
+ await page.getByRole("tab", { name: "Notifications", exact: true }).click();
+ const panel = page.getByRole("tabpanel");
+ // The test server has no Resend credentials.
+ await expect(panel.getByRole("alert")).toContainText("Email sending isn’t set up");
+ await panel.getByRole("button", { name: "+ Add email", exact: true }).click();
+ await panel.getByLabel("Email address 1", { exact: true }).fill("treasurer@example.com");
+ await panel.getByRole("button", { name: "+ Add email", exact: true }).click();
+ await panel.getByLabel("Email address 2", { exact: true }).fill("merch@example.com");
+ await expect(panel.getByLabel("New orders for merch@example.com")).toBeChecked();
+ await panel.getByLabel("Order edited for merch@example.com").check();
+ await panel.getByLabel("Order cancelled or restored for merch@example.com").check();
+ await panel.getByRole("button", { name: "Save", exact: true }).click();
+ await expect(panel.getByRole("status")).toHaveText("Saved notification emails");
+ await page.screenshot({ path: info.outputPath("notifications.png") });
+ await page.reload();
+ await page.getByRole("tab", { name: "Notifications", exact: true }).click();
+ await expect(panel.getByLabel("Email address 2", { exact: true })).toHaveValue("merch@example.com");
+ await expect(panel.getByLabel("Order edited for treasurer@example.com")).not.toBeChecked();
+ await expect(panel.getByLabel("Order edited for merch@example.com")).toBeChecked();
+ await panel.getByRole("button", { name: "Remove treasurer@example.com" }).click();
+ await panel.getByRole("button", { name: "Remove merch@example.com" }).click();
+ await panel.getByRole("button", { name: "Save", exact: true }).click();
+ await expect(panel).toContainText("No one gets order emails yet");
+});

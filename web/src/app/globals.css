@@ -626,3 +626,15 @@ p { color: var(--muted); line-height: 1.6; }
 .modal .photo-empty.is-uploading, .modal .chooser-upload.is-uploading { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; }
 .dialog-actions .delete-order { color: #b42323; margin-left: auto; }
 @media (max-width: 600px) { .modal .dialog-actions .delete-order { grid-column: 1 / -1; margin-left: 0; } }
+
+/* Order notification emails (admin Notifications tab). */
+.notification-settings { display: grid; gap: 14px; }
+.notification-settings .field-help { max-width: 720px; margin: 0; }
+.notification-table th, .notification-table td { padding: 12px 16px; }
+.notification-table td:first-child { width: 100%; max-width: none; min-width: 260px; }
+.notification-table td:nth-child(2) { width: auto; min-width: 0; }
+.notification-table th:not(:first-child), .notification-table td:not(:first-child) { text-align: center; white-space: nowrap; }
+.notification-table input[type="email"] { width: 100%; }
+.notification-check { display: inline-flex; padding: 6px; cursor: pointer; }
+.notification-check input { width: 18px; height: 18px; margin: 0; }
+.notification-settings .dialog-actions { justify-content: flex-start; }
