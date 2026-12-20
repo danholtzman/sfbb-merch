@@ -21,6 +21,11 @@ const detailsOf = (style: CatalogStyle): Details => ({ description: style.descri
 const sameDetails = (a: Details, b: Details) => JSON.stringify(a) === JSON.stringify(b);
 /** Whether a back photo is needed: only when a design has back artwork to show on it. */
 const needsBack = (style: CatalogStyle) => style.designs.some(d => d.backArtworkId);
+/** Puts items in the order of the given ids; any other item keeps its place after them. */
+function sortByIds<T extends { id?: string }>(items: T[], ids: string[]) {
+ const rank = (item: T) => { const i = item.id ? ids.indexOf(item.id) : -1; return i < 0 ? ids.length : i; };
+ return [...items].sort((a, b) => rank(a) - rank(b));
+}
 /**
  * Manage merchandise. Every field saves when it is left (checkboxes and menus as
  * soon as they change), one save at a time, so there are no Save buttons.
@@ -46,7 +51,10 @@ export function StyleDialog({ types, style, csrfToken, onClose, onUpdated, onDel
  const linked = style.designs.filter(d => d.seasonDesignId);
  const designRows: DesignDraft[] = style.designs.filter(d => !d.seasonDesignId || !seasonDesigns.length).map(d => ({ key: d.id, id: d.id, name: d.name, frontArtworkId: d.frontArtworkId, backArtworkId: d.backArtworkId, frontAssetId: d.frontAssetId, backAssetId: d.backAssetId }));
  const priceText = (cents: number | null) => cents === null ? "" : (cents / 100).toFixed(2);
- const sizeRows: SizeDraft[] = style.sizes.map(s => ({ id: s.id, key: s.id, label: sizeEdits[s.id]?.label ?? s.label, price: sizeEdits[s.id]?.price ?? priceText(s.priceCents ?? null) }));
+ // A dropped size shows in its new place while the new order saves.
+ const [sizeOrder, setSizeOrder] = useState<string[] | null>(null);
+ const orderedSizes = sizeOrder ? sortByIds(style.sizes, sizeOrder) : style.sizes;
+ const sizeRows: SizeDraft[] = orderedSizes.map(s => ({ id: s.id, key: s.id, label: sizeEdits[s.id]?.label ?? s.label, price: sizeEdits[s.id]?.price ?? priceText(s.priceCents ?? null) }));
  const colorRows: ColorDraft[] = style.colors.map(c => ({ id: c.id, key: c.id, name: colorEdits[c.id]?.name ?? c.name, hex: colorEdits[c.id]?.hex ?? c.hex }));
 
  /** Queues one save. The work gets the newest item and returns its new state, or null when nothing changed. */
@@ -88,6 +96,12 @@ export function StyleDialog({ types, style, csrfToken, onClose, onUpdated, onDel
   });
  }
  function commitSize(row: SizeDraft) { if (!row.label.trim()) return; void saveSizes(); }
+ /** Saves sizes in the dropped order. A size added meanwhile keeps its place at the end. */
+ function reorderSizes(order: SizeDraft[]) {
+  const ids = order.flatMap(r => r.id ? [r.id] : []);
+  setSizeOrder(ids);
+  void saveSizes(sizes => sortByIds(sizes, ids)).finally(() => setSizeOrder(null));
+ }
  /** Saves the whole color list from the newest item, with this dialog's edits applied. */
  function saveColors(change: (colors: Array<{ id?: string; name: string; hex: string }>) => Array<{ id?: string; name: string; hex: string }> = c => c) {
   return save(async current => {
@@ -150,6 +164,7 @@ export function StyleDialog({ types, style, csrfToken, onClose, onUpdated, onDel
      onCommit={commitSize}
      onUseDefault={row => { setSizeEdits(edits => { const next = { ...edits }; delete next[row.key]; return next; }); void saveSizes(sizes => sizes.map(s => s.id === row.id ? { ...s, priceCents: null } : s)); }}
      onRemove={row => void saveSizes(sizes => sizes.filter(s => s.id !== row.id))}
+     onReorder={reorderSizes}
      onAdd={() => void saveSizes(sizes => [...sizes, { label: nextSizeName(sizes, style.sizeLabel), priceCents: null }])} />
    </section>
     : <section className="form-section"><h3>Price</h3>

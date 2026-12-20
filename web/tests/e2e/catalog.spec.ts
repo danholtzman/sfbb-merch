@@ -27,6 +27,17 @@ test("adds T-shirt merchandise type-first with product photos per color; Manage 
  await dialog.getByLabel("Size name 1", { exact: true }).fill("Youth S"); await dialog.getByLabel("Size name 2", { exact: true }).fill("4XL");
  await expect(dialog.getByLabel("Price for 4XL", { exact: true })).toHaveAttribute("placeholder", "0.00 default");
  await dialog.getByLabel("Price for 4XL", { exact: true }).fill("3");
+ // Dragging a size's handle reorders the sizes before the item is added.
+ const sizeNames = () => dialog.locator(".size-editor-row > input").evaluateAll(inputs => inputs.map(i => (i as HTMLInputElement).value));
+ const dragSize = async (name: string, onto: number) => {
+  const from = (await dialog.getByRole("button", { name: `Reorder size ${name}`, exact: true }).boundingBox())!, to = (await dialog.locator(".size-editor-row").nth(onto).boundingBox())!;
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2); await page.mouse.down();
+  await page.mouse.move(from.x + from.width / 2, to.y + 4, { steps: 8 }); await page.mouse.up();
+ };
+ await dragSize("4XL", 0);
+ await expect.poll(sizeNames).toEqual(["4XL", "Youth S"]);
+ await dialog.getByRole("button", { name: "Reorder size 4XL", exact: true }).focus(); await page.keyboard.press("ArrowDown");
+ await expect.poll(sizeNames).toEqual(["Youth S", "4XL"]);
  // Text in inputs is regular weight.
  expect(await dialog.getByLabel("Merchandise name", { exact: true }).evaluate(input => getComputedStyle(input).fontWeight)).toBe("400");
  const photo=await sharp({create:{width:40,height:60,channels:4,background:"blue"}}).png().toBuffer();
@@ -55,9 +66,14 @@ test("adds T-shirt merchandise type-first with product photos per color; Manage 
  await expect(dialog.getByLabel("Size name 3", { exact: true })).toHaveValue("Size 3");
  await dialog.getByLabel("Size name 3", { exact: true }).fill("5XL"); await dialog.getByLabel("Size name 3", { exact: true }).press("Enter");
  await expect(dialog.getByRole("status")).toHaveText("All changes saved");
+ // Dragging a size saves the new order at once.
+ await dragSize("5XL", 0);
+ await expect.poll(sizeNames).toEqual(["5XL", "Youth S", "4XL"]);
+ await expect(dialog.getByRole("status")).toHaveText("All changes saved");
  await dialog.getByLabel("Price for 5XL", { exact: true }).fill("31"); await dialog.getByLabel("Price for 5XL", { exact: true }).press("Enter");
  await expect(dialog.getByRole("button", { name: "Use default" })).toHaveCount(2);
  await expect(dialog.getByRole("status")).toHaveText("All changes saved");
+ await expect.poll(sizeNames).toEqual(["5XL", "Youth S", "4XL"]);
  await dialog.getByRole("button", { name: "Remove size 5XL", exact: true }).click();
  await expect(dialog.getByLabel("Size name 3", { exact: true })).toHaveCount(0);
  await expect(dialog.getByRole("status")).toHaveText("All changes saved");
