@@ -6,6 +6,7 @@ import { formatUsd } from "../domain/money";
 import type { Role } from "../domain/types";
 import { useOptionalBag } from "../features/orders/BagProvider";
 import { Brand } from "./Brand";
+import { ThemeToggle } from "./ThemeToggle";
 
 export function Header({ role, csrfToken, active }: { role: Role; csrfToken: string; active: "shop" | "find" | "admin" }) {
   const bag = useOptionalBag();
@@ -54,6 +55,7 @@ export function Header({ role, csrfToken, active }: { role: Role; csrfToken: str
       </nav>
       <div className="header-actions">
         {role === "admin" && <Link className="admin-link" href="/admin" aria-current={active === "admin" ? "page" : undefined}>Admin</Link>}
+        <ThemeToggle />
         <button type="button" className="text-button" onClick={signOut} disabled={pending}>{pending ? "Signing out…" : "Sign out"}</button>
         {bag && <button className={`cart-button${count ? " has-items" : ""}`} type="button" onClick={bag.openBag}>Bag <span>{count}</span>{total && <b className="cart-total">{total}</b>}</button>}
       </div>
