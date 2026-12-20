@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { requireActor, authorizeMutation } from "../../server/authorization";
 import { apiResponse, jsonData, readSmallJson } from "../../server/http";
-import { centsSchema, versionSchema } from "../../domain/schemas";
+import { centsSchema, idSchema, versionSchema } from "../../domain/schemas";
+import { createSeasonDesignService, seasonDesignInputSchema } from "./season-designs";
 import { createCatalogService } from "./service";
 import { colorsSchema, sizesSchema, designInputSchema, styleDetailsSchema, parseCatalog } from "./colors";
 export function catalogCollection(request: Request, params: Promise<{ id: string }>) {
@@ -40,5 +41,46 @@ export function designMutation(request: Request, params: Promise<{ id: string }>
   if (request.method === "DELETE") { const { expectedVersion } = parseCatalog(z.strictObject({ expectedVersion: versionSchema }), raw); return jsonData(await service.deleteDesign(ctx, id, expectedVersion)); }
   const { expectedVersion, ...design } = parseCatalog(designInputSchema.extend({ expectedVersion: versionSchema }), raw);
   return jsonData(await service.updateDesign(ctx, id, expectedVersion, design));
+ });
+}
+/** GET a season's designs and which items offer them; POST { artworkIds, offerOnAll } adds designs from gallery artwork. */
+export function seasonDesignCollection(request: Request, params: Promise<{ id: string }>) {
+ return apiResponse(async () => {
+  const ctx = await requireActor(request, "admin"), { id } = await params, service = createSeasonDesignService();
+  if (request.method === "GET") return jsonData(await service.list(ctx, id));
+  await authorizeMutation(request, ctx);
+  return jsonData(await service.addFromArtwork(ctx, id, await readSmallJson(request, 16384)));
+ });
+}
+/** POST { changes: [{ seasonDesignId, styleId, offered }] } turns season designs on or off for items. */
+export function seasonDesignOffers(request: Request, params: Promise<{ id: string }>) {
+ return apiResponse(async () => {
+  const ctx = await requireActor(request, "admin"); await authorizeMutation(request, ctx); const { id } = await params;
+  const { changes } = parseCatalog(z.strictObject({ changes: z.unknown() }), await readSmallJson(request, 262144));
+  return jsonData(await createSeasonDesignService().setOffers(ctx, id, changes));
+ });
+}
+/** PATCH (name, frontArtworkId, backArtworkId) or DELETE one season design, by its expectedVersion. */
+export function seasonDesignMutation(request: Request, params: Promise<{ id: string }>) {
+ return apiResponse(async () => {
+  const ctx = await requireActor(request, "admin"); await authorizeMutation(request, ctx); const { id } = await params, raw = await readSmallJson(request), service = createSeasonDesignService();
+  if (request.method === "DELETE") { const { expectedVersion } = parseCatalog(z.strictObject({ expectedVersion: versionSchema }), raw); return jsonData(await service.remove(ctx, id, expectedVersion)); }
+  const { expectedVersion, ...design } = parseCatalog(seasonDesignInputSchema.extend({ expectedVersion: versionSchema }), raw);
+  return jsonData(await service.update(ctx, id, expectedVersion, design));
+ });
+}
+/** POST { seasonDesignId, offered } turns one season design on or off for this item. */
+export function itemSeasonDesign(request: Request, params: Promise<{ id: string }>) {
+ return apiResponse(async () => {
+  const ctx = await requireActor(request, "admin"); await authorizeMutation(request, ctx); const { id } = await params;
+  const input = parseCatalog(z.strictObject({ seasonDesignId: idSchema, offered: z.boolean() }), await readSmallJson(request));
+  return jsonData(await createCatalogService().setSeasonDesignOffered(ctx, id, input.seasonDesignId, input.offered));
+ });
+}
+/** POST { side, fromArtworkId, toArtworkId } swaps artwork on every season design that uses it. */
+export function seasonDesignArtwork(request: Request, params: Promise<{ id: string }>) {
+ return apiResponse(async () => {
+  const ctx = await requireActor(request, "admin"); await authorizeMutation(request, ctx); const { id } = await params;
+  return jsonData(await createSeasonDesignService().replaceArtwork(ctx, id, await readSmallJson(request)));
  });
 }

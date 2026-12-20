@@ -10,6 +10,7 @@ import { designInclude, designView, DEFAULT_DESIGN_NAME } from "../artwork/desig
 import { backPhotoColorIds } from "../artwork/photo-sides";
 import { personalizationData, personalizationOf } from "../merch-types/personalization";
 import { typeOptionsOf } from "../merch-types/options";
+import { offerSeasonDesign, withdrawSeasonDesign } from "./season-designs";
 const include = { type: true, colors: { orderBy: { position: "asc" } }, sizes: { orderBy: { position: "asc" } }, designs: designInclude, orderLines: { select: { colorId: true, designId: true, sizeId: true } }, blankPhotos: { select: { side: true, colorId: true, assetId: true } } } as const;
 type LoadedStyle = Prisma.MerchandiseStyleGetPayload<{ include: typeof include }>;
 /** A product photo: colorId null applies to every color. */
@@ -77,8 +78,13 @@ export function createCatalogService(client: PrismaClient = db) {
      for (const size of template.sizes) templatePrices.set(size.normalizedLabel, size.priceCents);
     }
     let designs: DesignInput[] = [];
+    // Season designs the new item offers, linked after it is created.
+    const seasonDesigns = input.seasonDesignIds?.length ? await tx.seasonDesign.findMany({ where: { id: { in: [...new Set(input.seasonDesignIds)] }, seasonId } }) : [];
+    if (seasonDesigns.length !== new Set(input.seasonDesignIds ?? []).size) throw new AppError("INVALID_DESIGN", 422, "A season design no longer exists. Reload and try again.");
+    if (seasonDesigns.length && !type.supportsArtwork) throw new AppError("INVALID_DESIGN", 422, `${type.name} merchandise doesn't support artwork.`);
     if (type.supportsArtwork) {
-     designs = input.designs?.length ? input.designs : [{ name: DEFAULT_DESIGN_NAME, frontArtworkId: null, backArtworkId: null }];
+     designs = input.designs?.length || seasonDesigns.length ? input.designs ?? [] : [{ name: DEFAULT_DESIGN_NAME, frontArtworkId: null, backArtworkId: null }];
+     if (designs.some(d => seasonDesigns.some(sd => sd.normalizedName === normalizedName(d.name)))) throw new AppError("INVALID_INPUT", 422, "An item's own design can't share a name with a season design it offers.");
      if (new Set(designs.map(d => normalizedName(d.name))).size !== designs.length) throw new AppError("INVALID_INPUT", 422, "Design names must be unique for this merchandise, ignoring case and spaces.");
      for (const design of designs) await galleryArtwork(tx, design);
     } else if (input.designs?.length) throw new AppError("INVALID_DESIGN", 422, `${type.name} merchandise doesn't support artwork.`);
@@ -97,6 +103,13 @@ export function createCatalogService(client: PrismaClient = db) {
     for (const photo of input.blankPhotos) {
      const color = style.colors.find(c => c.position === photo.colorPosition)!;
      await tx.blankPhoto.create({ data: { styleId: style.id, colorId: color.id, scopeKey: color.id, side: photo.side, assetId: photo.assetId } });
+    }
+    // Season designs come first, in the season's order, ahead of the item's own designs.
+    for (const sd of seasonDesigns.sort((a, b) => a.position - b.position)) await offerSeasonDesign(tx, sd, style.id);
+    if (seasonDesigns.length && designs.length) {
+     const ordered = await tx.design.findMany({ where: { styleId: style.id }, orderBy: { position: "asc" } });
+     const linkedFirst = [...ordered.filter(d => d.seasonDesignId), ...ordered.filter(d => !d.seasonDesignId)];
+     for (const [position, d] of linkedFirst.entries()) await tx.design.update({ where: { id: d.id }, data: { position } });
     }
     if (parent.lifecycle === "PUBLISHED") await validateSeasonReadiness(tx, seasonId);
     await tx.season.update({ where: { id: seasonId }, data: { version: { increment: 1 } } });
@@ -177,6 +190,7 @@ export function createCatalogService(client: PrismaClient = db) {
    admin(ctx); parseCatalog(idSchema, id); parseCatalog(versionSchema, version); const input = parseCatalog(designInputSchema, raw);
    return withTransaction(async tx => {
     const design = await tx.design.findUnique({ where: { id } }); if (!design) throw new AppError("NOT_FOUND", 404, "Design not found.");
+    if (design.seasonDesignId) throw new AppError("SEASON_DESIGN", 409, "This is a season design. Change it under Merchandise › Designs so every item that offers it stays the same.");
     await uniqueDesignName(tx, design.styleId, input.name, id); await galleryArtwork(tx, input);
     assertVersionWrite((await tx.design.updateMany({ where: { id, version }, data: { ...designData(input), version: { increment: 1 } } })).count);
     const style = await tx.merchandiseStyle.findUniqueOrThrow({ where: { id: design.styleId }, include });
@@ -193,6 +207,18 @@ export function createCatalogService(client: PrismaClient = db) {
     // Placements for the design cascade; its gallery artwork stays in the gallery.
     assertVersionWrite((await tx.design.deleteMany({ where: { id, version } })).count);
     await publishedCheck(tx, style.seasonId); return { ...await bump(tx, style), removedDesignIds: [id] };
+   }, client);
+  },
+  /** Turns one season design on or off for this item. */
+  async setSeasonDesignOffered(ctx: RequestContext, styleId: string, seasonDesignId: string, offered: boolean): Promise<CatalogStyle> {
+   admin(ctx); parseCatalog(idSchema, styleId); parseCatalog(idSchema, seasonDesignId);
+   return withTransaction(async tx => {
+    const sd = await tx.seasonDesign.findUnique({ where: { id: seasonDesignId } }); if (!sd) throw new AppError("NOT_FOUND", 404, "Design not found.");
+    const before = await tx.design.findFirst({ where: { styleId, seasonDesignId } });
+    await (offered ? offerSeasonDesign : withdrawSeasonDesign)(tx, sd, styleId);
+    await publishedCheck(tx, sd.seasonId); await tx.season.update({ where: { id: sd.seasonId }, data: { version: { increment: 1 } } });
+    const style = view(await tx.merchandiseStyle.findUniqueOrThrow({ where: { id: styleId }, include }));
+    return !offered && before ? { ...style, removedDesignIds: [before.id] } : style;
    }, client);
   },
   /** Removes one product photo (colorId null: the photo shared by every color). */
