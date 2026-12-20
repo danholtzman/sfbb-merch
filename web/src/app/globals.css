@@ -545,3 +545,5 @@ p { color: var(--muted); line-height: 1.6; }
 .gallery-placeholder-image { position: relative; display: block; height: 160px; background-color: var(--art-bg); border-radius: 4px; }
 @media (prefers-reduced-motion: reduce) { .upload-spinner { animation-duration: 2.4s; } }
 .modal .photo-empty.is-uploading, .modal .chooser-upload.is-uploading { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; }
+.dialog-actions .delete-order { color: #b42323; margin-left: auto; }
+@media (max-width: 600px) { .modal .dialog-actions .delete-order { grid-column: 1 / -1; margin-left: 0; } }
