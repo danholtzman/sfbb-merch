@@ -8,9 +8,10 @@ import { ArtworkPicker } from "../artwork/ArtworkPicker";
 import { useGallery } from "../artwork/gallery-client";
 import { ErrorMessage, type SeasonError } from "../seasons/SeasonDialog";
 import { catalogRequest } from "./api";
+import { sizedUrl } from "../artwork/image-loading";
 
 type Change = { seasonDesignId: string; styleId: string; offered: boolean };
-const art = (assetId: string | null) => assetId ? `/api/assets/${assetId}` : null;
+const art = (assetId: string | null) => assetId ? sizedUrl(`/api/assets/${assetId}`, "preview") : null;
 /** Loads a season's designs and which items offer them. */
 export function useSeasonDesigns(seasonId: string, csrfToken: string, revision = 0) {
  const [snapshot, setSnapshot] = useState<SeasonDesignsSnapshot | null>(null), [error, setError] = useState<SeasonError | null>(null);
