@@ -8,7 +8,8 @@ import { idSchema, versionSchema, progressSchema, centsSchema } from "../../doma
 import { isRateLimited, recordFailure } from "../../server/rate-limit";
 import { isOrderingOpen } from "../seasons/clock";
 import { generateOrderCode, normalizeCode } from "./code";
-import { sendOrderConfirmation } from "../../server/order-email";
+import { sendOrderConfirmation, sendAdminNotification, notificationEventFor, type OrderActivity } from "../../server/order-email";
+import { createNotificationService } from "../notifications/service";
 import { assertPersonalization, personalizationOf } from "../merch-types/personalization";
 import { mergeCartLines, cartTotal, variantKey } from "./cart";
 import { sizePrice } from "../../domain/pricing";
@@ -49,6 +50,14 @@ async function newLine(tx: DbTransaction, seasonId: string, input: OrderLineInpu
 }
 export function createOrderService(client: PrismaClient = db, options: { generateCode?: () => string; now?: () => Date; address?: string } = {}) {
  const clock = (ctx: RequestContext) => options.now?.() ?? ctx.now;
+ const notifications = createNotificationService(client);
+ /** Emails admins about actions taken in the shop. Changes made in the admin panel never email. */
+ async function notifyAdmins(activity: OrderActivity, order: OrderView, season?: { name: string }) {
+  const recipients = await notifications.recipientsFor(notificationEventFor(activity));
+  if (!recipients.length) return;
+  const name = season?.name ?? (await client.season.findUnique({ where: { id: order.seasonId }, select: { name: true } }).catch(() => null))?.name ?? "";
+  await sendAdminNotification(activity, order, recipients, { name });
+ }
  const lookupBucket = (ctx: RequestContext) => `lookup:${ctx.actor.sessionId}:${createHash("sha256").update(options.address ?? "untrusted").digest("hex")}`;
  async function mutation(ctx: RequestContext, work: (tx: DbTransaction, now: Date) => Promise<OrderView>): Promise<OrderView> {
   const outcome = await withTransaction(async tx => {
@@ -67,7 +76,7 @@ export function createOrderService(client: PrismaClient = db, options: { generat
  async function edit(ctx: OrderContext, key: string, expectedVersion: number, raw: unknown, asAdmin: boolean) {
   if (asAdmin) admin(ctx);
   const input = asAdmin ? parseOrder(adminEditSchema, raw) : parseOrder(memberEditSchema, raw);
-  return mutation(ctx, async (tx, now) => {
+  const saved = await mutation(ctx, async (tx, now) => {
    const order = await findOrder(tx, ctx, key, expectedVersion); memberMayChange(ctx, order, now);
    if (!asAdmin && ctx.expectedCatalogVersion !== undefined && order.season.version !== ctx.expectedCatalogVersion) throw new AppError("CATALOG_CHANGED", 409, "The collection changed. Review your bag before saving.");
    if (!asAdmin && order.cancelled) throw new AppError("ORDER_CANCELLED", 409, "Restore this order before editing it.");
@@ -89,13 +98,19 @@ export function createOrderService(client: PrismaClient = db, options: { generat
    for (const [position, row] of prepared.entries()) { const { originalLineId, ...data } = row; if (originalLineId) await tx.orderLine.update({ where: { id: originalLineId }, data: { ...data, position } }); else await tx.orderLine.create({ data: { orderId: order.id, ...data, position } }); }
    return toOrderView(await tx.order.findUniqueOrThrow({ where: { id: order.id }, include }));
   });
+  if (!asAdmin) await notifyAdmins("edited", saved);
+  return saved;
  }
- async function cancellation(ctx: RequestContext, key: string, version: number, cancelled: boolean) {
-  return mutation(ctx, async (tx, now) => { const order = await findOrder(tx, ctx, key, version); memberMayChange(ctx, order, now);
+ async function cancellation(ctx: RequestContext, key: string, version: number, cancelled: boolean, fromShop: boolean) {
+  let changed = false;
+  const saved = await mutation(ctx, async (tx, now) => { const order = await findOrder(tx, ctx, key, version); memberMayChange(ctx, order, now);
    if (order.cancelled === cancelled) return toOrderView(order);
    assertVersionWrite((await tx.order.updateMany({ where: { id: order.id, version }, data: { cancelled, version: { increment: 1 } } })).count);
+   changed = true;
    return toOrderView(await tx.order.findUniqueOrThrow({ where: { id: order.id }, include }));
   });
+  if (changed && fromShop) await notifyAdmins(cancelled ? "cancelled" : "restored", saved);
+  return saved;
  }
  return {
   async submitOrder(ctx: OrderContext, raw: unknown, idempotencyKey: string): Promise<OrderView> {
@@ -119,7 +134,8 @@ export function createOrderService(client: PrismaClient = db, options: { generat
     const result = toOrderView(order);
     await tx.idempotencyRecord.create({ data: { sessionId: live.id, key, requestHash, responseJson: JSON.stringify(result), responseStatus: 200, orderId: order.id, expiresAt: live.expiresAt } }); return { order: result, season: { name: season.name, closesOn: season.closesOn } };
    }, client);
-   if (outcome.season && input.confirmationEmail) await sendOrderConfirmation(outcome.order, input.confirmationEmail, outcome.season);
+   // A replayed checkout (no season) already sent its emails. Both sends run together so checkout waits once.
+   if (outcome.season) await Promise.all([input.confirmationEmail ? sendOrderConfirmation(outcome.order, input.confirmationEmail, outcome.season) : null, notifyAdmins("submitted", outcome.order, outcome.season)]);
    return outcome.order;
   },
   async lookupOrder(ctx: RequestContext, rawCode: string): Promise<OrderView> {
@@ -134,8 +150,12 @@ export function createOrderService(client: PrismaClient = db, options: { generat
   },
   editMemberOrder: (ctx: RequestContext, code: string, version: number, input: unknown) => edit(ctx, code, version, input, false),
   editAdminOrder: (ctx: RequestContext, id: string, version: number, input: unknown) => edit(ctx, id, version, input, true),
-  cancelOrder: (ctx: RequestContext, key: string, version: number) => cancellation(ctx, key, version, true),
-  restoreOrder: (ctx: RequestContext, key: string, version: number) => cancellation(ctx, key, version, false),
+  /** From the admin panel. */
+  cancelOrder: (ctx: RequestContext, key: string, version: number) => cancellation(ctx, key, version, true, false),
+  restoreOrder: (ctx: RequestContext, key: string, version: number) => cancellation(ctx, key, version, false, false),
+  /** From the shop's order lookup; these email admins who opted in. */
+  cancelMemberOrder: (ctx: RequestContext, code: string, version: number) => cancellation(ctx, code, version, true, true),
+  restoreMemberOrder: (ctx: RequestContext, code: string, version: number) => cancellation(ctx, code, version, false, true),
   async setOrderProgress(ctx: RequestContext, id: string, version: number, rawProgress: Progress): Promise<OrderView> {
    admin(ctx); parseOrder(idSchema, id); const progress = parseOrder(progressSchema, rawProgress);
    return withTransaction(async tx => { const now = clock(ctx); await session(tx, ctx, now); const order = await findOrder(tx, ctx, id, version);

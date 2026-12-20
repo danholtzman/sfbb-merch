@@ -23,7 +23,7 @@ export function memberOrderMutation(request: Request, params: Promise<{ code: st
  const orders = service(request), raw = await readSmallJson(request, 65536);
  if (operation === "edit") { const { expectedVersion, ...input } = parseOrder(memberEditSchema.extend({ expectedVersion: versionSchema }), raw); return jsonData(await orders.editMemberOrder(ctx, code, expectedVersion, input)); }
  const { expectedVersion } = parseOrder(z.strictObject({ expectedVersion: versionSchema }), raw);
- return jsonData(await (operation === "cancel" ? orders.cancelOrder(ctx, code, expectedVersion) : orders.restoreOrder(ctx, code, expectedVersion))); });
+ return jsonData(await (operation === "cancel" ? orders.cancelMemberOrder(ctx, code, expectedVersion) : orders.restoreMemberOrder(ctx, code, expectedVersion))); });
 }
 export function adminOrders(request: Request) {
  return apiResponse(async () => { const ctx = await requireActor(request, "admin"), query = new URL(request.url).searchParams; const seasonId = parseOrder(idSchema, query.get("seasonId")); return jsonData(await service(request).listOrders(ctx, seasonId, query.get("search") ?? "")); });
