@@ -587,7 +587,6 @@ p { color: var(--muted); line-height: 1.6; }
 .modal .check-card:has(input:checked) { border-color: var(--blue); background: #edf1ff; }
 .check-card input { width: 18px; height: 18px; margin: 0; flex: none; }
 .check-card img, .check-card .no-art { width: 44px; height: 44px; border-radius: 4px; background: var(--art-bg); object-fit: contain; flex: none; }
-.check-card img.back { width: 30px; height: 30px; }
 .check-card span { display: grid; gap: 2px; min-width: 0; }
 .check-card small { color: var(--muted); font-size: 12px; }
 .season-design-reach { margin: -8px 0 4px !important; }
