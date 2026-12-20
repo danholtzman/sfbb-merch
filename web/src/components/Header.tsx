@@ -53,7 +53,7 @@ export function Header({ role, csrfToken, active }: { role: Role; csrfToken: str
         <Link className={`nav-link${active === "find" ? " active" : ""}`} href="/find-order" aria-current={active === "find" ? "page" : undefined}>Find my order</Link>
       </nav>
       <div className="header-actions">
-        {role === "admin" && <Link className="admin-link desktop-only" href="/admin" aria-current={active === "admin" ? "page" : undefined}>Admin</Link>}
+        {role === "admin" && <Link className="admin-link" href="/admin" aria-current={active === "admin" ? "page" : undefined}>Admin</Link>}
         <button type="button" className="text-button" onClick={signOut} disabled={pending}>{pending ? "Signing out…" : "Sign out"}</button>
         {bag && <button className={`cart-button${count ? " has-items" : ""}`} type="button" onClick={bag.openBag}>Bag <span>{count}</span>{total && <b className="cart-total">{total}</b>}</button>}
       </div>
