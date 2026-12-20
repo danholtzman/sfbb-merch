@@ -605,3 +605,24 @@ p { color: var(--muted); line-height: 1.6; }
 .shared-front span { color: var(--muted); font-size: 13px; }
 .shared-front .text-button { margin-left: auto; }
 .text-button.inline-link { min-height: 0; padding: 0; font-size: 12px; }
+/* Upload loading state: a spinner in the upload control, and over a photo that is being replaced, until the new image has loaded. */
+.upload-spinner { display: inline-block; flex: none; width: 16px; height: 16px; border-radius: 50%; border: 2px solid #1247ed33; border-top-color: var(--blue); animation: preview-spin .8s linear infinite; vertical-align: -3px; }
+.primary .upload-spinner { border-color: #ffffff55; border-top-color: white; margin-right: 8px; }
+.upload-spinner.is-overlay { position: absolute; top: 50%; left: 50%; width: 32px; height: 32px; margin: -16px 0 0 -16px; border-width: 3px; background: #ffffffb3; box-shadow: 0 0 0 4px #ffffffb3; pointer-events: none; z-index: 1; }
+.photo-empty .upload-spinner, .chooser-upload .upload-spinner { width: 26px; height: 26px; border-width: 3px; margin-bottom: 4px; }
+.photo-empty .upload-progress { font-size: 14px; }
+.photo-empty.is-uploading, .chooser-upload.is-uploading { cursor: progress; }
+.chooser-upload b { font-weight: 600; }
+.photo-frame { position: relative; display: block; }
+.photo-frame img { display: block; transition: opacity .15s; }
+.photo-frame.is-uploading img { opacity: .45; }
+.photo-actions.upload-progress { gap: 8px; color: var(--muted); min-height: 32px; }
+.photo-actions label.is-disabled { opacity: .5; cursor: default; }
+.gallery-upload.is-uploading { cursor: progress; opacity: .85; }
+.gallery-card.is-placeholder { border-style: dashed; color: var(--muted); }
+.gallery-card.is-placeholder h3 { color: var(--muted); }
+.gallery-placeholder-image { position: relative; display: block; height: 160px; background-color: var(--art-bg); border-radius: 4px; }
+@media (prefers-reduced-motion: reduce) { .upload-spinner { animation-duration: 2.4s; } }
+.modal .photo-empty.is-uploading, .modal .chooser-upload.is-uploading { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; }
+.dialog-actions .delete-order { color: #b42323; margin-left: auto; }
+@media (max-width: 600px) { .modal .dialog-actions .delete-order { grid-column: 1 / -1; margin-left: 0; } }

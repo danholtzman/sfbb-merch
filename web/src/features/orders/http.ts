@@ -28,12 +28,14 @@ export function memberOrderMutation(request: Request, params: Promise<{ code: st
 export function adminOrders(request: Request) {
  return apiResponse(async () => { const ctx = await requireActor(request, "admin"), query = new URL(request.url).searchParams; const seasonId = parseOrder(idSchema, query.get("seasonId")); return jsonData(await service(request).listOrders(ctx, seasonId, query.get("search") ?? "")); });
 }
-export function adminOrderMutation(request: Request, params: Promise<{ id: string }>, operation: "edit" | "cancel" | "restore" | "progress") {
+export function adminOrderMutation(request: Request, params: Promise<{ id: string }>, operation: "edit" | "cancel" | "restore" | "progress" | "delete") {
  return apiResponse(async () => { const ctx = await requireActor(request, "admin"); await authorizeMutation(request, ctx); const { id } = await params; parseOrder(idSchema, id);
  const raw = await readSmallJson(request, 65536), orders = service(request), base = z.strictObject({ expectedVersion: versionSchema });
  if (operation === "edit") { const { expectedVersion, ...input } = parseOrder(adminEditSchema.extend(base.shape), raw); return jsonData(await orders.editAdminOrder(ctx, id, expectedVersion, input)); }
  if (operation === "progress") { const { expectedVersion, progress } = parseOrder(base.extend({ progress: progressSchema }), raw); return jsonData(await orders.setOrderProgress(ctx, id, expectedVersion, progress)); }
- const { expectedVersion } = parseOrder(base, raw); return jsonData(await (operation === "cancel" ? orders.cancelOrder(ctx, id, expectedVersion) : orders.restoreOrder(ctx, id, expectedVersion))); });
+ const { expectedVersion } = parseOrder(base, raw);
+ if (operation === "delete") return jsonData(await orders.deleteOrder(ctx, id, expectedVersion));
+ return jsonData(await (operation === "cancel" ? orders.cancelOrder(ctx, id, expectedVersion) : orders.restoreOrder(ctx, id, expectedVersion))); });
 }
 
 function catalogVersion(request: Request) { const value = request.headers.get("X-SFBB-Catalog-Version"); return value === null ? undefined : parseOrder(z.string().regex(/^\d+$/).transform(Number).pipe(versionSchema), value); }

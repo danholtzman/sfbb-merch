@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-// Historical orders cannot be deleted through production APIs. Run order API
+// Seasons with orders cannot be deleted through production APIs. Run order API
 // acceptance in a fresh disposable database rather than weaken deletion guards
 // or make earlier season tests depend on file execution order.
 const args = process.argv.slice(2);

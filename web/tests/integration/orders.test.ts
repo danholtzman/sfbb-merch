@@ -239,3 +239,19 @@ it("keeps blank color and size names on lines of items whose type hides them", a
  await database.client.merchType.update({ where: { id: style.typeId }, data: { hasColors: true, hasSizes: false } });
  expect((await submit()).lines[0]).toMatchObject({ colorName: "Blue", sizeLabel: "" });
 });
+it("admins permanently delete orders with a current version; members cannot, and checkout retries do not recreate them", async () => {
+ const key = randomUUID(), first = await service.submitOrder(member, input(), key), second = await submit();
+ await expect(service.deleteOrder(member, first.id, first.version)).rejects.toMatchObject({ code: "FORBIDDEN" });
+ await expect(service.deleteOrder(admin, first.id, first.version + 1)).rejects.toMatchObject({ code: "STALE_VERSION" });
+ expect(await service.deleteOrder(admin, first.id, first.version)).toEqual({ id: first.id });
+ expect(await database.client.order.findUnique({ where: { id: first.id } })).toBeNull();
+ expect(await database.client.orderLine.count({ where: { orderId: first.id } })).toBe(0);
+ await expect(service.lookupOrder(member, first.code)).rejects.toMatchObject({ code: "ORDER_NOT_FOUND" });
+ await expect(service.deleteOrder(admin, first.id, first.version)).rejects.toMatchObject({ code: "ORDER_NOT_FOUND" });
+ expect((await service.listOrders(admin, catalog.season.id)).map(o => o.id)).toEqual([second.id]);
+ await service.submitOrder(member, input(), key);
+ expect(await database.client.order.count()).toBe(1);
+ const cancelled = await service.cancelOrder(admin, second.id, second.version);
+ await service.deleteOrder(admin, second.id, cancelled.version);
+ expect(await database.client.order.count()).toBe(0);
+});

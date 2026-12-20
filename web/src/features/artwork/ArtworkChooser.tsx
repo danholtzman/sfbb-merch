@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from "react";
 import { Modal } from "../../components/Modal";
 import type { ArtworkView } from "../../domain/types";
+import { UploadSpinner } from "../../components/UploadSpinner";
 const PAGE = 24;
 type Filter = "all" | "season" | "unused";
 /** Items that use an artwork, counted once each. */
@@ -56,7 +57,7 @@ export function ArtworkChooser({ title, subtitle, gallery, value, seasonId, onCh
    <label className="chooser-sort">Sort<select value={sort} onChange={e => setSort(e.target.value as "newest" | "name")}><option value="newest">Newest first</option><option value="name">Name A–Z</option></select></label>
   </div>
   <div className="chooser-grid" role="group" aria-label="Gallery artwork">
-   <label className="chooser-upload"><input type="file" accept="image/png" disabled={uploading} onChange={async e => { const input = e.currentTarget, file = input.files?.[0]; if (file) { try { await upload(file); } finally { input.value = ""; } } }} /><span aria-hidden="true">↑</span>{uploading ? "Uploading…" : "Upload new"}<small>{many ? "PNG, added to the gallery and checked" : "PNG, added to the gallery"}</small></label>
+   <label className={`chooser-upload${uploading ? " is-uploading" : ""}`} aria-busy={uploading || undefined}><input type="file" accept="image/png" aria-label="Upload new artwork" disabled={uploading} onChange={async e => { const input = e.currentTarget, file = input.files?.[0]; if (file) { try { await upload(file); } finally { input.value = ""; } } }} />{uploading ? <><UploadSpinner /><b role="status">Uploading…</b><small>Adding to the gallery</small></> : <><span aria-hidden="true">↑</span>Upload new<small>{many ? "PNG, added to the gallery and checked" : "PNG, added to the gallery"}</small></>}</label>
    {many ? shown.map(a => { const reason = many.unavailable?.get(a.id), on = checked.includes(a.id); return <button type="button" key={a.id} className="chooser-item chooser-check" aria-pressed={on} disabled={!!reason || working} onClick={() => setChecked(c => on ? c.filter(id => id !== a.id) : [...c, a.id])}><span className="chooser-tick" aria-hidden="true">✓</span><img src={a.url} alt="" /><strong>{a.name}</strong><small>{reason ?? usageSummary(a)}</small></button>; })
     : shown.map(a => <button type="button" key={a.id} className="chooser-item" aria-pressed={a.id === selected} onClick={() => setSelected(a.id)} onDoubleClick={() => { void onChoose?.(a.id); }}><img src={a.url} alt="" /><strong>{a.name}</strong><small>{usageSummary(a)}</small></button>)}
   </div>

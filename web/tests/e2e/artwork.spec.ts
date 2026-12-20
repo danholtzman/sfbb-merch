@@ -1,6 +1,12 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import sharp from "sharp";
 import credentials from "../fixtures/credentials.json" with { type: "json" };
+/** Holds image uploads to a URL until released, so their loading state can be checked. */
+async function holdUploads(page: Page, url: string) {
+ let release!: () => void; const gate = new Promise<void>(resolve => { release = resolve; });
+ await page.route(url, async route => { if (route.request().method() === "POST") await gate; await route.continue(); });
+ return release;
+}
 test("gallery uploads are chosen for designs, blanks persist through reload, and gallery artwork can be deleted", async ({ page, isMobile }, info) => {
  test.skip(isMobile, "Artwork administration is desktop only.");
  await page.goto("/login");
@@ -20,7 +26,13 @@ test("gallery uploads are chosen for designs, blanks persist through reload, and
  const png = await sharp({ create: { width: 30, height: 50, channels: 4, background: { r: 200, g: 10, b: 80, alpha: .5 } } }).png().toBuffer();
  // The gallery is shared by every season.
  await page.getByRole("tab", { name: "Artwork", exact: true }).click();
+ const releaseGallery = await holdUploads(page, "**/api/admin/artwork");
  await page.getByLabel("Upload artwork", { exact: true }).setInputFiles([{ name: "Gallery_front.png", mimeType: "image/png", buffer: png }]);
+ // While the upload runs, the button shows a spinner and the gallery a placeholder card.
+ await expect(page.locator(".gallery-upload")).toContainText("Uploading…");
+ await expect(page.getByLabel("Upload artwork", { exact: true })).toBeDisabled();
+ await expect(page.locator(".gallery-card.is-placeholder [data-testid=upload-spinner]")).toBeVisible();
+ releaseGallery();
  await expect(page.getByText("1 artwork image added", { exact: true })).toBeVisible();
  const card = page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: "Gallery front", exact: true }) });
  await expect.poll(() => card.getByRole("img").evaluate(image => (image as HTMLImageElement).naturalWidth)).toBe(30);
@@ -52,7 +64,11 @@ test("gallery uploads are chosen for designs, blanks persist through reload, and
  // Upload new back artwork from the chooser; it joins the gallery and is selected.
  await dialog.getByRole("button", { name: "Choose back artwork", exact: true }).click();
  const backChooser = page.getByRole("dialog", { name: "Choose back artwork" });
+ const releaseChooser = await holdUploads(page, "**/api/admin/artwork");
  await backChooser.locator('input[type="file"]').setInputFiles({ name: "back.png", mimeType: "image/png", buffer: png });
+ await expect(backChooser.locator(".chooser-upload.is-uploading [data-testid=upload-spinner]")).toBeVisible();
+ await expect(backChooser.getByRole("button", { name: "Use artwork", exact: true })).toBeDisabled();
+ releaseChooser();
  await expect(backChooser).toContainText("Selected: back");
  await backChooser.getByRole("button", { name: "Use artwork", exact: true }).click();
  await expect(dialog.getByRole("img", { name: "Back artwork: back" })).toBeVisible();
@@ -63,8 +79,14 @@ test("gallery uploads are chosen for designs, blanks persist through reload, and
  await expect(first.locator('[data-no-photo="true"]')).toHaveCount(1);
  await expect(first.getByRole("button",{name:"Edit back preview for Browser test tee",exact:true})).toHaveCount(0);
  await first.getByRole("button", { name: "Manage merchandise", exact: true }).click();
+ const releasePhoto = await holdUploads(page, "**/api/admin/styles/*/blank-photos/front");
  await dialog.getByLabel("Upload Blue front photo", { exact: true }).setInputFiles({ name: "blank.png", mimeType: "image/png", buffer: png });
+ // The empty photo slot shows a spinner until the upload finishes.
+ await expect(dialog.locator(".photo-empty.is-uploading [data-testid=upload-spinner]")).toBeVisible();
+ await expect(dialog.locator(".photo-empty.is-uploading")).toContainText("Uploading…");
+ releasePhoto();
  await expect(dialog.getByRole("img", { name: "Blue front product photo" })).toBeVisible();
+ await expect(dialog.locator("[data-testid=upload-spinner]")).toHaveCount(0);
  await dialog.getByLabel("Upload Blue back photo", { exact: true }).setInputFiles({name:"back-shirt.png",mimeType:"image/png",buffer:png});
  await expect(dialog.getByRole("img", { name: "Blue back product photo" })).toBeVisible();
  await dialog.getByRole("button", { name: "Done", exact: true }).click();
