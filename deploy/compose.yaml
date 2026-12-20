@@ -41,6 +41,9 @@ services:
       interval: 10s
       timeout: 5s
       start_period: 15s
+      # Probe every second while starting, so a deploy finishes as soon as the
+      # app answers instead of waiting for the first 10-second probe.
+      start_interval: 1s
       retries: 6
   migrate:
     <<: *private-runtime
