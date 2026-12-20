@@ -51,6 +51,7 @@ model Season {
   updatedAt    DateTime           @updatedAt
   styles       MerchandiseStyle[]
   orders       Order[]
+  seasonDesigns SeasonDesign[]
 }
 
 model MerchType {
@@ -147,6 +148,30 @@ model Artwork {
   createdAt    DateTime @default(now())
   frontDesigns Design[] @relation("FrontArtwork")
   backDesigns  Design[] @relation("BackArtwork")
+  seasonFrontDesigns SeasonDesign[] @relation("SeasonFrontArtwork")
+  seasonBackDesigns  SeasonDesign[] @relation("SeasonBackArtwork")
+}
+
+/// A design set up once for a season. Each item that offers it has its own linked Design,
+/// kept in step with this one's name and artwork; placements stay per item.
+model SeasonDesign {
+  id             String   @id @default(uuid())
+  seasonId       String
+  season         Season   @relation(fields: [seasonId], references: [id], onDelete: Cascade)
+  name           String
+  normalizedName String
+  frontArtworkId String?
+  frontArtwork   Artwork? @relation("SeasonFrontArtwork", fields: [frontArtworkId], references: [id], onDelete: SetNull)
+  backArtworkId  String?
+  backArtwork    Artwork? @relation("SeasonBackArtwork", fields: [backArtworkId], references: [id], onDelete: SetNull)
+  position       Int      @default(0)
+  version        Int      @default(1)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  designs        Design[]
+
+  @@unique([seasonId, normalizedName])
+  @@index([seasonId, position])
 }
 
 /// A design members can choose for one merchandise item. Its artwork comes from the gallery.
@@ -160,6 +185,9 @@ model Design {
   frontArtwork   Artwork?         @relation("FrontArtwork", fields: [frontArtworkId], references: [id], onDelete: SetNull)
   backArtworkId  String?
   backArtwork    Artwork?         @relation("BackArtwork", fields: [backArtworkId], references: [id], onDelete: SetNull)
+  /// Set when this design is the item's copy of a season design.
+  seasonDesignId String?
+  seasonDesign   SeasonDesign?    @relation(fields: [seasonDesignId], references: [id], onDelete: SetNull)
   position       Int              @default(0)
   version        Int              @default(1)
   createdAt      DateTime         @default(now())
@@ -168,7 +196,9 @@ model Design {
   orderLines     OrderLine[]
 
   @@unique([styleId, normalizedName])
+  @@unique([styleId, seasonDesignId])
   @@index([styleId, position])
+  @@index([seasonDesignId])
   @@index([frontArtworkId])
   @@index([backArtworkId])
 }

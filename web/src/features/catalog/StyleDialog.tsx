@@ -13,6 +13,7 @@ import { PhotoSlot } from "./PhotoSlot";
 import { SizeRows, nextSizeName, type SizeDraft } from "./SizeRows";
 import { lowerLabel } from "../merch-types/options";
 import type { CatalogStyle } from "./service";
+import { SeasonDesignChecklist, useSeasonDesigns } from "./SeasonDesigns";
 import { PersonalizationFields, personalizationDraft, personalizationInput, type PersonalizationDraft } from "./PersonalizationFields";
 type Details = { description: string; manufacturerUrl: string; productCode: string; typeId: string; personalization: PersonalizationDraft };
 type SaveState = "idle" | "saving" | "saved" | "error";
@@ -37,10 +38,13 @@ export function StyleDialog({ types, style, csrfToken, onClose, onUpdated, onDel
  const [confirm, setConfirm] = useState(false), [busy, setBusy] = useState(false);
  const [removingDesign, setRemovingDesign] = useState<DesignDraft | null>(null), [removingColor, setRemovingColor] = useState<ColorDraft | null>(null);
  const gallery = useGallery(csrfToken);
+ const seasonDesigns = useSeasonDesigns(style.seasonId, csrfToken).snapshot?.designs ?? [];
  // Types with and without artwork cannot be swapped, so offer only matching types.
  // A type without sizes or colors fits only an item with one size or color.
  const typeOptions = types.filter(t => t.id === style.typeId || (t.supportsArtwork === style.supportsArtwork && (t.hasSizes || style.sizes.length <= 1) && (t.hasColors || style.colors.length <= 1)));
- const designRows: DesignDraft[] = style.designs.map(d => ({ key: d.id, id: d.id, name: d.name, frontArtworkId: d.frontArtworkId, backArtworkId: d.backArtworkId, frontAssetId: d.frontAssetId, backAssetId: d.backAssetId }));
+ // Season designs show as a checklist; the item's own designs as editable rows.
+ const linked = style.designs.filter(d => d.seasonDesignId);
+ const designRows: DesignDraft[] = style.designs.filter(d => !d.seasonDesignId || !seasonDesigns.length).map(d => ({ key: d.id, id: d.id, name: d.name, frontArtworkId: d.frontArtworkId, backArtworkId: d.backArtworkId, frontAssetId: d.frontAssetId, backAssetId: d.backAssetId }));
  const priceText = (cents: number | null) => cents === null ? "" : (cents / 100).toFixed(2);
  const sizeRows: SizeDraft[] = style.sizes.map(s => ({ id: s.id, key: s.id, label: sizeEdits[s.id]?.label ?? s.label, price: sizeEdits[s.id]?.price ?? priceText(s.priceCents ?? null) }));
  const colorRows: ColorDraft[] = style.colors.map(c => ({ id: c.id, key: c.id, name: colorEdits[c.id]?.name ?? c.name, hex: colorEdits[c.id]?.hex ?? c.hex }));
@@ -113,6 +117,9 @@ export function StyleDialog({ types, style, csrfToken, onClose, onUpdated, onDel
   await save(async current => { const design = current.designs.find(d => d.id === row.id); return design ? request(`/api/admin/designs/${design.id}`, "DELETE", { expectedVersion: design.version }) : null; });
   setRemovingDesign(null);
  }
+ function offerSeasonDesign(seasonDesignId: string, offered: boolean) {
+  return save(current => request(`/api/admin/styles/${current.id}/season-designs`, "POST", { seasonDesignId, offered }));
+ }
  async function removeColor(row: ColorDraft) { await saveColors(colors => colors.filter(c => c.id !== row.id)); setRemovingColor(null); }
  /** Finishes pending saves before closing, so nothing typed is lost. */
  async function close() { setBusy(true); await queue.current; setBusy(false); onClose(); }
@@ -166,8 +173,14 @@ export function StyleDialog({ types, style, csrfToken, onClose, onUpdated, onDel
    </section>}
 
    {style.supportsArtwork && (removingDesign ? <section className="form-section inline-confirm"><h3>Remove {removingDesign.name}?</h3><p>Members will no longer be able to choose “{removingDesign.name}”, and its saved placements are deleted. Its artwork stays in the gallery.</p><div className="dialog-actions"><button type="button" className="danger" onClick={() => void removeDesign(removingDesign)}>Yes, remove design</button><button type="button" className="secondary" onClick={() => setRemovingDesign(null)}>Keep design</button></div></section>
-    : <DesignRows rows={designRows} gallery={gallery.items} lockedIds={style.orderedDesignIds} itemName={style.name} seasonId={style.seasonId} onUpload={file => gallery.upload(file)} onAdd={() => addDesign()} onRemove={row => setRemovingDesign(row)}
-      onRename={(row, name) => saveDesign(row, { name })} onChange={(row, patch) => saveDesign(row, patch)} />)}
+    : <>{!!seasonDesigns.length && <section className="form-section"><h3>Season designs</h3>
+      <p className="field-help">This season’s designs are set up once under Merchandise › Designs. Check the ones {style.name} offers.</p>
+      <SeasonDesignChecklist expanded designs={seasonDesigns} checked={seasonDesigns.filter(sd => linked.some(d => d.seasonDesignId === sd.id)).map(sd => sd.id)}
+       locked={linked.filter(d => style.orderedDesignIds.includes(d.id)).map(d => ({ id: d.seasonDesignId!, reason: "Used by an order" }))}
+       lastId={style.designs.length === 1 ? linked[0]?.seasonDesignId ?? undefined : undefined} onToggle={(id, on) => void offerSeasonDesign(id, on)} /></section>}
+     {(designRows.length || !seasonDesigns.length) ? <DesignRows rows={designRows} gallery={gallery.items} lockedIds={style.orderedDesignIds} itemName={style.name} seasonId={style.seasonId} title={seasonDesigns.length ? "Designs just for this item" : undefined} otherCount={seasonDesigns.length ? linked.length : 0} onUpload={file => gallery.upload(file)} onAdd={() => addDesign()} onRemove={row => setRemovingDesign(row)}
+      onRename={(row, name) => saveDesign(row, { name })} onChange={(row, patch) => saveDesign(row, patch)} />
+      : <button type="button" className="text-button add-design" onClick={() => void addDesign()}>+ Design just for this item</button>}</>)}
 
    <ErrorMessage error={error} />
    </div>

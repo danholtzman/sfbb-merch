@@ -526,3 +526,82 @@ p { color: var(--muted); line-height: 1.6; }
 .type-settings-detail { display: grid; gap: 14px; padding-left: 28px; }
 .type-setting-locked { font-size: 12px; color: #92400e; background: #fff8eb; border-radius: 5px; padding: 8px 10px; margin: -4px 0 0; }
 .single-photos { border: 1px solid var(--line); border-radius: 8px; padding: 14px; }
+
+/* Items / Designs switch and the season designs grid */
+.merch-toolbar { align-items: center; }
+.view-switch { display: inline-flex; margin-left: auto; border: 1px solid #c9ced6; border-radius: 6px; overflow: hidden; }
+.view-switch button { min-height: 44px; padding: 0 18px; background: white; font-size: 14px; }
+.view-switch button + button { border-left: 1px solid #c9ced6; }
+.view-switch button[aria-pressed="true"] { background: var(--ink); color: white; font-weight: 600; }
+.season-designs { padding-top: 24px; display: grid; gap: 16px; }
+.season-designs-heading { margin: 0; align-items: flex-start; }
+.season-designs-heading h2 { font-size: 20px; }
+.season-designs-heading p { margin: 6px 0 0; }
+.season-designs-heading .primary { white-space: nowrap; }
+.season-design-tools { margin: 0; }
+.empty-designs { border: 2px dashed #c9ced6; border-radius: 8px; padding: 22px; background: #fafbfc; }
+.empty-designs p { margin: 0; }
+.design-grid-wrap { border: 1px solid var(--line); border-radius: 8px; overflow-x: auto; }
+.design-grid { border-collapse: collapse; width: 100%; font-size: 13px; }
+.design-grid th, .design-grid td { border-bottom: 1px solid var(--line); padding: 7px 4px; text-align: center; }
+.design-grid tbody tr:last-child > * { border-bottom: 0; }
+.design-grid thead th { background: var(--paper); vertical-align: top; font-weight: 600; }
+.design-grid .item-col { text-align: left; padding-left: 14px; min-width: 200px; position: sticky; left: 0; background: white; z-index: 1; }
+.design-grid thead .item-col { background: var(--paper); vertical-align: bottom; }
+.design-col { width: 82px; min-width: 76px; padding: 10px 4px; line-height: 1.25; }
+.design-col img, .design-col .no-art { display: block; width: 48px; height: 48px; border-radius: 5px; background: var(--art-bg); object-fit: contain; }
+.design-col .no-art { background: #fafbfc; border: 2px dashed #c9ced6; font-size: 9px; font-weight: 400; color: var(--muted); display: grid; place-items: center; }
+.design-col-name { display: block; font-size: 12px; overflow-wrap: anywhere; }
+.design-col-actions { display: flex; justify-content: center; gap: 8px; margin-top: 4px; }
+.design-grid .text-button { min-height: 24px; padding: 0; font-size: 12px; }
+.design-grid .type-row th { background: #f3f5f9; text-align: left; padding: 8px 14px; font-weight: 400; color: var(--muted); }
+.design-grid .type-row th > span strong { color: var(--ink); }
+.design-grid .type-row th { position: relative; }
+.design-grid .type-row .text-button { float: right; }
+.item-name { font-weight: 600; font-size: 14px; }
+.swatches { display: inline-flex; gap: 3px; margin-left: 10px; vertical-align: middle; }
+.swatches i { width: 12px; height: 12px; border-radius: 50%; border: 1px solid #0002; }
+.grid-check { width: 20px; height: 20px; margin: 0; cursor: pointer; accent-color: var(--blue); }
+.grid-check:disabled { cursor: not-allowed; }
+.row-actions-col { white-space: nowrap; padding-right: 14px !important; text-align: right !important; color: var(--muted); font-size: 12px; min-width: 96px; }
+.season-designs-help { margin: 0; font-size: 12px; }
+/* Choosing several artworks */
+.chooser-note { background: #edf1ff; border: 1px solid #d2dcff; border-radius: 6px; padding: 12px 14px; margin-bottom: 14px; font-size: 14px; line-height: 1.5; }
+.chooser-note strong { color: var(--blue); }
+.chooser-check { position: relative; }
+.chooser-tick { position: absolute; top: 12px; right: 12px; width: 24px; height: 24px; border-radius: 50%; background: white; border: 2px solid #c9ced6; display: grid; place-items: center; font-size: 13px; color: white; font-weight: 700; }
+.chooser-check[aria-pressed="true"] { border: 3px solid var(--blue); padding: 5px; }
+.chooser-check[aria-pressed="true"] .chooser-tick { background: var(--blue); border-color: var(--blue); }
+.chooser-check:disabled { opacity: .55; }
+.modal .chooser-option { font-size: 14px; margin-right: 6px; }
+/* Season designs an item offers */
+.season-pick { border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; display: grid; gap: 12px; background: #fafbfc; }
+.season-pick-art { display: flex; flex-wrap: wrap; gap: 6px; }
+.season-pick-art img, .season-pick-art .no-art { width: 40px; height: 40px; border-radius: 4px; background: var(--art-bg); object-fit: contain; }
+.season-pick-art .no-art { background: #eff1f5; }
+.season-pick-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.season-pick-row .text-button { min-height: 32px; padding: 0; }
+.season-pick-actions { display: flex; gap: 14px; }
+.season-pick-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.modal .check-card { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border: 1px solid #dfe3ea; border-radius: 6px; font-weight: 400; background: white; cursor: pointer; }
+.modal .check-card:has(input:checked) { border-color: var(--blue); background: #edf1ff; }
+.check-card input { width: 18px; height: 18px; margin: 0; flex: none; }
+.check-card img, .check-card .no-art { width: 44px; height: 44px; border-radius: 4px; background: var(--art-bg); object-fit: contain; flex: none; }
+.check-card img.back { width: 30px; height: 30px; }
+.check-card span { display: grid; gap: 2px; min-width: 0; }
+.check-card small { color: var(--muted); font-size: 12px; }
+.season-design-reach { margin: -8px 0 4px !important; }
+.add-designs-setup { display: grid; gap: 10px; }
+.add-designs-setup p { margin: 0; font-size: 13px; }
+.add-designs-side { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font-weight: 600; }
+.add-designs-side .chooser-filters button { min-height: 36px; padding: 0 16px; }
+.add-designs-setup .artwork-picker { max-width: 420px; }
+.design-col-art { display: flex; justify-content: center; gap: 3px; margin-bottom: 5px; }
+.design-col-art img, .design-col-art .no-art { margin: 0; width: 40px; height: 40px; }
+.design-col { min-width: 92px; }
+.shared-front { display: flex; align-items: center; gap: 14px; border: 1px solid #d2dcff; background: #edf1ff; border-radius: 8px; padding: 10px 14px; }
+.shared-front img { width: 48px; height: 48px; border-radius: 5px; background: var(--art-bg); object-fit: contain; flex: none; }
+.shared-front div { display: grid; gap: 2px; }
+.shared-front span { color: var(--muted); font-size: 13px; }
+.shared-front .text-button { margin-left: auto; }
+.text-button.inline-link { min-height: 0; padding: 0; font-size: 12px; }

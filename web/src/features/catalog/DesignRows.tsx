@@ -7,7 +7,9 @@ export type DesignDraft = { key: string; id?: string; name: string; frontArtwork
  * The designs an item offers. Each design has a name and front/back artwork
  * picked from the gallery. Members choose a design only when there are several.
  */
-export function DesignRows({ rows, gallery, disabled = false, lockedIds = [], itemName, seasonId, onChange, onRename, onAdd, onRemove, onUpload }: {
+export function DesignRows({ rows, gallery, disabled = false, lockedIds = [], itemName, seasonId, title, otherCount = 0, onChange, onRename, onAdd, onRemove, onUpload }: {
+ /** title: a heading other than "Designs", which also drops the general help. otherCount: the item's other designs, such as season designs. */
+ title?: string; otherCount?: number;
  rows: DesignDraft[]; gallery: ArtworkView[] | null; disabled?: boolean; lockedIds?: string[]; itemName?: string; seasonId?: string;
  onChange: (row: DesignDraft, patch: Partial<DesignDraft>) => Promise<void> | void;
  /** Called when a name edit is finished; defaults to onChange. */
@@ -15,20 +17,20 @@ export function DesignRows({ rows, gallery, disabled = false, lockedIds = [], it
  onAdd: () => Promise<void> | void; onRemove: (row: DesignDraft) => Promise<void> | void;
  onUpload: (file: File) => Promise<ArtworkView>;
 }) {
- return <section className="form-section design-rows"><h3>Designs</h3>
-  <p className="field-help">Members choose a design when there is more than one. Front artwork is needed before the season is published; back artwork is optional. Choose artwork from the gallery or upload new artwork there.</p>
+ return <section className="form-section design-rows"><h3>{title ?? "Designs"}</h3>
+  {title ? <p className="field-help">Only this item offers these. Front artwork is needed before the season is published.</p> : <p className="field-help">Members choose a design when there is more than one. Front artwork is needed before the season is published; back artwork is optional. Choose artwork from the gallery or upload new artwork there.</p>}
   {rows.map((row, index) => <fieldset className="design-row" key={row.key} aria-label={`Design ${index + 1}`}>
    <div className="design-row-heading">
     <NameField row={row} disabled={disabled} onCommit={name => (onRename ?? ((r, n) => onChange(r, { name: n })))(row, name)} />
-    {rows.length > 1 && <button type="button" className="text-button" disabled={disabled || (!!row.id && lockedIds.includes(row.id))} title={row.id && lockedIds.includes(row.id) ? "Used by an order" : undefined} onClick={() => void onRemove(row)}>Remove design</button>}
+    {rows.length + otherCount > 1 && <button type="button" className="text-button" disabled={disabled || (!!row.id && lockedIds.includes(row.id))} title={row.id && lockedIds.includes(row.id) ? "Used by an order" : undefined} onClick={() => void onRemove(row)}>Remove design</button>}
    </div>
-   {row.id && lockedIds.includes(row.id) && rows.length > 1 && <p className="field-help">This design is used by an order, so it can’t be removed.</p>}
+   {row.id && lockedIds.includes(row.id) && rows.length + otherCount > 1 && <p className="field-help">This design is used by an order, so it can’t be removed.</p>}
    <div className="artwork-slots">
     <ArtworkPicker label="Front artwork" value={row.frontArtworkId} assetId={row.frontAssetId} gallery={gallery} disabled={disabled} seasonId={seasonId} context={[itemName, row.name].filter(Boolean).join(" · ")} onChange={id => onChange(row, { frontArtworkId: id })} onUpload={onUpload} />
     <ArtworkPicker label="Back artwork" optional value={row.backArtworkId} assetId={row.backAssetId} gallery={gallery} disabled={disabled} seasonId={seasonId} context={[itemName, row.name].filter(Boolean).join(" · ")} onChange={id => onChange(row, { backArtworkId: id })} onUpload={onUpload} />
    </div>
   </fieldset>)}
-  <button type="button" className="text-button add-design" disabled={disabled || rows.length >= 100} onClick={() => void onAdd()}>+ Add design</button>
+  <button type="button" className="text-button add-design" disabled={disabled || rows.length + otherCount >= 100} onClick={() => void onAdd()}>+ Add design</button>
  </section>;
 }
 function NameField({ row, disabled, onCommit }: { row: DesignDraft; disabled: boolean; onCommit: (name: string) => Promise<void> | void }) {

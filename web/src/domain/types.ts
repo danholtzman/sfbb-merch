@@ -25,10 +25,15 @@ export type ColorView = { id: Id; name: string; hex: string; position: number };
 export type SizeView = { id: Id; label: string; position: number; priceCents?: number | null };
 export type StyleView = { id: Id; seasonId: Id; name: string; description: string; manufacturerUrl: string; unitPriceCents: number; cut: Cut; typeId: Id; typeName: string; supportsArtwork: boolean; hasSizes: boolean; sizeLabel: string; hasColors: boolean; personalization: PersonalizationView | null; version: number; colors: ColorView[]; sizes: SizeView[]; designs: DesignView[]; backPhotoColorIds?: Id[] };
 /** A design members can choose for one item. Front and back artwork come from the gallery. */
-export type DesignView = { id: Id; styleId: Id; name: string; frontArtworkId: Id | null; backArtworkId: Id | null; frontAssetId: Id | null; backAssetId: Id | null; position: number; version: number };
+export type DesignView = { id: Id; styleId: Id; seasonDesignId?: Id | null; name: string; frontArtworkId: Id | null; backArtworkId: Id | null; frontAssetId: Id | null; backAssetId: Id | null; position: number; version: number };
 /** Where a gallery artwork is used: one side of one design. */
 export type ArtworkUsage = { seasonId: Id; seasonName: string; published: boolean; styleId: Id; styleName: string; designId: Id; designName: string; side: Side };
 /** One image in the shared artwork gallery. */
 export type ArtworkView = { id: Id; name: string; assetId: Id; url: string; width: number; height: number; createdAt: string; usage: ArtworkUsage[] };
 export type SeasonView = { id: Id; name: string; opensOn: string; closesOn: string; announcement: string; lifecycle: Lifecycle; version: number };
 export type AssetView = { id: Id; url: string; mime: "image/png" | "image/jpeg"; width: number; height: number; byteSize: number };
+/** A design set up once for a season; items offer it through their own linked design. */
+export type SeasonDesignView = { id: Id; seasonId: Id; name: string; frontArtworkId: Id | null; backArtworkId: Id | null; frontAssetId: Id | null; backAssetId: Id | null; position: number; version: number };
+/** One item that can carry artwork, and which season designs it offers. locked: the item's design has orders. */
+export type SeasonDesignItem = { id: Id; name: string; typeId: Id; typeName: string; colors: string[]; designCount: number; offers: Array<{ seasonDesignId: Id; designId: Id; locked: boolean }> };
+export type SeasonDesignsSnapshot = { designs: SeasonDesignView[]; items: SeasonDesignItem[] };
