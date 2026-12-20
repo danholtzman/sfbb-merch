@@ -124,7 +124,8 @@ export function CreateStyleDialog({ types, styles, seasonId, csrfToken, onClose,
     onEdit={(row, patch) => setSizes(current => current.map(s => s.key === row.key ? { ...s, ...patch } : s))}
     onUseDefault={row => setSizes(current => current.map(s => s.key === row.key ? { ...s, price: "" } : s))}
     onAdd={() => setSizes(current => [...current, { key: crypto.randomUUID(), label: nextSizeName(current, type.sizeLabel), price: "" }])}
-    onRemove={row => setSizes(current => current.filter(s => s.key !== row.key))} />
+    onRemove={row => setSizes(current => current.filter(s => s.key !== row.key))}
+    onReorder={order => setSizes(order)} />
   </section>
    : <section className="form-section"><h3>Price</h3>
    <div className="default-price"><div className="money-input"><span aria-hidden="true">$</span><input aria-label="Price" type="number" min="0" step="0.01" required value={values.price} onChange={e => setValues({ ...values, price: e.target.value })} /></div></div>
