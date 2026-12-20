@@ -55,7 +55,7 @@ A production application will need separate shared member/admin authentication g
 
 - **Selected season** appears only on Orders and Merchandise. Seasons lists all seasons without a selected-season banner. All three exports are together on Orders: **Billing CSV** has one row per non-cancelled order; **Member delivery CSV** lists variants and quantities by member and order; **Manufacturer order CSV** totals each variant across order statuses.
 
-- Admins can **Edit order** or **Cancel order** from an order’s View modal regardless of season dates or progress. The admin editor supports member name, note, item variants, quantities, unit prices, adding/removing items, and discarding changes. Saving preserves the order code, season, and progress status. Cancellation requires confirmation; cancelled orders can be restored by admins. Billing excludes cancelled orders.
+- Admins can **Edit order** or **Cancel order** from an order’s View modal regardless of season dates or progress. The admin editor supports member name, note, item variants, quantities, unit prices, adding/removing items, and discarding changes. Saving preserves the order code, season, and progress status. Cancellation requires confirmation; cancelled orders can be restored by admins. The production app also lets admins permanently delete an order after a confirmation. Billing excludes cancelled orders.
 
 - Admin season previews allow a test bag, including for single-design drafts. Preview checkout is disabled and cannot submit an order. Members can order from the live shop only while a published season is open.
 

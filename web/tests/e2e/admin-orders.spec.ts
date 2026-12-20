@@ -81,6 +81,20 @@ test.describe("admin order management", { tag: "@admin-orders" }, () => {
   expect((await request.patch(`/api/admin/orders/${order.id}/progress`,{headers:fixture.headers,data:{expectedVersion:2,progress:"DELIVERED_UNPAID"}})).status()).toBe(200);
   await page.getByRole("button",{name:"Save order",exact:true}).click(); await expect(page.getByRole("dialog").getByRole("alert")).toContainText("changed"); await expect(page.getByLabel("Full name",{exact:true})).toHaveValue("Unsaved admin name");
  });
+ test("deletes an order permanently after confirmation and removes it from the table, metrics and lookup", async ({ page, request }) => {
+  const fixture = await memberFixture(request);
+  const line = { styleId: fixture.style.id, designId: fixture.set.id, colorId: fixture.style.colors[0].id, sizeId: fixture.style.sizes[0].id, quantity: 1 };
+  const orders = [];
+  for (const name of ["Delete Me", "Keep Me"]) { const response = await request.post("/api/orders", { headers: { ...fixture.headers, "Idempotency-Key": randomUUID() }, data: { seasonId: fixture.season.id, fullName: name, note: "", lines: [line] } }); expect(response.status()).toBe(200); orders.push((await response.json()).data); }
+  await page.goto("/login"); await page.getByLabel("Username",{exact:true}).fill("admin"); await page.getByLabel("Password",{exact:true}).fill(credentials.adminPassword); await page.getByRole("button",{name:/Sign in/}).click(); await expect(page).toHaveURL(/\/admin$/);
+  const target = page.getByRole("row").filter({ hasText: "Delete Me" }); await target.getByRole("button",{name:"View ↗",exact:true}).click();
+  await page.getByRole("button",{name:"Delete order",exact:true}).click(); await expect(page.getByRole("dialog",{name:"Delete this order?"})).toContainText("cannot be undone");
+  await page.getByRole("button",{name:"Keep order",exact:true}).click(); await expect(page.getByRole("button",{name:"Delete order",exact:true})).toBeVisible();
+  await page.getByRole("button",{name:"Delete order",exact:true}).click(); await page.getByRole("button",{name:`Yes, delete order ${orders[0].code}`}).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0); await expect(target).toHaveCount(0); await expect(page.getByRole("row").filter({ hasText: "Keep Me" })).toHaveCount(1);
+  expect((await request.post("/api/orders/lookup", { headers: fixture.headers, data: { code: orders[0].code } })).status()).toBe(404);
+  expect((await request.delete(`/api/admin/orders/${orders[1].id}`, { headers: fixture.headers, data: { expectedVersion: 99 } })).status()).toBe(409);
+ });
 });
 test.describe("admin item editor safeguards", { tag: "@admin-orders" }, () => {
  test("merchandise changes reset dependent variants/prices, originals retain snapshots, empty reports and role guards hold", async ({ page, request, isMobile }, info) => {
