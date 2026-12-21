@@ -79,7 +79,7 @@ export function SeasonDesigns({ seasonId, csrfToken, revision = 0, onChanged }: 
     </table></div>
     {!shown.length && <p className="field-help">No merchandise matches.</p>}
    </>}
-  <p className="field-help season-designs-help">Only merchandise whose type has artwork is listed. Each column shows the design’s front, then its back. A design used by an order stays on that item. Designs added in Manage merchandise appear here too.</p>
+  <p className="field-help season-designs-help">Only merchandise whose type has artwork is listed. Each column shows the design’s front, then its back. A design used by an order stays on that item.</p>
   {adding && <ArtworkChooser title="Add season designs" gallery={gallery.items} value={null} seasonId={seasonId} onUpload={file => gallery.upload(file)} onClose={() => setAdding(false)}
    many={{ unavailable: repeats, action: n => n ? `Add ${n} design${n === 1 ? "" : "s"}` : "Add designs",
     note: <div className="add-designs-setup">

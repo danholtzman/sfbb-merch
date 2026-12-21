@@ -60,6 +60,7 @@ test.describe("season designs", { tag: "@season-designs" }, () => {
   await expect(create.getByLabel("Design name")).toHaveValue(`Logo ${suffix}`);
   await create.getByLabel("Design name").fill(`Logo only ${suffix}`);
   await expect(create.getByRole("checkbox", { name: /Offer on all 2 items/ })).not.toBeChecked();
+  await shot(page, info.outputPath("2-new-design.png"));
   await create.getByRole("button", { name: "Add design" }).click();
   await expect(create).toHaveCount(0);
   await expect(grid.getByRole("checkbox", { name: `Classic tee offers Logo only ${suffix}` })).not.toBeChecked();
@@ -68,7 +69,7 @@ test.describe("season designs", { tag: "@season-designs" }, () => {
   await expect(grid.getByRole("checkbox", { name: `Long sleeve tee offers Parade ${suffix}` })).not.toBeChecked();
   await expect(grid).toHaveAttribute("aria-busy", "false");
   await page.getByRole("heading", { name: "Season designs" }).scrollIntoViewIfNeeded(); await page.mouse.wheel(0, 200);
-  await shot(page, info.outputPath("2-season-designs-grid.png"));
+  await shot(page, info.outputPath("3-season-designs-grid.png"));
 
   // New merchandise starts with every season design and goes straight to placement.
   await page.getByRole("button", { name: "+ Add merchandise" }).click();
@@ -78,19 +79,19 @@ test.describe("season designs", { tag: "@season-designs" }, () => {
   await expect(add.getByText("All 5 season designs")).toBeVisible();
   await expect(add.getByRole("button", { name: /New design|just for this item/ })).toHaveCount(0);
   await add.getByRole("button", { name: "Choose which…" }).click();
-  await add.getByRole("button", { name: "Uncheck all" }).click();
+  await add.getByRole("button", { name: "Uncheck all", exact: true }).click();
   await expect(add.getByText("0 of 5 season designs")).toBeVisible();
-  await add.getByRole("button", { name: "Check all" }).click();
+  await add.getByRole("button", { name: "Check all", exact: true }).click();
   for (const label of ["Cable car", "Logo only"]) await add.getByRole("checkbox", { name: new RegExp(`${label} ${suffix}`) }).uncheck();
   await expect(add.getByText("3 of 5 season designs")).toBeVisible();
-  await add.getByRole("button", { name: "Done choosing" }).click();
   await add.getByText("3 of 5 season designs").scrollIntoViewIfNeeded();
-  await shot(page, info.outputPath("3-new-merchandise-designs.png"));
+  await shot(page, info.outputPath("4-new-merchandise-designs.png"));
+  await add.getByRole("button", { name: "Done choosing" }).click();
   await add.getByRole("button", { name: "Add merchandise" }).click();
   const placement = page.getByRole("dialog", { name: "Artwork preview · Raglan tee" });
   await expect(placement.getByText(/Raglan tee added with 1 color and 3 designs\./)).toBeVisible();
   await expect(placement.getByRole("checkbox", { name: "Use this placement for all 3 designs" })).toBeChecked();
-  await shot(page, info.outputPath("4-placement-after-add.png"));
+  await shot(page, info.outputPath("5-placement-after-add.png"));
   await placement.getByRole("button", { name: "Save placement" }).click();
   await expect(placement).toHaveCount(0);
   await expect(grid.getByRole("checkbox", { name: `Raglan tee offers Cable car ${suffix}` })).not.toBeChecked();
@@ -103,7 +104,7 @@ test.describe("season designs", { tag: "@season-designs" }, () => {
   await manage.getByRole("checkbox", { name: new RegExp(`Cable car ${suffix}`) }).click();
   await expect(manage.getByText("All changes saved")).toBeVisible();
   await manage.getByRole("heading", { name: "Designs", exact: true }).scrollIntoViewIfNeeded();
-  await shot(page, info.outputPath("5-manage-checklist.png"));
+  await shot(page, info.outputPath("6-manage-checklist.png"));
   const catalog = (await (await request.get(`/api/admin/seasons/${season.id}/catalog`)).json()).data;
   const raglan = catalog.styles.find((s: { name: string }) => s.name === "Raglan tee");
   expect(raglan.designs.map((d: { name: string }) => d.name).sort()).toEqual([`Bridge ${suffix}`, `Cable car ${suffix}`, `Fog ${suffix}`, `Parade ${suffix}`]);

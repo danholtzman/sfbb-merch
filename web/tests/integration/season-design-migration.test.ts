@@ -14,7 +14,7 @@ it("turns every item-only design into a season design, sharing one when the name
     connection.exec(`
       INSERT INTO Season (id,name,opensOn,closesOn,updatedAt) VALUES ('s1','S1','2026-01-01','2026-01-31',CURRENT_TIMESTAMP),('s2','S2','2026-02-01','2026-02-28',CURRENT_TIMESTAMP);
       INSERT INTO Asset (id,mime,width,height,byteSize,storageKey,sha256) VALUES ('a1','image/png',1,1,1,'k1','h'),('a2','image/png',1,1,1,'k2','h'),('a3','image/png',1,1,1,'k3','h');
-      INSERT INTO Artwork (id,name,assetId,updatedAt) VALUES ('logo','Logo','a1',CURRENT_TIMESTAMP),('fog','Fog','a2',CURRENT_TIMESTAMP),('crest','Crest','a3',CURRENT_TIMESTAMP);
+      INSERT INTO Artwork (id,name,assetId) VALUES ('logo','Logo','a1'),('fog','Fog','a2'),('crest','Crest','a3');
       INSERT INTO MerchandiseStyle (id,seasonId,name,description,unitPriceCents,cut,updatedAt,version) VALUES ('tee','s1','Tee','',2500,'classic',CURRENT_TIMESTAMP,1),('hat','s1','Hat','',2000,'classic',CURRENT_TIMESTAMP,1),('cap','s1','Cap','',2000,'classic',CURRENT_TIMESTAMP,1),('mug','s2','Mug','',1500,'classic',CURRENT_TIMESTAMP,1);
       INSERT INTO SeasonDesign (id,seasonId,name,normalizedName,frontArtworkId,backArtworkId,position,updatedAt) VALUES ('sdfog','s1','Fog city','fog city','logo','fog',0,CURRENT_TIMESTAMP);
       INSERT INTO Design (id,styleId,name,normalizedName,frontArtworkId,backArtworkId,seasonDesignId,position,updatedAt) VALUES

@@ -42,16 +42,16 @@ test("gallery uploads are chosen for designs, blanks persist through reload, and
  await page.getByRole("button", { name: "Save", exact: true }).click();
  await expect(page.getByRole("heading", { name: "Browser front", exact: true })).toBeVisible();
  await page.screenshot({ path: info.outputPath("artwork-gallery.png"), fullPage: true });
- // Pick that artwork for the front and upload new back artwork while editing the season design.
+ // Pick that artwork for the front and upload new back artwork from Manage merchandise.
  await page.getByRole("tab", { name: "Merchandise", exact: true }).click();
  await page.getByLabel("Switch season").selectOption(copy.id);
- await page.getByRole("group", { name: "Show" }).getByRole("button", { name: "Designs", exact: true }).click();
- await page.getByRole("button", { name: "Edit Season artwork", exact: true }).click();
- const edit = page.getByRole("dialog", { name: "Edit Season artwork" });
+ const first = page.getByRole("article").first();
+ await first.getByRole("button", { name: "Manage merchandise", exact: true }).click();
+ const dialog = page.getByRole("dialog", { name: "Manage Browser test tee" });
  // Choosing artwork opens its own dialog with search, filters and paging.
- await edit.getByRole("button", { name: "Choose front artwork", exact: true }).click();
+ await dialog.getByRole("button", { name: "Choose front artwork", exact: true }).click();
  const chooser = page.getByRole("dialog", { name: "Choose front artwork" });
- await expect(chooser).toContainText("Season artwork");
+ await expect(chooser).toContainText("Browser test tee · Season artwork");
  await chooser.getByRole("searchbox").fill("nothing like this");
  await expect(chooser).toContainText("No artwork matches.");
  await chooser.getByRole("searchbox").fill("browser");
@@ -59,9 +59,10 @@ test("gallery uploads are chosen for designs, blanks persist through reload, and
  await page.screenshot({ path: info.outputPath("artwork-chooser.png"), fullPage: true });
  await chooser.getByRole("button", { name: "Use artwork", exact: true }).click();
  await expect(chooser).toHaveCount(0);
- await expect(edit.getByRole("img", { name: "Front artwork: Browser front" })).toBeVisible();
+ await expect(dialog.getByRole("img", { name: "Front artwork: Browser front" })).toBeVisible();
+ await expect(dialog.getByRole("status")).toHaveText("All changes saved");
  // Upload new back artwork from the chooser; it joins the gallery and is selected.
- await edit.getByRole("button", { name: "Choose back artwork", exact: true }).click();
+ await dialog.getByRole("button", { name: "Choose back artwork", exact: true }).click();
  const backChooser = page.getByRole("dialog", { name: "Choose back artwork" });
  const releaseChooser = await holdUploads(page, "**/api/admin/artwork");
  await backChooser.locator('input[type="file"]').setInputFiles({ name: "back.png", mimeType: "image/png", buffer: png });
@@ -70,14 +71,10 @@ test("gallery uploads are chosen for designs, blanks persist through reload, and
  releaseChooser();
  await expect(backChooser).toContainText("Selected: back");
  await backChooser.getByRole("button", { name: "Use artwork", exact: true }).click();
- await expect(edit.getByRole("img", { name: "Back artwork: back" })).toBeVisible();
- await expect.poll(() => edit.getByRole("img", { name: "Back artwork: back" }).evaluate(image => (image as HTMLImageElement).naturalWidth)).toBe(30);
+ await expect(dialog.getByRole("img", { name: "Back artwork: back" })).toBeVisible();
+ await expect.poll(() => dialog.getByRole("img", { name: "Back artwork: back" }).evaluate(image => (image as HTMLImageElement).naturalWidth)).toBe(30);
  await page.screenshot({ path: info.outputPath("design-artwork.png"), fullPage: true });
- await edit.getByRole("button", { name: "Save design", exact: true }).click();
- await expect(edit).toHaveCount(0);
- await page.getByRole("group", { name: "Show" }).getByRole("button", { name: "Items", exact: true }).click();
- const first = page.getByRole("article").first();
- const dialog = page.getByRole("dialog", { name: "Manage Browser test tee" });
+ await dialog.getByRole("button", { name: "Done", exact: true }).click();
  await expect(first.locator('svg image[data-artwork="true"]')).toHaveCount(1);
  await expect(first.locator('[data-no-photo="true"]')).toHaveCount(1);
  await expect(first.getByRole("button",{name:"Edit back preview for Browser test tee",exact:true})).toHaveCount(0);
