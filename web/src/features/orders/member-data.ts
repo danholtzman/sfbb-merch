@@ -49,7 +49,7 @@ export function createMemberData(client: PrismaClient = db) { return {
      const blank = photos.find(p => p.colorId === line.colorId) ?? photos.find(p => p.colorId === null);
      const artwork = design ? (side === "front" ? design.frontArtwork : design.backArtwork) : null, swap = await swapOnColor(tx, line.colorId, artwork, side);
      const asset = swap?.toArtwork.assetId ?? artwork?.assetId ?? null;
-     pair[side] = { blankUrl: blank ? `/api/assets/${blank.assetId}` : null, artworkUrl: asset ? `/api/assets/${asset}` : null, cut: style.cut, color: line.colorHex, side, placement: resolvePlacement(placements.find(p => p.colorId === null) ?? null, placements.find(p => p.colorId === line.colorId) ?? null, swap?.placements[0] ?? null) };
+     pair[side] = { blankUrl: blank ? `/api/assets/${blank.assetId}` : null, artworkUrl: asset ? `/api/assets/${asset}` : null, cut: style.cut, color: line.colorHex, side, placement: resolvePlacement(placements.find(p => p.colorId === null) ?? null, placements.find(p => p.colorId === line.colorId) ?? null, swap?.placements[0] ?? null, await tx.colorPlacement.findUnique({ where: { colorId_side: { colorId: line.colorId, side } } })) };
     }
     previews[line.id] = pair;
    }

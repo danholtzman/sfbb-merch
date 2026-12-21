@@ -135,6 +135,7 @@ model StyleColor {
   placements     Placement[]
   orderLines     OrderLine[]
   artworkSwaps   ArtworkSwap[]
+  colorPlacements ColorPlacement[]
 
   @@unique([styleId, normalizedName])
   @@index([styleId, position])
@@ -175,6 +176,22 @@ model SwapPlacement {
   version  Int         @default(1)
 
   @@unique([swapId, side])
+}
+
+/// Where artwork sits on one side of one color, on every design of the item.
+/// A design's own placement for the color and the color's swap placement win over it; it wins over the shared placement.
+model ColorPlacement {
+  id       String     @id @default(uuid())
+  colorId  String
+  color    StyleColor @relation(fields: [colorId], references: [id], onDelete: Cascade)
+  side     Side
+  x        Float
+  y        Float
+  width    Float
+  rotation Float
+  version  Int        @default(1)
+
+  @@unique([colorId, side])
 }
 
 model StyleSize {

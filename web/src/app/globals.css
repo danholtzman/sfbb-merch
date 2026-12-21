@@ -775,7 +775,11 @@ p { color: var(--muted); line-height: 1.6; }
 .season-offer-note { margin-left: auto; color: var(--muted); font-size: 13px; }
 /* A color's artwork swaps, across the bottom of its row in Manage merchandise. */
 .artwork-swaps { grid-column: 1 / -1; border-top: 1px solid var(--line); padding-top: 12px; display: grid; gap: 8px; min-width: 0; }
-.artwork-swaps.none { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; color: var(--muted); }
+.artwork-swaps.none { display: flex; align-items: center; justify-content: space-between; gap: 4px 12px; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
+.artwork-swaps .text-button { min-height: 0; padding: 2px 0; font-size: 13px; }
+.swap-summary { display: grid; gap: 2px; }
+.swap-footer { display: flex; align-items: center; justify-content: space-between; gap: 4px 12px; flex-wrap: wrap; }
+.swap-actions { align-items: center; }
 .artwork-swaps h4 { margin: 0; font-size: 13px; display: flex; align-items: center; gap: 8px; }
 .artwork-swaps .field-help { margin: 0; }
 .swap-count { font-size: 11px; font-weight: 700; color: var(--blue-text); background: var(--accent-bg); border-radius: 999px; padding: 2px 8px; }

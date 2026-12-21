@@ -108,3 +108,37 @@ it("places a swapped artwork on its color for every design, keeps it across swap
  await catalog.saveArtworkSwaps(ctx, c.style.id, changed.version, { colorId: c.white.id, swaps: [] });
  expect(await database.client.swapPlacement.count({ where: { swap: { styleId: c.style.id } } })).toBe(0);
 });
+it("gives any color its own placement for every design, below a design's own and a swap's placement", async () => {
+ const c = await setup(), artwork = createArtworkService(database.client), catalog = createCatalogService(database.client);
+ const second = await database.client.design.create({ data: { styleId: c.style.id, name: "Second", normalizedName: "second", position: 1, frontArtworkId: c.bridge.id } });
+ await artwork.savePlacement(ctx, c.style.id, c.design.id, "front", null, { x: 50, y: 40, width: 30, rotation: 0 });
+ const place = { x: 45, y: 35, width: 22, rotation: 5 };
+ await artwork.saveColorPlacement(ctx, c.style.id, c.white.id, "front", place, null);
+ for (const designId of [c.design.id, second.id]) expect((await artwork.getCompositeSpec(c.style.id, designId, c.white.id, "front")).placement).toEqual(place);
+ expect((await artwork.getCompositeSpec(c.style.id, c.design.id, c.color.id, "front")).placement).toEqual({ x: 50, y: 40, width: 30, rotation: 0 });
+ expect((await artwork.getCompositeSpec(c.style.id, c.design.id, c.white.id, "back")).placement).toEqual({ x: 50, y: 47.7, width: 25, rotation: 0 });
+ expect((await artwork.getPlacementEditor(ctx, c.style.id, c.design.id, c.white.id, "front")).colorWide).toMatchObject({ version: 1, values: place });
+ expect((await catalog.getStyle(ctx, c.style.id)).colorPlacements).toEqual([{ colorId: c.white.id, side: "front" }]);
+ // Stale, foreign-color and member saves are rejected.
+ await expect(artwork.saveColorPlacement(ctx, c.style.id, c.white.id, "front", place, null)).rejects.toMatchObject({ status: 409 });
+ const other = await seedCatalog(database.client);
+ await expect(artwork.saveColorPlacement(ctx, c.style.id, other.color.id, "front", place, null)).rejects.toMatchObject({ code: "INVALID_COLOR" });
+ await expect(artwork.saveColorPlacement({ ...ctx, actor: { ...ctx.actor, role: "member" } }, c.style.id, c.white.id, "front", place, 1)).rejects.toMatchObject({ status: 403 });
+ // A swap's placement and a design's own placement on the color win over it.
+ const saved = await catalog.saveArtworkSwaps(ctx, c.style.id, 1, { colorId: c.white.id, swaps: [{ fromArtworkId: c.light.id, toArtworkId: c.dark.id }] });
+ await artwork.saveSwapPlacement(ctx, c.style.id, saved.artworkSwaps![0].id, "front", { x: 50, y: 30, width: 20, rotation: 0 }, null);
+ expect((await artwork.getCompositeSpec(c.style.id, c.design.id, c.white.id, "front")).placement).toEqual({ x: 50, y: 30, width: 20, rotation: 0 });
+ expect((await artwork.getCompositeSpec(c.style.id, second.id, c.white.id, "front")).placement).toEqual(place);
+ await artwork.savePlacement(ctx, c.style.id, second.id, "front", c.white.id, { x: 60, y: 60, width: 10, rotation: 0 });
+ expect((await artwork.getCompositeSpec(c.style.id, second.id, c.white.id, "front")).placement).toEqual({ x: 60, y: 60, width: 10, rotation: 0 });
+ // Order previews use it, and season copies keep it.
+ await database.client.season.update({ where: { id: c.season.id }, data: { lifecycle: "PUBLISHED" } });
+ const member: RequestContext = { actor: { role: "member", sessionId: randomUUID() }, now: ctx.now };
+ const order = await database.client.order.create({ data: { seasonId: c.season.id, fullName: "Pat", code: "WIDE01", lines: { create: { ...lineData(c), designId: second.id, colorId: c.white.id, colorName: "White", colorHex: "#FFFFFF" } } }, include: { lines: true } });
+ await database.client.placement.deleteMany({ where: { designId: second.id, colorId: c.white.id } });
+ const view = { id: order.id, code: order.code, seasonId: c.season.id, fullName: "Pat", note: "", progress: "OPEN" as const, cancelled: false, version: 1, amountOwedCents: 0, lines: order.lines.map(l => ({ ...l, personalization: "" })) };
+ expect((await createMemberData(database.client).present(member, view)).previews[order.lines[0].id].front.placement).toEqual(place);
+ const next = await createSeasonService(database.client).createSeason(ctx, { name: "Next", opensOn: "2027-03-01", closesOn: "2027-03-31", announcement: "", copyFromSeasonId: c.season.id, reuseArtwork: true });
+ const copied = await database.client.colorPlacement.findMany({ where: { color: { style: { seasonId: next.id } } }, include: { color: true } });
+ expect(copied.map(p => [p.color.name, p.side, p.x, p.y, p.width, p.rotation])).toEqual([["White", "front", 45, 35, 22, 5]]);
+});
