@@ -48,6 +48,14 @@ p { color: var(--muted); line-height: 1.6; }
 .header-error { margin: 12px 24px; color: var(--bad); }
 .app-content { max-width: 1200px; margin: 32px auto; padding: 0 48px; }
 .app-content h1 { font-size: 36px; letter-spacing: -1.4px; }
+/* Admins only: switches the shop between the live season and a preview of any season. */
+.admin-shop-bar { background: var(--strong); color: var(--on-strong); }
+.admin-shop-bar-inner { max-width: 1200px; margin: auto; padding: 10px 48px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.admin-shop-bar-label { color: var(--caution-line); font-size: 11px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; }
+.admin-shop-bar-picker { display: inline-flex; align-items: center; gap: 10px; font-weight: 600; }
+.admin-shop-bar-picker select { width: auto; max-width: 340px; min-height: 38px; padding: 6px 32px 6px 12px; font-weight: 700; }
+.admin-shop-bar-live { margin-left: auto; opacity: .75; }
+.admin-shop-bar-edit { font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
 .mobile-member-only { display: none; }
 @media (max-width: 1100px) {
   .site-header { padding: 0 32px; }
@@ -64,6 +72,10 @@ p { color: var(--muted); line-height: 1.6; }
   .site-header .brand-logo { width: 104px; height: 57px; }
   .app-content { margin: 28px auto; padding: 0 16px; }
   .app-content h1 { font-size: 30px; }
+  .admin-shop-bar-inner { padding: 10px 16px; }
+  .admin-shop-bar-picker { flex: 1 1 100%; }
+  .admin-shop-bar-picker select { flex: 1; max-width: none; }
+  .admin-shop-bar-live { margin-left: 0; flex: 1; }
 }
 .secondary, .danger { display: inline-flex; align-items: center; justify-content: center; padding: 12px 18px; min-height: 46px; border: 1px solid var(--border); border-radius: 5px; font-weight: 600; white-space: nowrap; }
 .danger { color: var(--bad); border-color: var(--bad-line); }
@@ -76,6 +88,8 @@ p { color: var(--muted); line-height: 1.6; }
 .season-context select { width: 100%; min-height: 42px; padding-right: 32px; font-weight: 600; }
 .season-context-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
 .season-context-meta small { color: var(--muted); }
+.season-context-preview { min-height: 38px; padding: 8px 12px; background: var(--surface); color: var(--blue-text); border-color: var(--accent-line); }
+.admin-heading-preview { margin-left: auto; align-self: center; }
 .season-context-empty { margin: 0; padding: 0 12px; color: var(--muted); }
 .admin-tabs { display: grid; gap: 2px; }
 .admin-tabs button { text-align: left; padding: 11px 12px; border-radius: 5px; color: var(--soft-ink); font-weight: 600; }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { preferredSeason } from "../../src/features/seasons/clock";
+import { liveSeason, preferredSeason } from "../../src/features/seasons/clock";
 import type { SeasonView } from "../../src/domain/types";
 
 const now = new Date("2026-06-15T12:00:00-07:00");
@@ -28,5 +28,17 @@ describe("preferredSeason", () => {
   });
   it("returns nothing when there are no seasons", () => {
     expect(preferredSeason([], now)).toBeUndefined();
+  });
+});
+
+describe("liveSeason", () => {
+  it("shows members the published season open for orders", () => {
+    expect(liveSeason([draft, closed, open1, scheduled], now)?.id).toBe("open1");
+  });
+  it("otherwise shows the published season that opens latest, never a draft", () => {
+    expect(liveSeason([archived, draft, closed, scheduled], now)?.id).toBe("scheduled");
+  });
+  it("returns nothing when no season is published", () => {
+    expect(liveSeason([archived, draft], now)).toBeUndefined();
   });
 });
