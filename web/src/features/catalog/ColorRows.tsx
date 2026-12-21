@@ -12,10 +12,11 @@ export function nextColorName(rows: Array<{ name: string }>) {
  * photos. Edits go through the callbacks, so the same layout serves a draft that
  * is saved later and colors that save as soon as a field is left.
  */
-export function ColorRows({ rows, orderedColorIds = [], disabled = false, onEdit, onCommit, onAdd, onRemove, photos }: {
+export function ColorRows({ rows, orderedColorIds = [], disabled = false, onEdit, onCommit, onAdd, onRemove, photos, extra }: {
  rows: ColorDraft[]; orderedColorIds?: string[]; disabled?: boolean;
  onEdit: (row: ColorDraft, patch: Partial<ColorDraft>) => void; onCommit?: (row: ColorDraft) => void;
  onAdd: () => void; onRemove: (row: ColorDraft) => void; photos?: (row: ColorDraft) => ReactNode;
+ /** Shown across the bottom of a color, such as its artwork swaps. */ extra?: (row: ColorDraft) => ReactNode;
 }) {
  return <div className="color-editor">{rows.map((row, i) => {
   const used = !!row.id && orderedColorIds.includes(row.id), last = rows.length === 1;
@@ -27,6 +28,7 @@ export function ColorRows({ rows, orderedColorIds = [], disabled = false, onEdit
     {(used || last) && <p className="color-protection">{used ? "Used by an order, including cancelled orders; can’t be removed." : "Keep at least one color."}</p>}
    </div>
    {photos?.(row)}
+   {extra?.(row)}
   </div>;
  })}<button type="button" className="text-button add-color" disabled={disabled || rows.length >= 100} onClick={onAdd}>+ Add color</button></div>;
 }

@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import type { ColorView, DesignView, StyleView } from "../../domain/types";
 import { CompositePreview, PreviewSpinner, useSharpest } from "../artwork/ShirtComposite";
 import { isLoaded, loadImage, sizedUrl, type ImageSize } from "../artwork/image-loading";
+import { designOnColor } from "../artwork/swaps";
 
 /** The views a shop card can show: the item photo from each side, and each side's artwork alone on the chosen color. */
 export type ProductView = "front" | "back" | "front-design" | "back-design";
@@ -38,7 +39,8 @@ export function ArtworkSwatch({ assetId, hex, label, size = "preview" }: { asset
 export function ProductPreview({ style, color, design, view, revision, size = "preview" }: { style: StyleView; color: ColorView; design: DesignView | null; view: ProductView; revision: number; size?: ImageSize }) {
  const label = viewLabel(style, color, view);
  if (view === "front-design" || view === "back-design") {
-  const assetId = view === "front-design" ? design?.frontAssetId : design?.backAssetId;
+  // The item may show other artwork on this color, such as a dark logo on white.
+  const shown = designOnColor(style.artworkSwaps, design, color.id), assetId = view === "front-design" ? shown?.frontAssetId : shown?.backAssetId;
   if (assetId) return <ArtworkSwatch assetId={assetId} hex={color.hex} label={label} size={size} />;
  }
  const side = view === "back" ? "back" : "front";

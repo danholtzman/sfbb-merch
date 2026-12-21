@@ -740,3 +740,22 @@ p { color: var(--muted); line-height: 1.6; }
 .all-seasons-option span { display: grid; gap: 3px; }
 .all-seasons-option small { color: var(--soft-ink); font-size: 13px; line-height: 1.4; }
 .all-seasons-warning { margin: 12px 0 0; padding: 9px 11px; border-radius: 6px; background: var(--caution-bg); color: var(--caution); font-size: 13px; line-height: 1.45; }
+/* A color's artwork swaps, across the bottom of its row in Manage merchandise. */
+.artwork-swaps { grid-column: 1 / -1; border-top: 1px solid var(--line); padding-top: 12px; display: grid; gap: 8px; min-width: 0; }
+.artwork-swaps.none { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; color: var(--muted); }
+.artwork-swaps h4 { margin: 0; font-size: 13px; display: flex; align-items: center; gap: 8px; }
+.artwork-swaps .field-help { margin: 0; }
+.swap-count { font-size: 11px; font-weight: 700; color: var(--blue-text); background: var(--accent-bg); border-radius: 999px; padding: 2px 8px; }
+.swap-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.swap-row { display: flex; align-items: center; gap: 10px; font-size: 13px; flex-wrap: wrap; }
+.swap-row strong { font-weight: 600; overflow-wrap: anywhere; }
+.swap-thumb { width: 52px; height: 40px; border-radius: 6px; border: 1px solid var(--border); display: inline-flex; align-items: center; justify-content: center; overflow: hidden; flex: none; }
+.swap-thumb img { max-width: 88%; max-height: 84%; object-fit: contain; }
+.swap-arrow { color: var(--muted); }
+.swap-actions { margin-left: auto; display: flex; gap: 12px; }
+.add-swap { justify-self: start; font-size: 13px; }
+.artwork-swaps > .text-button.muted { justify-self: start; }
+.swap-sources { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.swap-source { display: grid; gap: 6px; padding: 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); text-align: left; font-size: 13px; color: var(--ink); }
+.swap-source:hover:not(:disabled) { border-color: var(--blue); }
+.swap-source .swap-thumb { width: 100%; height: 64px; }
