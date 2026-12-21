@@ -779,3 +779,15 @@ p { color: var(--muted); line-height: 1.6; }
 .swap-source { display: grid; gap: 6px; padding: 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); text-align: left; font-size: 13px; color: var(--ink); }
 .swap-source:hover:not(:disabled) { border-color: var(--blue); }
 .swap-source .swap-thumb { width: 100%; height: 64px; }
+
+/* Merchandise search and type filter */
+.merch-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; padding: 20px 0; border-bottom: 1px solid var(--line); }
+.merch-filters input[type="search"] { flex: 0 1 300px; height: 40px; font-size: 14px; }
+.merch-filters .chip-count { color: var(--muted); font-weight: 400; margin-left: 2px; }
+.merch-filter-count { margin: 0; color: var(--muted); font-size: 13px; flex-basis: 100%; }
+.merch-no-match { padding: 28px 0 0; display: grid; justify-items: start; gap: 12px; }
+.merch-no-match p { margin: 0; }
+@media (max-width: 600px) {
+ .merch-filters input[type="search"] { flex: 1 1 100%; height: 44px; font-size: 16px; }
+ .merch-filters .gallery-filter { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; max-width: 100%; }
+}
