@@ -10,7 +10,15 @@ test.beforeEach(async ({ page, isMobile }) => {
  await expect(page).toHaveURL(/\/admin$/);
  await page.getByRole("tab", { name: "Merchandise", exact: true }).click();
 });
+/** Merchandise with artwork offers the season's designs, so the selected season needs one. */
+async function seasonDesign(page: import("@playwright/test").Page, name: string) {
+ const session = (await (await page.request.get("/api/auth/session")).json()).data;
+ const seasonId = await page.getByRole("combobox", { name: "Switch season" }).inputValue();
+ const created = await page.request.post(`/api/admin/seasons/${seasonId}/designs/new`, { headers: { Origin: "http://127.0.0.1:3100", "X-CSRF-Token": session.csrfToken }, data: { name, frontArtworkId: null, backArtworkId: null } });
+ expect(created.status()).toBe(200);
+}
 test("adds T-shirt merchandise type-first with product photos per color; Manage merchandise saves every field as it is left", async ({ page }, info) => {
+ await seasonDesign(page, "Catalog design");
  await page.getByRole("button", { name: "+ Add merchandise", exact: true }).click();
  const dialog = page.getByRole("dialog");
  await expect(dialog.getByRole("heading", { name: "Add merchandise", exact: true })).toBeVisible();
@@ -77,13 +85,10 @@ test("adds T-shirt merchandise type-first with product photos per color; Manage 
  await dialog.getByRole("button", { name: "Remove size 5XL", exact: true }).click();
  await expect(dialog.getByLabel("Size name 3", { exact: true })).toHaveCount(0);
  await expect(dialog.getByRole("status")).toHaveText("All changes saved");
- await dialog.getByRole("button", { name: "+ Add design", exact: true }).click();
- await expect(dialog.getByLabel("Design name", { exact: true })).toHaveCount(2);
- await dialog.getByLabel("Design name", { exact: true }).nth(1).fill("Encore");
- await dialog.getByLabel("Design name", { exact: true }).nth(1).press("Enter");
- await dialog.getByRole("button", { name: "Remove design", exact: true }).nth(1).click();
- await dialog.getByRole("button", { name: "Yes, remove design", exact: true }).click();
- await expect(dialog.getByLabel("Design name", { exact: true })).toHaveCount(1);
+ // Designs are the season's designs: the item checks them, and new ones are added under Merchandise › Designs.
+ await expect(dialog.getByRole("checkbox", { name: /Catalog design/ })).toBeChecked();
+ await expect(dialog.getByRole("button", { name: "Uncheck all", exact: true })).toBeDisabled();
+ await expect(dialog.getByRole("button", { name: /Design just for this item|New design/ })).toHaveCount(0);
  // A new color saves at once and asks for its own photos.
  await dialog.getByRole("button", { name: "+ Add color" }).click();
  await expect(dialog.getByLabel("Color name 2", { exact: true })).toHaveValue("Color 2");
@@ -123,6 +128,7 @@ test("adds T-shirt merchandise type-first with product photos per color; Manage 
  await expect(section).toHaveCount(0);
 });
 test("going back to the type step clears the form, and duplicate color errors stay in the modal", async ({ page }) => {
+ await seasonDesign(page, "Catalog design");
  await page.getByRole("button", { name: "+ Add merchandise", exact: true }).click();
  const dialog = page.getByRole("dialog");
  await dialog.getByRole("button", { name: "Continue", exact: true }).click();

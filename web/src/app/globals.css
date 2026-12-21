@@ -583,7 +583,14 @@ p { color: var(--muted); line-height: 1.6; }
 .season-designs-heading { margin: 0; align-items: flex-start; }
 .season-designs-heading h2 { font-size: 20px; }
 .season-designs-heading p { margin: 6px 0 0; }
-.season-designs-heading .primary { white-space: nowrap; }
+.season-designs-heading .primary, .season-designs-heading .secondary { white-space: nowrap; }
+.season-designs-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.new-design-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.new-design-list li { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border: 1px solid var(--blue); background: var(--accent-bg); border-radius: 6px; }
+.new-design-list img, .new-design-list .no-art { width: 40px; height: 40px; border-radius: 4px; background: var(--art-bg); object-fit: contain; flex: none; }
+.new-design-list .no-art { background: var(--tile); }
+.new-design-list span { display: grid; flex: 1; }
+.new-design-list small { color: var(--muted); }
 .season-design-tools { margin: 0; }
 .empty-designs { border: 2px dashed var(--border-strong); border-radius: 8px; padding: 22px; background: var(--paper); }
 .empty-designs p { margin: 0; }
@@ -644,11 +651,6 @@ p { color: var(--muted); line-height: 1.6; }
 .design-col-art { display: flex; justify-content: center; gap: 3px; margin-bottom: 5px; }
 .design-col-art img, .design-col-art .no-art { margin: 0; width: 40px; height: 40px; }
 .design-col { min-width: 92px; }
-.shared-front { display: flex; align-items: center; gap: 14px; border: 1px solid var(--accent-line); background: var(--accent-bg); border-radius: 8px; padding: 10px 14px; }
-.shared-front img { width: 48px; height: 48px; border-radius: 5px; background: var(--art-bg); object-fit: contain; flex: none; }
-.shared-front div { display: grid; gap: 2px; }
-.shared-front span { color: var(--muted); font-size: 13px; }
-.shared-front .text-button { margin-left: auto; }
 .text-button.inline-link { min-height: 0; padding: 0; font-size: 12px; }
 /* Upload loading state: a spinner in the upload control, and over a photo that is being replaced, until the new image has loaded. */
 .upload-spinner { display: inline-block; flex: none; width: 16px; height: 16px; border-radius: 50%; border: 2px solid #1247ed33; border-top-color: var(--blue); animation: preview-spin .8s linear infinite; vertical-align: -3px; }

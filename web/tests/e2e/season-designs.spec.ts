@@ -16,7 +16,7 @@ async function openMerch(page: Page, seasonId: string) {
 // Its own pass: the season it adds would change which season other admin tests select.
 test.describe("season designs", { tag: "@season-designs" }, () => {
  test.beforeEach(({ isMobile }) => { test.skip(isMobile, "Merchandise administration is desktop only"); });
- test("adds back designs with one shared front to every item, then starts new merchandise with them", async ({ page, request }, info) => {
+ test("adds designs with an explicit front and back, then starts new merchandise with the ones it checks", async ({ page, request }, info) => {
   const origin = "http://127.0.0.1:3100";
   const auth = await request.post("/api/auth/login", { headers: { Origin: origin }, data: { username: "admin", password: credentials.adminPassword } });
   const headers = { Origin: origin, "X-CSRF-Token": (await auth.json()).data.csrfToken };
@@ -30,11 +30,14 @@ test.describe("season designs", { tag: "@season-designs" }, () => {
   await openMerch(page, season.id);
   await page.getByRole("group", { name: "Show" }).getByRole("button", { name: "Designs" }).click();
   await expect(page.getByText("No season designs yet.")).toBeVisible();
-  await page.getByRole("button", { name: "+ Add designs from gallery…" }).click();
+  await page.getByRole("button", { name: "Add several from gallery…" }).click();
   const chooser = page.getByRole("dialog", { name: "Add season designs" });
-  await expect(chooser.getByRole("group", { name: "Side of the checked artwork" }).getByRole("button", { name: "Back" })).toHaveAttribute("aria-pressed", "true");
-  await chooser.getByRole("button", { name: "Choose front on every new design" }).click();
-  const front = page.getByRole("dialog", { name: "Choose front on every new design" });
+  // Nothing is assumed: the checked artwork starts as each design's front, with nothing on the back.
+  await expect(chooser.getByRole("group", { name: "Side of the checked artwork" }).getByRole("button", { name: "Front" })).toHaveAttribute("aria-pressed", "true");
+  await expect(chooser.getByRole("button", { name: "Choose back for these designs" })).toBeVisible();
+  await chooser.getByRole("group", { name: "Side of the checked artwork" }).getByRole("button", { name: "Back" }).click();
+  await chooser.getByRole("button", { name: "Choose front for these designs" }).click();
+  const front = page.getByRole("dialog", { name: "Choose front for these designs" });
   await front.getByPlaceholder("Search artwork by name").fill(`Logo ${suffix}`); await front.getByRole("button", { name: `Logo ${suffix}` }).click(); await front.getByRole("button", { name: "Use artwork" }).click();
   await chooser.getByPlaceholder("Search artwork by name").fill(suffix);
   for (const label of ["Fog", "Bridge", "Cable car", "Parade"]) await chooser.getByRole("button", { name: `${label} ${suffix}` }).click();
@@ -44,30 +47,51 @@ test.describe("season designs", { tag: "@season-designs" }, () => {
   await expect(chooser).toHaveCount(0);
   const grid = page.getByRole("table");
   await expect(grid.getByRole("checkbox", { checked: true })).toHaveCount(8);
-  await expect(page.getByText("Same front on every design")).toBeVisible();
+  // Every column shows its own front and back.
+  await expect(grid.locator("thead img[alt=Front]")).toHaveCount(4);
+  await expect(grid.locator("thead img[alt=Back]")).toHaveCount(4);
+
+  // One more design, front only, that no item offers yet.
+  await page.getByRole("button", { name: "+ New design…" }).click();
+  const create = page.getByRole("dialog", { name: "New design" });
+  await create.getByRole("button", { name: "Choose front artwork" }).click();
+  const logo = page.getByRole("dialog", { name: "Choose front artwork" });
+  await logo.getByPlaceholder("Search artwork by name").fill(`Logo ${suffix}`); await logo.getByRole("button", { name: `Logo ${suffix}` }).click(); await logo.getByRole("button", { name: "Use artwork" }).click();
+  await expect(create.getByLabel("Design name")).toHaveValue(`Logo ${suffix}`);
+  await create.getByLabel("Design name").fill(`Logo only ${suffix}`);
+  await expect(create.getByRole("checkbox", { name: /Offer on all 2 items/ })).not.toBeChecked();
+  await shot(page, info.outputPath("2-new-design.png"));
+  await create.getByRole("button", { name: "Add design" }).click();
+  await expect(create).toHaveCount(0);
+  await expect(grid.getByRole("checkbox", { name: `Classic tee offers Logo only ${suffix}` })).not.toBeChecked();
+  await expect(grid.locator("thead").getByText("No back")).toHaveCount(1);
   await grid.getByRole("checkbox", { name: `Long sleeve tee offers Parade ${suffix}` }).click();
   await expect(grid.getByRole("checkbox", { name: `Long sleeve tee offers Parade ${suffix}` })).not.toBeChecked();
   await expect(grid).toHaveAttribute("aria-busy", "false");
   await page.getByRole("heading", { name: "Season designs" }).scrollIntoViewIfNeeded(); await page.mouse.wheel(0, 200);
-  await shot(page, info.outputPath("2-season-designs-grid.png"));
+  await shot(page, info.outputPath("3-season-designs-grid.png"));
 
   // New merchandise starts with every season design and goes straight to placement.
   await page.getByRole("button", { name: "+ Add merchandise" }).click();
   await page.getByRole("dialog", { name: "Add merchandise" }).getByRole("button", { name: "Continue" }).click();
   const add = page.getByRole("dialog");
   await add.getByLabel("Merchandise name").fill("Raglan tee");
-  await expect(add.getByText("All 4 season designs")).toBeVisible();
+  await expect(add.getByText("All 5 season designs")).toBeVisible();
+  await expect(add.getByRole("button", { name: /New design|just for this item/ })).toHaveCount(0);
   await add.getByRole("button", { name: "Choose which…" }).click();
-  await add.getByRole("checkbox", { name: new RegExp(`Cable car ${suffix}`) }).uncheck();
-  await expect(add.getByText("3 of 4 season designs")).toBeVisible();
+  await add.getByRole("button", { name: "Uncheck all", exact: true }).click();
+  await expect(add.getByText("0 of 5 season designs")).toBeVisible();
+  await add.getByRole("button", { name: "Check all", exact: true }).click();
+  for (const label of ["Cable car", "Logo only"]) await add.getByRole("checkbox", { name: new RegExp(`${label} ${suffix}`) }).uncheck();
+  await expect(add.getByText("3 of 5 season designs")).toBeVisible();
+  await add.getByText("3 of 5 season designs").scrollIntoViewIfNeeded();
+  await shot(page, info.outputPath("4-new-merchandise-designs.png"));
   await add.getByRole("button", { name: "Done choosing" }).click();
-  await add.getByText("3 of 4 season designs").scrollIntoViewIfNeeded();
-  await shot(page, info.outputPath("3-new-merchandise-designs.png"));
   await add.getByRole("button", { name: "Add merchandise" }).click();
   const placement = page.getByRole("dialog", { name: "Artwork preview · Raglan tee" });
   await expect(placement.getByText(/Raglan tee added with 1 color and 3 designs\./)).toBeVisible();
   await expect(placement.getByRole("checkbox", { name: "Use this placement for all 3 designs" })).toBeChecked();
-  await shot(page, info.outputPath("4-placement-after-add.png"));
+  await shot(page, info.outputPath("5-placement-after-add.png"));
   await placement.getByRole("button", { name: "Save placement" }).click();
   await expect(placement).toHaveCount(0);
   await expect(grid.getByRole("checkbox", { name: `Raglan tee offers Cable car ${suffix}` })).not.toBeChecked();
@@ -79,8 +103,8 @@ test.describe("season designs", { tag: "@season-designs" }, () => {
   const manage = page.getByRole("dialog", { name: "Manage Raglan tee" });
   await manage.getByRole("checkbox", { name: new RegExp(`Cable car ${suffix}`) }).click();
   await expect(manage.getByText("All changes saved")).toBeVisible();
-  await manage.getByRole("heading", { name: "Season designs" }).scrollIntoViewIfNeeded();
-  await shot(page, info.outputPath("5-manage-checklist.png"));
+  await manage.getByRole("heading", { name: "Designs", exact: true }).scrollIntoViewIfNeeded();
+  await shot(page, info.outputPath("6-manage-checklist.png"));
   const catalog = (await (await request.get(`/api/admin/seasons/${season.id}/catalog`)).json()).data;
   const raglan = catalog.styles.find((s: { name: string }) => s.name === "Raglan tee");
   expect(raglan.designs.map((d: { name: string }) => d.name).sort()).toEqual([`Bridge ${suffix}`, `Cable car ${suffix}`, `Fog ${suffix}`, `Parade ${suffix}`]);

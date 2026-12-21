@@ -13,10 +13,7 @@ import { PhotoSlot } from "./PhotoSlot";
 type DraftPhoto = { file: File; url: string };
 type DraftPhotos = Record<string, Partial<Record<"front" | "back", DraftPhoto>>>;
 import { uploadImage } from "../artwork/UploadField";
-import { useGallery } from "../artwork/gallery-client";
-import { DesignRows, nextDesignName, type DesignDraft } from "./DesignRows";
 import { SizeRows, nextSizeName, type SizeDraft } from "./SizeRows";
-import { DEFAULT_DESIGN_NAME } from "../artwork/designs";
 import { createStyleSchema, parseCatalog, validateColorNames, validateSizeLabels } from "./colors";
 import { SeasonDesignChecklist, useSeasonDesigns } from "./SeasonDesigns";
 import { PersonalizationFields, blankPersonalization, personalizationDraft, personalizationInput, type PersonalizationDraft } from "./PersonalizationFields";
@@ -24,18 +21,16 @@ const defaults = { name: "", description: "", manufacturerUrl: "", productCode: 
 // A type without sizes or colors gives each item one hidden size or color.
 const defaultSizes = (type: MerchTypeView | null): SizeDraft[] => (type && !type.hasSizes ? [HIDDEN_SIZE_LABEL] : type?.defaultSizes.length ? type.defaultSizes : DEFAULT_SIZES).map(label => ({ key: label, label, price: "" }));
 const defaultColors = (type: MerchTypeView | null): ColorDraft[] => [{ key: "initial", ...(type && !type.hasColors ? HIDDEN_COLOR : { name: "Band blue", hex: "#1349DF" }) }];
-const defaultDesigns = (): DesignDraft[] => [{ key: "initial", name: DEFAULT_DESIGN_NAME, frontArtworkId: null, backArtworkId: null }];
 /** Adding merchandise starts with its type; the type decides whether artwork applies. */
 export function CreateStyleDialog({ types, styles, seasonId, csrfToken, onClose, onCreated }: { types: MerchTypeView[]; styles: CatalogStyle[]; seasonId: string; csrfToken: string; onClose: () => void; onCreated: (style: CatalogStyle) => Promise<void> }) {
  const [type, setType] = useState<MerchTypeView | null>(null), [choice, setChoice] = useState(types[0]?.id ?? "");
  const [values, setValues] = useState(defaults), [template, setTemplate] = useState("");
  const [personalization, setPersonalization] = useState<PersonalizationDraft>(blankPersonalization);
  const [colors, setColors] = useState<ColorDraft[]>(() => defaultColors(null)), [sizes, setSizes] = useState<SizeDraft[]>(() => defaultSizes(null));
- const [designs, setDesigns] = useState<DesignDraft[]>(defaultDesigns), [photos, setPhotos] = useState<DraftPhotos>({});
- const gallery = useGallery(csrfToken);
+ const [photos, setPhotos] = useState<DraftPhotos>({});
  // With season designs, new merchandise offers all of them unless the admin unchecks some.
  const seasonDesigns = useSeasonDesigns(seasonId, csrfToken).snapshot?.designs ?? [];
- const [unchecked, setUnchecked] = useState<string[]>([]), [ownDesigns, setOwnDesigns] = useState(false);
+ const [unchecked, setUnchecked] = useState<string[]>([]);
  const urls = useRef(new Set<string>()), stored = useRef(new Map<File, string>());
  useEffect(() => { const tracked = urls.current; return () => { for (const url of tracked) URL.revokeObjectURL(url); }; }, []);
  const [busy, setBusy] = useState(false), [error, setError] = useState<SeasonError | null>(null);
@@ -47,26 +42,24 @@ export function CreateStyleDialog({ types, styles, seasonId, csrfToken, onClose,
  }
  function start(next: MerchTypeView) {
   // A new type starts from a clean form so no artwork or copy carries over.
-  setType(next); setTemplate(""); setUnchecked([]); setOwnDesigns(false); setValues(defaults); setColors(defaultColors(next)); setSizes(defaultSizes(next)); setPersonalization(blankPersonalization); setDesigns(defaultDesigns()); setPhotos({}); setError(null);
+  setType(next); setTemplate(""); setUnchecked([]); setValues(defaults); setColors(defaultColors(next)); setSizes(defaultSizes(next)); setPersonalization(blankPersonalization); setPhotos({}); setError(null);
  }
  function copyFrom(id: string) {
   setTemplate(id); setPhotos({});
   const style = styles.find(s => s.id === id);
-  if (!style) { setValues(defaults); setColors(defaultColors(type)); setSizes(defaultSizes(type)); setPersonalization(blankPersonalization); setDesigns(defaultDesigns()); return; }
+  if (!style) { setValues(defaults); setColors(defaultColors(type)); setSizes(defaultSizes(type)); setPersonalization(blankPersonalization); return; }
   setValues({ name: style.name, description: style.description, manufacturerUrl: style.manufacturerUrl, productCode: style.productCode, price: (style.unitPriceCents / 100).toFixed(2) });
   setSizes(style.sizes.map(s => ({ key: s.id, label: s.label, price: s.priceCents == null ? "" : (s.priceCents / 100).toFixed(2) })));
   setColors(style.colors.map(c => ({ key: c.id, name: c.name, hex: c.hex }))); setPersonalization(personalizationDraft(style.personalization));
-  // A template offers the same season designs, and its own designs are copied.
+  // A template offers the same season designs.
   setUnchecked(seasonDesigns.filter(sd => !style.designs.some(d => d.seasonDesignId === sd.id)).map(sd => sd.id));
-  const own = style.designs.filter(d => !d.seasonDesignId); setOwnDesigns(!!own.length && style.designs.length > own.length);
-  if (style.designs.length > own.length) { setDesigns(own.map(d => ({ key: d.id, name: d.name, frontArtworkId: d.frontArtworkId, backArtworkId: d.backArtworkId, frontAssetId: d.frontAssetId, backAssetId: d.backAssetId }))); return; }
-  setDesigns(style.designs.length ? style.designs.map(d => ({ key: d.id, name: d.name, frontArtworkId: d.frontArtworkId, backArtworkId: d.backArtworkId, frontAssetId: d.frontAssetId, backAssetId: d.backAssetId })) : defaultDesigns());
  }
  async function submit(event: FormEvent) {
-  event.preventDefault(); if (!type) return; setBusy(true); setError(null);
-  const own = ownDesigns ? designs : [];
+  event.preventDefault(); if (!type) return; setError(null);
+  if (type.supportsArtwork && !chosenSeason.length) { setError({ message: seasonDesigns.length ? "Check at least one design." : "Add this season’s designs under Merchandise › Designs first." }); return; }
+  setBusy(true);
   try {
-   const input = { name: values.name, description: values.description, manufacturerUrl: values.manufacturerUrl, productCode: values.productCode, unitPriceCents: parseUsd(values.price), typeId: type.id, ...personalizationInput(personalization), colors: colors.map(({ name, hex }) => ({ name, hex })), sizes: sizes.map(s => ({ label: s.label.trim(), priceCents: !type.hasSizes || s.price.trim() === "" ? null : parseUsd(s.price.trim()) })), designs: type.supportsArtwork ? (useSeason ? own : designs).map(({ name, frontArtworkId, backArtworkId }) => ({ name, frontArtworkId, backArtworkId })) : [], ...(useSeason ? { seasonDesignIds: chosenSeason } : {}), ...(styles.some(s => s.id === template) ? { templateStyleId: template } : {}) };
+   const input = { name: values.name, description: values.description, manufacturerUrl: values.manufacturerUrl, productCode: values.productCode, unitPriceCents: parseUsd(values.price), typeId: type.id, ...personalizationInput(personalization), colors: colors.map(({ name, hex }) => ({ name, hex })), sizes: sizes.map(s => ({ label: s.label.trim(), priceCents: !type.hasSizes || s.price.trim() === "" ? null : parseUsd(s.price.trim()) })), ...(useSeason ? { seasonDesignIds: chosenSeason } : {}), ...(styles.some(s => s.id === template) ? { templateStyleId: template } : {}) };
    parseCatalog(createStyleSchema, input); validateColorNames(input.colors); validateSizeLabels(input.sizes);
    const blankPhotos: Array<{ colorPosition: number; side: "front" | "back"; assetId: string }> = [];
    for (const [colorPosition, color] of colors.entries()) for (const side of ["front", "back"] as const) {
@@ -88,11 +81,13 @@ export function CreateStyleDialog({ types, styles, seasonId, csrfToken, onClose,
  </form></Modal>;
  const word = lowerLabel(type.sizeLabel);
  const useSeason = type.supportsArtwork && !!seasonDesigns.length, chosenSeason = seasonDesigns.filter(d => !unchecked.includes(d.id)).map(d => d.id);
- const designRows = <DesignRows rows={designs} gallery={gallery.items} itemName={values.name} seasonId={seasonId} onUpload={file => gallery.upload(file)} title={useSeason ? "Designs just for this item" : undefined} otherCount={useSeason ? chosenSeason.length : 0}
-   onChange={(row, patch) => setDesigns(current => current.map(d => d.key === row.key ? { ...d, ...patch } : d))}
-   onAdd={() => setDesigns(current => [...current, { key: crypto.randomUUID(), name: nextDesignName(current), frontArtworkId: null, backArtworkId: null }])}
-   onRemove={row => setDesigns(current => { const next = current.filter(d => d.key !== row.key); if (useSeason && !next.length) setOwnDesigns(false); return next; })} />;
- const photoSlots = (row: ColorDraft) => <div className="color-photos">{(["front", "back"] as const).map(side => <PhotoSlot key={side} colorName={type.hasColors ? row.name : values.name} side={side} url={photos[row.key]?.[side]?.url ?? null} required={side === "front" || (type.supportsArtwork && (designs.some(d => d.backArtworkId) || seasonDesigns.some(d => d.backArtworkId && !unchecked.includes(d.id))))} onFile={file => changePhoto(row.key, side, file)} onRemove={() => changePhoto(row.key, side, null)} />)}</div>;
+ // Designs are set up for the whole season under Merchandise › Designs; an item checks the ones it offers.
+ const designsSection = type.supportsArtwork && <section className="form-section"><h3>Designs</h3>
+  {useSeason ? <><p className="field-help">Members choose a design when there is more than one. Add or change designs under Merchandise › Designs.</p>
+   <SeasonDesignChecklist designs={seasonDesigns} checked={chosenSeason} onToggle={(id, on) => setUnchecked(current => on ? current.filter(x => x !== id) : [...current, id])} /></>
+   : <p className="field-help no-designs">This season has no designs yet. Add them under Merchandise › Designs, then add {type.name.toLowerCase()} merchandise.</p>}
+ </section>;
+ const photoSlots = (row: ColorDraft) => <div className="color-photos">{(["front", "back"] as const).map(side => <PhotoSlot key={side} colorName={type.hasColors ? row.name : values.name} side={side} url={photos[row.key]?.[side]?.url ?? null} required={side === "front" || (type.supportsArtwork && seasonDesigns.some(d => d.backArtworkId && !unchecked.includes(d.id)))} onFile={file => changePhoto(row.key, side, file)} onRemove={() => changePhoto(row.key, side, null)} />)}</div>;
  return <Modal title={`Add ${type.name}`} onClose={onClose} busy={busy}><form onSubmit={submit}><fieldset disabled={busy}>
   <p className="chosen-type"><span>Type: <strong>{type.name}</strong> · {artworkSummary(type)}</span><button type="button" className="text-button" onClick={() => setType(null)}>Change type</button></p>
   {!!sameType.length && <label>Start from<select value={template} onChange={e => copyFrom(e.target.value)}><option value="">Blank form</option><optgroup label={`${type.name} merchandise in this season`}>{sameType.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</optgroup></select></label>}
@@ -101,10 +96,7 @@ export function CreateStyleDialog({ types, styles, seasonId, csrfToken, onClose,
   <label>Manufacturer URL (optional)<input type="url" maxLength={2048} placeholder="https://" value={values.manufacturerUrl} onChange={e => setValues({ ...values, manufacturerUrl: e.target.value })} /></label>
   <label>Product code (optional)<input maxLength={60} placeholder="SKU or style number" value={values.productCode} onChange={e => setValues({ ...values, productCode: e.target.value })} /></label>
   <PersonalizationFields draft={personalization} onChange={setPersonalization} />
-  {useSeason ? <section className="form-section"><h3>Designs</h3>
-   <SeasonDesignChecklist designs={seasonDesigns} checked={chosenSeason} onToggle={(id, on) => setUnchecked(current => on ? current.filter(x => x !== id) : [...current, id])} />
-   {ownDesigns ? designRows : <button type="button" className="text-button add-design" onClick={() => { setOwnDesigns(true); setDesigns([{ key: crypto.randomUUID(), name: "Design just for this item", frontArtworkId: null, backArtworkId: null }]); }}>+ Design just for this item</button>}
-  </section> : type.supportsArtwork && designRows}
+  {designsSection}
   {/* Items without colors have one set of product photos. */}
   {type.hasColors ? <section className="form-section"><h3>Colors and product photos</h3>
    <ColorRows rows={colors} onEdit={(row, patch) => setColors(current => current.map(c => c.key === row.key ? { ...c, ...patch } : c))}
@@ -132,5 +124,6 @@ export function CreateStyleDialog({ types, styles, seasonId, csrfToken, onClose,
    <p className="field-help">{type.name} items have one size, so there’s one price.</p>
   </section>}
  </fieldset><ErrorMessage error={error} /><div className="dialog-actions"><button className="primary" disabled={busy} type="submit">{busy ? "Adding…" : "Add merchandise"}</button><button className="secondary" type="button" disabled={busy} onClick={() => setType(null)}>Back</button></div>
- </form></Modal>;
+ </form>
+ </Modal>;
 }

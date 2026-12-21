@@ -95,3 +95,17 @@ it("swaps the shared front on every season design that uses it", async () => {
   expect(snapshot.designs.map(d => d.frontArtworkId)).toEqual([next.id, next.id]);
   expect(await database.client.design.count({ where: { styleId: c.style.id, frontArtworkId: next.id } })).toBe(2);
 });
+
+it("adds one design with the front and back chosen for it, offered on no item unless asked", async () => {
+  const c = await seedCatalog(database.client);
+  const logo = await galleryArtwork(database.client, "Band logo"), fog = await galleryArtwork(database.client, "Fog city");
+  let snapshot = await designs.create(ctx, c.season.id, { name: "Logo only", frontArtworkId: logo.id, backArtworkId: null });
+  expect(snapshot.designs.map(d => [d.name, d.frontArtworkId, d.backArtworkId])).toEqual([["Logo only", logo.id, null]]);
+  expect(snapshot.items.find(i => i.id === c.style.id)!.offers).toEqual([]);
+  snapshot = await designs.create(ctx, c.season.id, { name: "Fog city", frontArtworkId: logo.id, backArtworkId: fog.id, offerOnAll: true });
+  const fogCity = snapshot.designs.find(d => d.name === "Fog city")!;
+  expect(snapshot.items.find(i => i.id === c.style.id)!.offers.map(o => o.seasonDesignId)).toEqual([fogCity.id]);
+  // A name already used by a design with other artwork is refused; other artwork must exist.
+  await expect(designs.create(ctx, c.season.id, { name: " logo ONLY ", frontArtworkId: fog.id, backArtworkId: null })).rejects.toMatchObject({ status: 422 });
+  await expect(designs.create(ctx, c.season.id, { name: "Missing", frontArtworkId: randomUUID(), backArtworkId: null })).rejects.toMatchObject({ code: "INVALID_ARTWORK" });
+});

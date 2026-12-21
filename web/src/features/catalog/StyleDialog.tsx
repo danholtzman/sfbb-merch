@@ -8,7 +8,7 @@ import { ErrorMessage, type SeasonError } from "../seasons/SeasonDialog";
 import { catalogRequest } from "./api";
 import { useGallery } from "../artwork/gallery-client";
 import { uploadImage } from "../artwork/UploadField";
-import { DesignRows, nextDesignName, type DesignDraft } from "./DesignRows";
+import { DesignRows, type DesignDraft } from "./DesignRows";
 import { PhotoSlot } from "./PhotoSlot";
 import { SizeRows, nextSizeName, type SizeDraft } from "./SizeRows";
 import { lowerLabel } from "../merch-types/options";
@@ -47,9 +47,10 @@ export function StyleDialog({ types, style, csrfToken, onClose, onUpdated, onDel
  // Types with and without artwork cannot be swapped, so offer only matching types.
  // A type without sizes or colors fits only an item with one size or color.
  const typeOptions = types.filter(t => t.id === style.typeId || (t.supportsArtwork === style.supportsArtwork && (t.hasSizes || style.sizes.length <= 1) && (t.hasColors || style.colors.length <= 1)));
- // Season designs show as a checklist; the item's own designs as editable rows.
+ // Designs are the season's designs, as a checklist. A design not linked to one (an
+ // unnamed placeholder, or one added before every design became a season design) shows below it.
  const linked = style.designs.filter(d => d.seasonDesignId);
- const designRows: DesignDraft[] = style.designs.filter(d => !d.seasonDesignId || !seasonDesigns.length).map(d => ({ key: d.id, id: d.id, name: d.name, frontArtworkId: d.frontArtworkId, backArtworkId: d.backArtworkId, frontAssetId: d.frontAssetId, backAssetId: d.backAssetId }));
+ const designRows: DesignDraft[] = style.designs.filter(d => !d.seasonDesignId).map(d => ({ key: d.id, id: d.id, name: d.name, frontArtworkId: d.frontArtworkId, backArtworkId: d.backArtworkId, frontAssetId: d.frontAssetId, backAssetId: d.backAssetId }));
  const priceText = (cents: number | null) => cents === null ? "" : (cents / 100).toFixed(2);
  // A dropped size shows in its new place while the new order saves.
  const [sizeOrder, setSizeOrder] = useState<string[] | null>(null);
@@ -126,7 +127,6 @@ export function StyleDialog({ types, style, csrfToken, onClose, onUpdated, onDel
    return request(`/api/admin/designs/${design.id}`, "PATCH", { expectedVersion: design.version, name: next.name, frontArtworkId: next.frontArtworkId, backArtworkId: next.backArtworkId });
   });
  }
- const addDesign = () => save(current => request(`/api/admin/styles/${current.id}/designs`, "POST", { expectedVersion: current.version, name: nextDesignName(current.designs.map(d => ({ key: d.id, name: d.name, frontArtworkId: null, backArtworkId: null }))), frontArtworkId: null, backArtworkId: null }));
  async function removeDesign(row: DesignDraft) {
   await save(async current => { const design = current.designs.find(d => d.id === row.id); return design ? request(`/api/admin/designs/${design.id}`, "DELETE", { expectedVersion: design.version }) : null; });
   setRemovingDesign(null);
@@ -188,14 +188,15 @@ export function StyleDialog({ types, style, csrfToken, onClose, onUpdated, onDel
    </section>}
 
    {style.supportsArtwork && (removingDesign ? <section className="form-section inline-confirm"><h3>Remove {removingDesign.name}?</h3><p>Members will no longer be able to choose “{removingDesign.name}”, and its saved placements are deleted. Its artwork stays in the gallery.</p><div className="dialog-actions"><button type="button" className="danger" onClick={() => void removeDesign(removingDesign)}>Yes, remove design</button><button type="button" className="secondary" onClick={() => setRemovingDesign(null)}>Keep design</button></div></section>
-    : <>{!!seasonDesigns.length && <section className="form-section"><h3>Season designs</h3>
-      <p className="field-help">This season’s designs are set up once under Merchandise › Designs. Check the ones {style.name} offers.</p>
-      <SeasonDesignChecklist expanded designs={seasonDesigns} checked={seasonDesigns.filter(sd => linked.some(d => d.seasonDesignId === sd.id)).map(sd => sd.id)}
+    : <section className="form-section"><h3>Designs</h3>
+      <p className="field-help">Check the designs {style.name} offers. Members choose a design when there is more than one. Add or change designs under Merchandise › Designs.</p>
+      {!!seasonDesigns.length && <SeasonDesignChecklist expanded designs={seasonDesigns} checked={seasonDesigns.filter(sd => linked.some(d => d.seasonDesignId === sd.id)).map(sd => sd.id)}
        locked={linked.filter(d => style.orderedDesignIds.includes(d.id)).map(d => ({ id: d.seasonDesignId!, reason: "Used by an order" }))}
-       lastId={style.designs.length === 1 ? linked[0]?.seasonDesignId ?? undefined : undefined} onToggle={(id, on) => void offerSeasonDesign(id, on)} /></section>}
-     {(designRows.length || !seasonDesigns.length) ? <DesignRows rows={designRows} gallery={gallery.items} lockedIds={style.orderedDesignIds} itemName={style.name} seasonId={style.seasonId} title={seasonDesigns.length ? "Designs just for this item" : undefined} otherCount={seasonDesigns.length ? linked.length : 0} onUpload={file => gallery.upload(file)} onAdd={() => addDesign()} onRemove={row => setRemovingDesign(row)}
-      onRename={(row, name) => saveDesign(row, { name })} onChange={(row, patch) => saveDesign(row, patch)} />
-      : <button type="button" className="text-button add-design" onClick={() => void addDesign()}>+ Design just for this item</button>}</>)}
+       lastId={style.designs.length === 1 ? linked[0]?.seasonDesignId ?? undefined : undefined} keepOne={!designRows.length} onToggle={(id, on) => void offerSeasonDesign(id, on)} />}
+      {!!designRows.length && <DesignRows rows={designRows} gallery={gallery.items} lockedIds={style.orderedDesignIds} itemName={style.name} seasonId={style.seasonId} title="Not in the season’s designs" otherCount={linked.length} onUpload={file => gallery.upload(file)} onRemove={row => setRemovingDesign(row)}
+       onRename={(row, name) => saveDesign(row, { name })} onChange={(row, patch) => saveDesign(row, patch)} />}
+      {!seasonDesigns.length && !designRows.length && <p className="field-help">This season has no designs yet. Add them under Merchandise › Designs.</p>}
+     </section>)}
 
    <ErrorMessage error={error} />
    </div>

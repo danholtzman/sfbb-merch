@@ -52,6 +52,13 @@ export function seasonDesignCollection(request: Request, params: Promise<{ id: s
   return jsonData(await service.addFromArtwork(ctx, id, await readSmallJson(request, 16384)));
  });
 }
+/** POST { name, frontArtworkId, backArtworkId, offerOnAll } adds one season design. */
+export function newSeasonDesign(request: Request, params: Promise<{ id: string }>) {
+ return apiResponse(async () => {
+  const ctx = await requireActor(request, "admin"); await authorizeMutation(request, ctx); const { id } = await params;
+  return jsonData(await createSeasonDesignService().create(ctx, id, await readSmallJson(request)));
+ });
+}
 /** POST { changes: [{ seasonDesignId, styleId, offered }] } turns season designs on or off for items. */
 export function seasonDesignOffers(request: Request, params: Promise<{ id: string }>) {
  return apiResponse(async () => {
