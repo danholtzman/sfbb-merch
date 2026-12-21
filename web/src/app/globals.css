@@ -734,7 +734,7 @@ p { color: var(--muted); line-height: 1.6; }
 .design-grid .all-seasons-col { background: color-mix(in srgb, var(--accent-bg) 55%, var(--surface)); }
 .design-grid thead th.all-seasons-col { background: var(--accent-bg); }
 .design-grid .after-all-seasons { border-left: 2px solid var(--accent-line); }
-.all-seasons-option { display: flex; align-items: flex-start; gap: 10px; margin-top: 14px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; font-weight: 400; cursor: pointer; }
+.modal .all-seasons-option, .all-seasons-option { display: flex; flex-direction: row; align-items: flex-start; gap: 10px; margin-top: 14px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; font-weight: 400; cursor: pointer; }
 .all-seasons-option.on { border-color: var(--accent-line); background: var(--accent-bg); }
 .all-seasons-option input { width: 18px; height: 18px; margin: 1px 0 0; flex-shrink: 0; }
 .all-seasons-option span { display: grid; gap: 3px; }

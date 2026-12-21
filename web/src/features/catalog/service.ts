@@ -216,7 +216,9 @@ export function createCatalogService(client: PrismaClient = db) {
     const sd = await tx.seasonDesign.findUnique({ where: { id: seasonDesignId } }); if (!sd) throw new AppError("NOT_FOUND", 404, "Design not found.");
     const before = await tx.design.findFirst({ where: { styleId, seasonDesignId } });
     await (offered ? offerSeasonDesign : withdrawSeasonDesign)(tx, sd, styleId);
-    await publishedCheck(tx, sd.seasonId); await tx.season.update({ where: { id: sd.seasonId }, data: { version: { increment: 1 } } });
+    // The item's season: an all-seasons design has none of its own.
+    const { seasonId } = await tx.merchandiseStyle.findUniqueOrThrow({ where: { id: styleId }, select: { seasonId: true } });
+    await publishedCheck(tx, seasonId); await tx.season.update({ where: { id: seasonId }, data: { version: { increment: 1 } } });
     const style = view(await tx.merchandiseStyle.findUniqueOrThrow({ where: { id: styleId }, include }));
     return !offered && before ? { ...style, removedDesignIds: [before.id] } : style;
    }, client);

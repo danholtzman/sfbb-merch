@@ -109,4 +109,62 @@ test.describe("season designs", { tag: "@season-designs" }, () => {
   const raglan = catalog.styles.find((s: { name: string }) => s.name === "Raglan tee");
   expect(raglan.designs.map((d: { name: string }) => d.name).sort()).toEqual([`Bridge ${suffix}`, `Cable car ${suffix}`, `Fog ${suffix}`, `Parade ${suffix}`]);
  });
+
+ test("marks a design for all seasons, shows it in another season, then turns it off", async ({ page, request }, info) => {
+  const origin = "http://127.0.0.1:3100";
+  const auth = await request.post("/api/auth/login", { headers: { Origin: origin }, data: { username: "admin", password: credentials.adminPassword } });
+  const headers = { Origin: origin, "X-CSRF-Token": (await auth.json()).data.csrfToken };
+  const tag = randomUUID().slice(0, 4), newSeason = async (name: string, month: string) => { const r = await request.post("/api/admin/seasons", { headers, data: { name, opensOn: `2032-${month}-01`, closesOn: `2032-${month}-28`, announcement: "", copyFromSeasonId: null, reuseArtwork: false } }); expect(r.status()).toBe(200); return (await r.json()).data; };
+  const first = await newSeason(`Spring ${tag}`, "03"), second = await newSeason(`Fall ${tag}`, "09");
+  for (const [season, name] of [[first, "Classic tee"], [second, "Zip hoodie"]]) expect((await request.post(`/api/admin/seasons/${season.id}/catalog`, { headers, data: { name, description: "", unitPriceCents: 2500, colors: [{ name: "Navy", hex: "#1B2A4A" }], sizes: ["M"] } })).status()).toBe(200);
+  await uploadArtwork(request, headers, await art("SFBB", "#123b8f"), `Band logo ${tag}.png`);
+  await uploadArtwork(request, headers, await art("Bridge", "#e5532d"), `Bridge ${tag}.png`);
+
+  await openMerch(page, first.id);
+  await page.getByRole("group", { name: "Show" }).getByRole("button", { name: "Designs" }).click();
+  const grid = page.getByRole("table");
+  // A season-only design, then an all-seasons design offered on this season's item.
+  for (const [label, all] of [[`Bridge ${tag}`, false], [`Band logo ${tag}`, true]] as const) {
+   await page.getByRole("button", { name: "+ New design…" }).click();
+   const create = page.getByRole("dialog", { name: "New design" });
+   await create.getByRole("button", { name: "Choose front artwork" }).click();
+   const pick = page.getByRole("dialog", { name: "Choose front artwork" });
+   await pick.getByPlaceholder("Search artwork by name").fill(label); await pick.getByRole("button", { name: label }).click(); await pick.getByRole("button", { name: "Use artwork" }).click();
+   await create.getByRole("checkbox", { name: /Offer on all 1 item/ }).check();
+   if (all) { await create.getByRole("checkbox", { name: /Use in all seasons/ }).check(); await shot(page, info.outputPath("1-new-design-all-seasons.png")); }
+   await create.getByRole("button", { name: "Add design" }).click();
+   await expect(create).toHaveCount(0);
+  }
+  // All-seasons designs come first, tagged.
+  await expect(grid.locator("thead .design-col-name").first()).toHaveText(`Band logo ${tag}`);
+  await expect(grid.locator("thead .all-seasons-tag")).toHaveCount(1);
+  await shot(page, info.outputPath("2-grid-first-season.png"));
+
+  // The other season lists it too, unchecked for its own item.
+  await page.getByRole("combobox", { name: "Switch season" }).selectOption(second.id);
+  await page.getByRole("group", { name: "Show" }).getByRole("button", { name: "Designs" }).click();
+  await expect(grid.getByRole("checkbox", { name: `Zip hoodie offers Band logo ${tag}` })).not.toBeChecked();
+  await expect(grid.locator("thead").getByText(`Bridge ${tag}`)).toHaveCount(0);
+  await grid.getByRole("checkbox", { name: `Zip hoodie offers Band logo ${tag}` }).click();
+  await expect(grid.getByRole("checkbox", { name: `Zip hoodie offers Band logo ${tag}` })).toBeChecked();
+  await expect(grid).toHaveAttribute("aria-busy", "false");
+  await shot(page, info.outputPath("3-grid-other-season.png"));
+
+  // Editing it says the change reaches both seasons; turning it off warns which seasons keep a copy.
+  await grid.getByRole("button", { name: `Edit Band logo ${tag}` }).click();
+  const edit = page.getByRole("dialog", { name: `Edit Band logo ${tag}` });
+  await expect(edit.getByText("Changes apply in every season, to the 2 items that offer this design.", { exact: false })).toBeVisible();
+  await shot(page, info.outputPath("4-edit-all-seasons.png"));
+  await edit.getByRole("checkbox", { name: /Use in all seasons/ }).uncheck();
+  await expect(edit.getByText(`Spring ${tag}`)).toBeVisible();
+  await shot(page, info.outputPath("5-turn-off-warning.png"));
+  await edit.getByRole("button", { name: "Save design" }).click();
+  await expect(edit).toHaveCount(0);
+  await expect(grid.locator("thead .all-seasons-tag")).toHaveCount(0);
+  await expect(grid.getByRole("checkbox", { name: `Zip hoodie offers Band logo ${tag}` })).toBeChecked();
+  // The first season keeps its own copy, still offered on its item.
+  await page.getByRole("combobox", { name: "Switch season" }).selectOption(first.id);
+  await page.getByRole("group", { name: "Show" }).getByRole("button", { name: "Designs" }).click();
+  await expect(grid.getByRole("checkbox", { name: `Classic tee offers Band logo ${tag}` })).toBeChecked();
+ });
 });
