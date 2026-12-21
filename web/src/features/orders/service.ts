@@ -11,6 +11,7 @@ import { generateOrderCode, normalizeCode } from "./code";
 import { sendOrderConfirmation, sendAdminNotification, notificationEventFor, type OrderActivity } from "../../server/order-email";
 import { createNotificationService } from "../notifications/service";
 import { assertPersonalization, personalizationOf } from "../merch-types/personalization";
+import { offeredIn } from "../catalog/every-season";
 import { mergeCartLines, cartTotal, variantKey } from "./cart";
 import { sizePrice } from "../../domain/pricing";
 import { submitSchema, memberEditSchema, adminEditSchema, idempotencySchema, parseOrder, type SubmitOrderInput, type MemberEditInput, type AdminEditInput } from "./validation";
@@ -39,7 +40,7 @@ function memberMayChange(ctx: RequestContext, order: LoadedOrder, now: Date) {
  if (ctx.actor.role !== "admin" && (!isOrderingOpen(order.season, now) || order.progress !== "OPEN")) throw new AppError("ORDER_LOCKED", 409, "This order is locked. Contact an administrator to make changes.");
 }
 async function newLine(tx: DbTransaction, seasonId: string, input: OrderLineInput): Promise<Prepared> {
- const style = await tx.merchandiseStyle.findFirst({ where: { id: input.styleId, seasonId }, include: { type: true, colors: true, sizes: true, designs: { include: { frontArtwork: { include: { asset: true } }, backArtwork: { include: { asset: true } } } } } });
+ const style = await tx.merchandiseStyle.findFirst({ where: { AND: [{ id: input.styleId }, offeredIn(seasonId)] }, include: { type: true, colors: true, sizes: true, designs: { include: { frontArtwork: { include: { asset: true } }, backArtwork: { include: { asset: true } } } } } });
  const color = style?.colors.find(c => c.id === input.colorId), size = style?.sizes.find(s => s.id === input.sizeId), design = input.designId === null ? null : style?.designs.find(d => d.id === input.designId);
  const unavailable = () => new AppError("INVALID_VARIANT", 422, "A selected item is no longer available in this season. Refresh your bag.");
  if (!style || !color || !size) throw unavailable();

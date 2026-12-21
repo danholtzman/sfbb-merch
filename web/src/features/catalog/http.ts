@@ -95,3 +95,16 @@ export function seasonDesignArtwork(request: Request, params: Promise<{ id: stri
   return jsonData(await createSeasonDesignService().replaceArtwork(ctx, id, await readSmallJson(request)));
  });
 }
+/**
+ * PATCH { expectedVersion, seasonId, everySeason } turns "Offer every season" on or off, from the
+ * season being viewed; PATCH { expectedVersion, seasonId, offered } offers an every-season item in
+ * one season or skips it there.
+ */
+export function styleSeasons(request: Request, params: Promise<{ id: string }>) {
+ return apiResponse(async () => {
+  const ctx = await requireActor(request, "admin"); await authorizeMutation(request, ctx); const { id } = await params;
+  const input = parseCatalog(z.union([z.strictObject({ expectedVersion: versionSchema, seasonId: idSchema, everySeason: z.boolean() }), z.strictObject({ expectedVersion: versionSchema, seasonId: idSchema, offered: z.boolean() })]), await readSmallJson(request));
+  const service = createCatalogService();
+  return jsonData("everySeason" in input ? await service.setEverySeason(ctx, id, input.expectedVersion, input.everySeason, input.seasonId) : await service.setSeasonOffered(ctx, id, input.expectedVersion, input.seasonId, input.offered));
+ });
+}

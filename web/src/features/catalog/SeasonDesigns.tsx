@@ -19,6 +19,8 @@ export function useSeasonDesigns(seasonId: string, csrfToken: string, revision =
  return { snapshot, setSnapshot, error };
 }
 const offers = (item: SeasonDesignItem, sd: SeasonDesignView) => item.offers.find(o => o.seasonDesignId === sd.id);
+/** Merchandise offered every season can offer only all-seasons designs. */
+const canOffer = (item: SeasonDesignItem, sd: SeasonDesignView) => !item.everySeason || sd.allSeasons;
 /** All-seasons columns are tinted, with a rule before the first season-only column. */
 function columnClass(designs: SeasonDesignView[], i: number, base = "design-col") {
  const sd = designs[i], first = !sd.allSeasons && i > 0 && designs[i - 1].allSeasons;
@@ -51,7 +53,7 @@ export function SeasonDesigns({ seasonId, csrfToken, revision = 0, onChanged }: 
  const words = query.trim().toLowerCase();
  const shown = items.filter(i => (typeFilter === "all" || i.typeId === typeFilter) && (!words || i.name.toLowerCase().includes(words)));
  const groups = types.map(([id, name]) => ({ id, name, items: shown.filter(i => i.typeId === id) })).filter(g => g.items.length);
- const allFor = (list: SeasonDesignItem[], sds: SeasonDesignView[]) => list.flatMap(item => sds.filter(sd => !offers(item, sd)).map(sd => ({ seasonDesignId: sd.id, styleId: item.id, offered: true })));
+ const allFor = (list: SeasonDesignItem[], sds: SeasonDesignView[]) => list.flatMap(item => sds.filter(sd => !offers(item, sd) && canOffer(item, sd)).map(sd => ({ seasonDesignId: sd.id, styleId: item.id, offered: true })));
  // Artwork that would repeat an existing design, given the side and shared artwork chosen.
  const other = side === "front" ? "back" : "front";
  const repeats = new Map(designs.flatMap(d => { const mine = side === "front" ? d.frontArtworkId : d.backArtworkId, theirs = side === "front" ? d.backArtworkId : d.frontArtworkId; return mine && theirs === shared ? [[mine, `Already “${d.name}”`] as [string, string]] : []; }));
@@ -78,9 +80,9 @@ export function SeasonDesigns({ seasonId, csrfToken, revision = 0, onChanged }: 
      <tbody>{groups.map(group => [
       <tr key={group.id} className="type-row"><th scope="rowgroup" colSpan={designs.length + 2}><span><strong>{group.name}</strong> · {group.items.length} item{group.items.length === 1 ? "" : "s"}</span><button type="button" className="text-button link" disabled={busy || !allFor(group.items, designs).length} onClick={() => void offer(allFor(group.items, designs))}>Every {group.name.toLowerCase()}: all designs</button></th></tr>,
       ...group.items.map(item => { const count = designs.filter(sd => offers(item, sd)).length; return <tr key={item.id}>
-       <th scope="row" className="item-col"><span className="item-name">{item.name}</span>{!!item.colors.length && <span className="swatches" aria-hidden="true">{item.colors.slice(0, 6).map((hex, i) => <i key={i} style={{ background: hex }} />)}</span>}</th>
-       {designs.map(sd => { const o = offers(item, sd), last = !!o && item.designCount <= 1, title = o?.locked ? "Used by an order, so this item keeps it" : last ? "Each item needs at least one design" : undefined;
-        return <td key={sd.id} className={columnClass(designs, designs.indexOf(sd), "")}><input type="checkbox" className="grid-check" aria-label={`${item.name} offers ${sd.name}`} title={title} checked={!!o} disabled={busy || o?.locked || last} onChange={e => void offer([{ seasonDesignId: sd.id, styleId: item.id, offered: e.target.checked }])} /></td>; })}
+       <th scope="row" className="item-col"><span className="item-name">{item.name}</span>{item.everySeason && <span className="every-season-tag">Every season</span>}{!!item.colors.length && <span className="swatches" aria-hidden="true">{item.colors.slice(0, 6).map((hex, i) => <i key={i} style={{ background: hex }} />)}</span>}</th>
+       {designs.map(sd => { const o = offers(item, sd), last = !!o && item.designCount <= 1, blocked = !o && !canOffer(item, sd), title = o?.locked ? "Used by an order, so this item keeps it" : last ? "Each item needs at least one design" : blocked ? "Offered every season, so it can offer only all-seasons designs" : undefined;
+        return <td key={sd.id} className={columnClass(designs, designs.indexOf(sd), "")}><input type="checkbox" className="grid-check" aria-label={`${item.name} offers ${sd.name}`} title={title} checked={!!o} disabled={busy || o?.locked || last || blocked} onChange={e => void offer([{ seasonDesignId: sd.id, styleId: item.id, offered: e.target.checked }])} /></td>; })}
        <td className="row-actions-col"><span className="count">{count} of {designs.length}</span>{count < designs.length && <> · <button type="button" className="text-button link" disabled={busy} onClick={() => void offer(allFor([item], designs))} aria-label={`Offer every design on ${item.name}`}>All</button></>}</td>
       </tr>; })])}</tbody>
     </table></div>

@@ -73,7 +73,7 @@ export function AdminSeasons({ initial, csrfToken, today, now }: { initial: Seas
         {seasonTab && selected && <div className="admin-main-heading"><h2>{TAB_LABELS[tab]}</h2><p>{selected.name} · {seasonDates(selected)}</p></div>}
         <ErrorMessage error={error} />
         <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
-          {tab === "notifications" ? <NotificationSettings csrfToken={csrfToken} /> : tab === "artwork" ? <ArtworkGallery csrfToken={csrfToken} seasons={seasons} /> : tab === "seasons" ? <SeasonList seasons={seasons} onNew={() => setDialog({ season: null })} onManage={season => { select(season.id); setDialog({ season }); }} onPublish={s => void publish(s)} busy={busy} /> : tab === "merchandise" && selected ? <StyleList key={selected.id} seasonId={selected.id} csrfToken={csrfToken} onCatalogChanged={refresh} /> : <AdminOrders key={selected?.id ?? "empty"} season={selected!} csrfToken={csrfToken} onOrdersChanged={refresh} />}
+          {tab === "notifications" ? <NotificationSettings csrfToken={csrfToken} /> : tab === "artwork" ? <ArtworkGallery csrfToken={csrfToken} seasons={seasons} /> : tab === "seasons" ? <SeasonList seasons={seasons} onNew={() => setDialog({ season: null })} onManage={season => { select(season.id); setDialog({ season }); }} onPublish={s => void publish(s)} busy={busy} /> : tab === "merchandise" && selected ? <StyleList key={selected.id} seasonId={selected.id} seasons={seasons} csrfToken={csrfToken} onCatalogChanged={refresh} /> : <AdminOrders key={selected?.id ?? "empty"} season={selected!} csrfToken={csrfToken} onOrdersChanged={refresh} />}
         </div>
       </div>
     </div>

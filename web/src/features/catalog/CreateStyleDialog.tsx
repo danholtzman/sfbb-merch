@@ -16,20 +16,25 @@ import { uploadImage } from "../artwork/UploadField";
 import { SizeRows, nextSizeName, type SizeDraft } from "./SizeRows";
 import { createStyleSchema, parseCatalog, validateColorNames, validateSizeLabels } from "./colors";
 import { SeasonDesignChecklist, useSeasonDesigns } from "./SeasonDesigns";
+import { EverySeasonOption } from "./StyleSeasons";
 import { PersonalizationFields, blankPersonalization, personalizationDraft, personalizationInput, type PersonalizationDraft } from "./PersonalizationFields";
 const defaults = { name: "", description: "", manufacturerUrl: "", productCode: "", price: "25" };
 // A type without sizes or colors gives each item one hidden size or color.
 const defaultSizes = (type: MerchTypeView | null): SizeDraft[] => (type && !type.hasSizes ? [HIDDEN_SIZE_LABEL] : type?.defaultSizes.length ? type.defaultSizes : DEFAULT_SIZES).map(label => ({ key: label, label, price: "" }));
 const defaultColors = (type: MerchTypeView | null): ColorDraft[] => [{ key: "initial", ...(type && !type.hasColors ? HIDDEN_COLOR : { name: "Band blue", hex: "#1349DF" }) }];
 /** Adding merchandise starts with its type; the type decides whether artwork applies. */
-export function CreateStyleDialog({ types, styles, seasonId, csrfToken, onClose, onCreated }: { types: MerchTypeView[]; styles: CatalogStyle[]; seasonId: string; csrfToken: string; onClose: () => void; onCreated: (style: CatalogStyle) => Promise<void> }) {
+export function CreateStyleDialog({ types, styles, seasonId, seasonName, csrfToken, onClose, onCreated }: { types: MerchTypeView[]; styles: CatalogStyle[]; seasonId: string; seasonName: string; csrfToken: string; onClose: () => void; onCreated: (style: CatalogStyle) => Promise<void> }) {
  const [type, setType] = useState<MerchTypeView | null>(null), [choice, setChoice] = useState(types[0]?.id ?? "");
  const [values, setValues] = useState(defaults), [template, setTemplate] = useState("");
  const [personalization, setPersonalization] = useState<PersonalizationDraft>(blankPersonalization);
  const [colors, setColors] = useState<ColorDraft[]>(() => defaultColors(null)), [sizes, setSizes] = useState<SizeDraft[]>(() => defaultSizes(null));
  const [photos, setPhotos] = useState<DraftPhotos>({});
+ // Offered every season instead of only in this one.
+ const [everySeason, setEverySeason] = useState(false);
  // With season designs, new merchandise offers all of them unless the admin unchecks some.
- const seasonDesigns = useSeasonDesigns(seasonId, csrfToken).snapshot?.designs ?? [];
+ // Merchandise offered every season can offer only all-seasons designs.
+ const allDesigns = useSeasonDesigns(seasonId, csrfToken).snapshot?.designs ?? [];
+ const seasonDesigns = everySeason ? allDesigns.filter(d => d.allSeasons) : allDesigns;
  const [unchecked, setUnchecked] = useState<string[]>([]);
  const urls = useRef(new Set<string>()), stored = useRef(new Map<File, string>());
  useEffect(() => { const tracked = urls.current; return () => { for (const url of tracked) URL.revokeObjectURL(url); }; }, []);
@@ -56,10 +61,10 @@ export function CreateStyleDialog({ types, styles, seasonId, csrfToken, onClose,
  }
  async function submit(event: FormEvent) {
   event.preventDefault(); if (!type) return; setError(null);
-  if (type.supportsArtwork && !chosenSeason.length) { setError({ message: seasonDesigns.length ? "Check at least one design." : "Add this season’s designs under Merchandise › Designs first." }); return; }
+  if (type.supportsArtwork && !chosenSeason.length) { setError({ message: seasonDesigns.length ? "Check at least one design." : everySeason ? "Merchandise offered every season can offer only all-seasons designs. Mark a design “Use in all seasons” under Merchandise › Designs first." : "Add this season’s designs under Merchandise › Designs first." }); return; }
   setBusy(true);
   try {
-   const input = { name: values.name, description: values.description, manufacturerUrl: values.manufacturerUrl, productCode: values.productCode, unitPriceCents: parseUsd(values.price), typeId: type.id, ...personalizationInput(personalization), colors: colors.map(({ name, hex }) => ({ name, hex })), sizes: sizes.map(s => ({ label: s.label.trim(), priceCents: !type.hasSizes || s.price.trim() === "" ? null : parseUsd(s.price.trim()) })), ...(useSeason ? { seasonDesignIds: chosenSeason } : {}), ...(styles.some(s => s.id === template) ? { templateStyleId: template } : {}) };
+   const input = { name: values.name, description: values.description, manufacturerUrl: values.manufacturerUrl, productCode: values.productCode, unitPriceCents: parseUsd(values.price), typeId: type.id, ...personalizationInput(personalization), colors: colors.map(({ name, hex }) => ({ name, hex })), sizes: sizes.map(s => ({ label: s.label.trim(), priceCents: !type.hasSizes || s.price.trim() === "" ? null : parseUsd(s.price.trim()) })), ...(useSeason ? { seasonDesignIds: chosenSeason } : {}), everySeason, ...(styles.some(s => s.id === template) ? { templateStyleId: template } : {}) };
    parseCatalog(createStyleSchema, input); validateColorNames(input.colors); validateSizeLabels(input.sizes);
    const blankPhotos: Array<{ colorPosition: number; side: "front" | "back"; assetId: string }> = [];
    for (const [colorPosition, color] of colors.entries()) for (const side of ["front", "back"] as const) {
@@ -85,6 +90,7 @@ export function CreateStyleDialog({ types, styles, seasonId, csrfToken, onClose,
  const designsSection = type.supportsArtwork && <section className="form-section"><h3>Designs</h3>
   {useSeason ? <><p className="field-help">Members choose a design when there is more than one. Add or change designs under Merchandise › Designs.</p>
    <SeasonDesignChecklist designs={seasonDesigns} checked={chosenSeason} onToggle={(id, on) => setUnchecked(current => on ? current.filter(x => x !== id) : [...current, id])} /></>
+   : everySeason ? <p className="field-help no-designs">There are no all-seasons designs yet. Merchandise offered every season can offer only those: mark a design “Use in all seasons” under Merchandise › Designs.</p>
    : <p className="field-help no-designs">This season has no designs yet. Add them under Merchandise › Designs, then add {type.name.toLowerCase()} merchandise.</p>}
  </section>;
  const photoSlots = (row: ColorDraft) => <div className="color-photos">{(["front", "back"] as const).map(side => <PhotoSlot key={side} colorName={type.hasColors ? row.name : values.name} side={side} url={photos[row.key]?.[side]?.url ?? null} required={side === "front" || (type.supportsArtwork && seasonDesigns.some(d => d.backArtworkId && !unchecked.includes(d.id)))} onFile={file => changePhoto(row.key, side, file)} onRemove={() => changePhoto(row.key, side, null)} />)}</div>;
@@ -96,6 +102,7 @@ export function CreateStyleDialog({ types, styles, seasonId, csrfToken, onClose,
   <label>Manufacturer URL (optional)<input type="url" maxLength={2048} placeholder="https://" value={values.manufacturerUrl} onChange={e => setValues({ ...values, manufacturerUrl: e.target.value })} /></label>
   <label>Product code (optional)<input maxLength={60} placeholder="SKU or style number" value={values.productCode} onChange={e => setValues({ ...values, productCode: e.target.value })} /></label>
   <PersonalizationFields draft={personalization} onChange={setPersonalization} />
+  <EverySeasonOption checked={everySeason} seasonName={seasonName} onChange={setEverySeason} />
   {designsSection}
   {/* Items without colors have one set of product photos. */}
   {type.hasColors ? <section className="form-section"><h3>Colors and product photos</h3>

@@ -35,7 +35,7 @@ export function ArtworkSwaps({ style, color, gallery, disabled = false, onSave, 
   await onSave(color.id, [...asList(others), { fromArtworkId, toArtworkId }]);
  }
  const remove = (swap: ArtworkSwapView) => onSave(color.id, asList(swaps.filter(s => s.id !== swap.id)));
- const chooser = choosing && <ArtworkChooser title={`Artwork to use on ${color.name}`} subtitle={`Instead of ${name(choosing.fromArtworkId)}, on every ${style.name} design`} gallery={gallery?.filter(a => a.id !== choosing.fromArtworkId) ?? null} value={choosing.swap?.toArtworkId ?? null} seasonId={style.seasonId} onUpload={onUpload} onClose={() => setChoosing(null)} onChoose={id => choose(choosing.fromArtworkId, id)} />;
+ const chooser = choosing && <ArtworkChooser title={`Artwork to use on ${color.name}`} subtitle={`Instead of ${name(choosing.fromArtworkId)}, on every ${style.name} design`} gallery={gallery?.filter(a => a.id !== choosing.fromArtworkId) ?? null} value={choosing.swap?.toArtworkId ?? null} seasonId={style.seasonId ?? undefined} onUpload={onUpload} onClose={() => setChoosing(null)} onChoose={id => choose(choosing.fromArtworkId, id)} />;
 
  if (picking) return <div className="artwork-swaps" role="group" aria-label={`Swap artwork on ${color.name}`}>
   <h4>Swap artwork on {color.name}</h4>

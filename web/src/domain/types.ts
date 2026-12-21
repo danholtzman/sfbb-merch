@@ -23,7 +23,8 @@ export type MerchTypeView = { id: Id; name: string; supportsArtwork: boolean; ha
 export type ColorView = { id: Id; name: string; hex: string; position: number };
 /** priceCents is the size's own price, or null when it uses the item's default price. */
 export type SizeView = { id: Id; label: string; position: number; priceCents?: number | null };
-export type StyleView = { id: Id; seasonId: Id; name: string; description: string; manufacturerUrl: string; unitPriceCents: number; cut: Cut; typeId: Id; typeName: string; supportsArtwork: boolean; hasSizes: boolean; sizeLabel: string; hasColors: boolean; personalization: PersonalizationView | null; version: number; colors: ColorView[]; sizes: SizeView[]; designs: DesignView[]; backPhotoColorIds?: Id[]; artworkSwaps?: ArtworkSwapView[] };
+/** everySeason: the item has no season of its own (seasonId null) and is offered in each season that doesn't skip it. */
+export type StyleView = { id: Id; seasonId: Id | null; everySeason: boolean; name: string; description: string; manufacturerUrl: string; unitPriceCents: number; cut: Cut; typeId: Id; typeName: string; supportsArtwork: boolean; hasSizes: boolean; sizeLabel: string; hasColors: boolean; personalization: PersonalizationView | null; version: number; colors: ColorView[]; sizes: SizeView[]; designs: DesignView[]; backPhotoColorIds?: Id[]; artworkSwaps?: ArtworkSwapView[] };
 /** On one color of an item, every design shows toArtworkId wherever it would show fromArtworkId. */
 export type ArtworkSwapView = { id: Id; colorId: Id; fromArtworkId: Id; toArtworkId: Id; toAssetId: Id };
 /** A design members can choose for one item. Front and back artwork come from the gallery. */
@@ -40,6 +41,6 @@ export type AssetView = { id: Id; url: string; mime: "image/png" | "image/jpeg";
  * offeredIn: for an all-seasons design, each season whose items offer it, with how many items.
  */
 export type SeasonDesignView = { id: Id; seasonId: Id | null; allSeasons: boolean; offeredIn: Array<{ seasonId: Id; name: string; items: number }>; name: string; frontArtworkId: Id | null; backArtworkId: Id | null; frontAssetId: Id | null; backAssetId: Id | null; position: number; version: number };
-/** One item that can carry artwork, and which season designs it offers. locked: the item's design has orders. */
-export type SeasonDesignItem = { id: Id; name: string; typeId: Id; typeName: string; colors: string[]; designCount: number; offers: Array<{ seasonDesignId: Id; designId: Id; locked: boolean }> };
+/** One item that can carry artwork, and which season designs it offers. locked: the item's design has orders. everySeason: it can offer only all-seasons designs. */
+export type SeasonDesignItem = { id: Id; name: string; everySeason: boolean; typeId: Id; typeName: string; colors: string[]; designCount: number; offers: Array<{ seasonDesignId: Id; designId: Id; locked: boolean }> };
 export type SeasonDesignsSnapshot = { designs: SeasonDesignView[]; items: SeasonDesignItem[] };

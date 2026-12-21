@@ -15,6 +15,7 @@ import { SizeRows, nextSizeName, type SizeDraft } from "./SizeRows";
 import { lowerLabel } from "../merch-types/options";
 import type { CatalogStyle } from "./service";
 import { SeasonDesignChecklist, useSeasonDesigns } from "./SeasonDesigns";
+import { StyleSeasons, type SeasonChoice } from "./StyleSeasons";
 import { PersonalizationFields, personalizationDraft, personalizationInput, type PersonalizationDraft } from "./PersonalizationFields";
 type Details = { name: string; description: string; manufacturerUrl: string; productCode: string; typeId: string; personalization: PersonalizationDraft };
 type SaveState = "idle" | "saving" | "saved" | "error";
@@ -31,7 +32,7 @@ function sortByIds<T extends { id?: string }>(items: T[], ids: string[]) {
  * Manage merchandise. Every field saves when it is left (checkboxes and menus as
  * soon as they change), one save at a time, so there are no Save buttons.
  */
-export function StyleDialog({ types, style, csrfToken, onClose, onUpdated, onDeleted }: { types: MerchTypeView[]; style: CatalogStyle; csrfToken: string; onClose: () => void; onUpdated: (style: CatalogStyle) => Promise<void>; onDeleted: (id: string) => Promise<void> }) {
+export function StyleDialog({ types, style, seasonId, seasons, csrfToken, onClose, onUpdated, onDeleted }: { types: MerchTypeView[]; style: CatalogStyle; seasonId: string; seasons: SeasonChoice[]; csrfToken: string; onClose: () => void; onUpdated: (style: CatalogStyle) => Promise<void>; onDeleted: (id: string) => Promise<void> }) {
  // Saves run in order; each one starts from the newest saved version of the item.
  const latest = useRef(style), queue = useRef<Promise<void>>(Promise.resolve());
  useEffect(() => { if (style.version > latest.current.version) latest.current = style; }, [style]);
@@ -44,7 +45,9 @@ export function StyleDialog({ types, style, csrfToken, onClose, onUpdated, onDel
  const [confirm, setConfirm] = useState(false), [busy, setBusy] = useState(false);
  const [removingDesign, setRemovingDesign] = useState<DesignDraft | null>(null), [removingColor, setRemovingColor] = useState<ColorDraft | null>(null);
  const gallery = useGallery(csrfToken);
- const seasonDesigns = useSeasonDesigns(style.seasonId, csrfToken).snapshot?.designs ?? [];
+ // The season being viewed: an every-season item has no season of its own. It can offer
+ // only all-seasons designs, so a design for one season shows only while it still offers it.
+ const seasonDesigns = (useSeasonDesigns(seasonId, csrfToken).snapshot?.designs ?? []).filter(sd => !style.everySeason || sd.allSeasons || style.designs.some(d => d.seasonDesignId === sd.id));
  // Types with and without artwork cannot be swapped, so offer only matching types.
  // A type without sizes or colors fits only an item with one size or color.
  const typeOptions = types.filter(t => t.id === style.typeId || (t.supportsArtwork === style.supportsArtwork && (t.hasSizes || style.sizes.length <= 1) && (t.hasColors || style.colors.length <= 1)));
@@ -138,6 +141,12 @@ export function StyleDialog({ types, style, csrfToken, onClose, onUpdated, onDel
  function offerSeasonDesign(seasonDesignId: string, offered: boolean) {
   return save(current => request(`/api/admin/styles/${current.id}/season-designs`, "POST", { seasonDesignId, offered }));
  }
+ function setEverySeason(everySeason: boolean) {
+  return save(current => request(`/api/admin/styles/${current.id}/seasons`, "PATCH", { expectedVersion: current.version, seasonId, everySeason }));
+ }
+ function setSeasonOffered(target: string, offered: boolean) {
+  return save(current => request(`/api/admin/styles/${current.id}/seasons`, "PATCH", { expectedVersion: current.version, seasonId: target, offered }));
+ }
  function saveSwaps(colorId: string, swaps: SwapInput[]) {
   return save(current => request(`/api/admin/styles/${current.id}/artwork-swaps`, "PUT", { expectedVersion: current.version, colorId, swaps }));
  }
@@ -198,14 +207,16 @@ export function StyleDialog({ types, style, csrfToken, onClose, onUpdated, onDel
 
    {style.supportsArtwork && (removingDesign ? <section className="form-section inline-confirm"><h3>Remove {removingDesign.name}?</h3><p>Members will no longer be able to choose “{removingDesign.name}”, and its saved placements are deleted. Its artwork stays in the gallery.</p><div className="dialog-actions"><button type="button" className="danger" onClick={() => void removeDesign(removingDesign)}>Yes, remove design</button><button type="button" className="secondary" onClick={() => setRemovingDesign(null)}>Keep design</button></div></section>
     : <section className="form-section"><h3>Designs</h3>
-      <p className="field-help">Check the designs {style.name} offers. Members choose a design when there is more than one. Add or change designs under Merchandise › Designs.</p>
+      <p className="field-help">Check the designs {style.name} offers.{style.everySeason ? " Because it’s offered every season, it can offer only all-seasons designs." : ""} Members choose a design when there is more than one. Add or change designs under Merchandise › Designs.</p>
       {!!seasonDesigns.length && <SeasonDesignChecklist expanded designs={seasonDesigns} checked={seasonDesigns.filter(sd => linked.some(d => d.seasonDesignId === sd.id)).map(sd => sd.id)}
        locked={linked.filter(d => style.orderedDesignIds.includes(d.id)).map(d => ({ id: d.seasonDesignId!, reason: "Used by an order" }))}
        lastId={style.designs.length === 1 ? linked[0]?.seasonDesignId ?? undefined : undefined} keepOne={!designRows.length} onToggle={(id, on) => void offerSeasonDesign(id, on)} />}
-      {!!designRows.length && <DesignRows rows={designRows} gallery={gallery.items} lockedIds={style.orderedDesignIds} itemName={style.name} seasonId={style.seasonId} title="Not in the season’s designs" otherCount={linked.length} onUpload={file => gallery.upload(file)} onRemove={row => setRemovingDesign(row)}
+      {!!designRows.length && <DesignRows rows={designRows} gallery={gallery.items} lockedIds={style.orderedDesignIds} itemName={style.name} seasonId={seasonId} title="Not in the season’s designs" otherCount={linked.length} onUpload={file => gallery.upload(file)} onRemove={row => setRemovingDesign(row)}
        onRename={(row, name) => saveDesign(row, { name })} onChange={(row, patch) => saveDesign(row, patch)} />}
       {!seasonDesigns.length && !designRows.length && <p className="field-help">This season has no designs yet. Add them under Merchandise › Designs.</p>}
      </section>)}
+
+   <StyleSeasons style={style} seasonId={seasonId} seasons={seasons} onEverySeason={setEverySeason} onOffered={setSeasonOffered} />
 
    <ErrorMessage error={error} />
    </div>

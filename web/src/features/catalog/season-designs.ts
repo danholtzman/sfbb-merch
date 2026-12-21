@@ -7,6 +7,7 @@ import { idSchema, versionSchema, normalizedName } from "../../domain/schemas";
 import { validateSeasonReadiness } from "../seasons/service";
 import { DEFAULT_DESIGN_NAME } from "../artwork/designs";
 import { parseCatalog } from "./colors";
+import { offeredIn } from "./every-season";
 
 /**
  * Adding designs from gallery artwork: each checked artwork is one design's front or back
@@ -27,7 +28,7 @@ export const offerChangesSchema = z.array(z.strictObject({ seasonDesignId: idSch
 
 function admin(ctx: RequestContext) { if (ctx.actor.role !== "admin") throw new AppError("FORBIDDEN", 403, "Administrator access is required."); }
 const sdInclude = { frontArtwork: true, backArtwork: true } as const;
-type Offered = SeasonDesignView["offeredIn"];
+type Offered = Array<SeasonDesignView["offeredIn"][number] & { opensOn?: string }>;
 function view(sd: SeasonDesign & { frontArtwork: { assetId: string } | null; backArtwork: { assetId: string } | null }, offeredIn: Offered = []): SeasonDesignView {
  return { id: sd.id, seasonId: sd.seasonId, allSeasons: sd.seasonId === null, offeredIn, name: sd.name, frontArtworkId: sd.frontArtworkId, backArtworkId: sd.backArtworkId, frontAssetId: sd.frontArtwork?.assetId ?? null, backAssetId: sd.backArtwork?.assetId ?? null, position: sd.position, version: sd.version };
 }
@@ -50,6 +51,7 @@ function isPlaceholder(d: { seasonDesignId: string | null; normalizedName: strin
  */
 export async function offerSeasonDesign(tx: DbTransaction, sd: SeasonDesign, styleId: string): Promise<boolean> {
  const style = await itemFor(tx, styleId);
+ if (sd.seasonId !== null && style.seasonId === null) throw new AppError("INVALID_DESIGN", 422, `${style.name} is offered every season, so it can offer only all-seasons designs. Turn on “Use in all seasons” for “${sd.name}” first.`);
  if (sd.seasonId !== null && style.seasonId !== sd.seasonId) throw new AppError("INVALID_DESIGN", 422, "That design belongs to a different season.");
  if (!style.type.supportsArtwork) throw new AppError("INVALID_DESIGN", 422, `${style.type.name} merchandise doesn't support artwork.`);
  if (style.designs.some(d => d.seasonDesignId === sd.id)) return false;
@@ -86,9 +88,9 @@ async function syncLinked(tx: DbTransaction, sd: SeasonDesign) {
 }
 /** The designs a season shows: its own and every all-seasons design. */
 export const visibleIn = (seasonId: string) => ({ OR: [{ seasonId }, { seasonId: null }] });
-/** The seasons whose items offer a design. */
+/** The seasons whose items offer a design; an every-season item counts in each season that offers it. */
 async function seasonsOffering(tx: DbTransaction, seasonDesignId: string) {
- return [...new Set((await tx.design.findMany({ where: { seasonDesignId }, select: { style: { select: { seasonId: true } } } })).map(d => d.style.seasonId))];
+ return [...new Set((await tx.design.findMany({ where: { seasonDesignId }, select: { style: { select: { seasonId: true, offeredSeasons: { select: { seasonId: true } } } } } })).flatMap(d => d.style.seasonId ? [d.style.seasonId] : d.style.offeredSeasons.map(o => o.seasonId)))];
 }
 /** A design that already uses this name where the design would show. */
 async function nameTaken(tx: DbTransaction, seasonId: string | null, key: string, exceptId?: string) {
@@ -124,9 +126,11 @@ async function makeAllSeasons(tx: DbTransaction, sd: SeasonDesign): Promise<stri
  * Returns the seasons that changed.
  */
 async function makeSeasonOnly(tx: DbTransaction, sd: SeasonDesign, homeSeasonId: string): Promise<string[]> {
- const linked = await tx.design.findMany({ where: { seasonDesignId: sd.id }, select: { id: true, style: { select: { seasonId: true } } } });
+ const linked = await tx.design.findMany({ where: { seasonDesignId: sd.id }, select: { id: true, style: { select: { seasonId: true, name: true } } } });
+ const everySeason = linked.find(d => d.style.seasonId === null);
+ if (everySeason) throw new AppError("INVALID_DESIGN", 409, `${everySeason.style.name} is offered every season and offers “${sd.name}”, so it stays an all-seasons design. Stop offering it on ${everySeason.style.name} first.`);
  const bySeason = new Map<string, string[]>();
- for (const d of linked) bySeason.set(d.style.seasonId, [...bySeason.get(d.style.seasonId) ?? [], d.id]);
+ for (const d of linked) bySeason.set(d.style.seasonId!, [...bySeason.get(d.style.seasonId!) ?? [], d.id]);
  const position = async (seasonId: string) => ((await tx.seasonDesign.aggregate({ where: { seasonId }, _max: { position: true } }))._max.position ?? -1) + 1;
  for (const [seasonId, ids] of bySeason) {
   if (seasonId === homeSeasonId) continue;
@@ -170,14 +174,19 @@ export async function seasonDesignsSnapshot(tx: DbTransaction, seasonId: string)
  const designs = (await tx.seasonDesign.findMany({ where: visibleIn(seasonId), orderBy: [{ position: "asc" }, { createdAt: "asc" }], include: sdInclude })).sort((a, b) => Number(a.seasonId !== null) - Number(b.seasonId !== null));
  const offered = new Map<string, Offered>();
  const allIds = designs.filter(d => d.seasonId === null).map(d => d.id);
- if (allIds.length) for (const d of await tx.design.findMany({ where: { seasonDesignId: { in: allIds } }, select: { seasonDesignId: true, style: { select: { season: { select: { id: true, name: true, opensOn: true } } } } }, orderBy: { style: { season: { opensOn: "asc" } } } })) {
-  const list = offered.get(d.seasonDesignId!) ?? [], season = d.style.season, entry = list.find(e => e.seasonId === season.id);
-  if (entry) entry.items++; else list.push({ seasonId: season.id, name: season.name, items: 1 });
+ if (allIds.length) for (const d of await tx.design.findMany({ where: { seasonDesignId: { in: allIds } }, select: { seasonDesignId: true, style: { select: { season: { select: { id: true, name: true, opensOn: true } }, offeredSeasons: { select: { season: { select: { id: true, name: true, opensOn: true } } } } } } } })) {
+  const list = offered.get(d.seasonDesignId!) ?? [];
+  // An every-season item counts in each season that offers it.
+  for (const season of d.style.season ? [d.style.season] : d.style.offeredSeasons.map(o => o.season)) {
+   const entry = list.find(e => e.seasonId === season.id);
+   if (entry) entry.items++; else list.push({ seasonId: season.id, name: season.name, items: 1, opensOn: season.opensOn });
+  }
   offered.set(d.seasonDesignId!, list);
  }
- const styles = await tx.merchandiseStyle.findMany({ where: { seasonId, type: { supportsArtwork: true } }, orderBy: [{ position: "asc" }, { id: "asc" }], include: { type: true, colors: { orderBy: { position: "asc" } }, designs: { include: { _count: { select: { orderLines: true } } } } } });
+ for (const [id, list] of offered) offered.set(id, list.sort((a, b) => (a.opensOn ?? "").localeCompare(b.opensOn ?? "")).map(e => ({ seasonId: e.seasonId, name: e.name, items: e.items })));
+ const styles = await tx.merchandiseStyle.findMany({ where: { AND: [offeredIn(seasonId), { type: { supportsArtwork: true } }] }, orderBy: [{ position: "asc" }, { id: "asc" }], include: { type: true, colors: { orderBy: { position: "asc" } }, designs: { include: { _count: { select: { orderLines: true } } } } } });
  styles.sort((a, b) => a.type.position - b.type.position || a.type.name.localeCompare(b.type.name));
- return { designs: designs.map(d => view(d, offered.get(d.id))), items: styles.map(s => ({ id: s.id, name: s.name, typeId: s.typeId, typeName: s.type.name, colors: s.type.hasColors ? s.colors.map(c => c.hex) : [], designCount: s.designs.length, offers: s.designs.flatMap(d => d.seasonDesignId ? [{ seasonDesignId: d.seasonDesignId, designId: d.id, locked: d._count.orderLines > 0 }] : []) })) };
+ return { designs: designs.map(d => view(d, offered.get(d.id))), items: styles.map(s => ({ id: s.id, name: s.name, everySeason: s.seasonId === null, typeId: s.typeId, typeName: s.type.name, colors: s.type.hasColors ? s.colors.map(c => c.hex) : [], designCount: s.designs.length, offers: s.designs.flatMap(d => d.seasonDesignId ? [{ seasonDesignId: d.seasonDesignId, designId: d.id, locked: d._count.orderLines > 0 }] : []) })) };
 }
 
 export function createSeasonDesignService(client: PrismaClient = db) {
@@ -221,7 +230,8 @@ export function createSeasonDesignService(client: PrismaClient = db) {
      for (const touched of await makeAllSeasons(tx, sd)) if (touched !== seasonId) await changed(tx, touched);
      sd = await tx.seasonDesign.findUniqueOrThrow({ where: { id: sd.id } });
     }
-    if (offerOnAll) for (const style of await tx.merchandiseStyle.findMany({ where: { seasonId, type: { supportsArtwork: true } }, select: { id: true } })) await offerSeasonDesign(tx, sd, style.id);
+    // Every-season items can offer only all-seasons designs.
+    if (offerOnAll) for (const style of await tx.merchandiseStyle.findMany({ where: { AND: [sd.seasonId === null ? offeredIn(seasonId) : { seasonId }, { type: { supportsArtwork: true } }] }, select: { id: true } })) await offerSeasonDesign(tx, sd, style.id);
     await changed(tx, seasonId); return seasonDesignsSnapshot(tx, seasonId);
    }, client);
   },
@@ -256,13 +266,14 @@ export function createSeasonDesignService(client: PrismaClient = db) {
   async remove(ctx: RequestContext, id: string, version: number, viewing?: string): Promise<SeasonDesignsSnapshot> {
    admin(ctx); parseCatalog(idSchema, id); parseCatalog(versionSchema, version); if (viewing) parseCatalog(idSchema, viewing);
    return withTransaction(async tx => {
-    const sd = await tx.seasonDesign.findUnique({ where: { id }, include: { designs: { select: { styleId: true, style: { select: { seasonId: true } } } } } }); if (!sd) throw new AppError("NOT_FOUND", 404, "Design not found.");
+    const sd = await tx.seasonDesign.findUnique({ where: { id }, include: { designs: { select: { styleId: true } } } }); if (!sd) throw new AppError("NOT_FOUND", 404, "Design not found.");
     const seasonId = viewing ?? sd.seasonId;
     if (!seasonId) throw new AppError("INVALID_INPUT", 422, "Choose the season you're working in.");
     if (sd.version !== version) assertVersionWrite(0);
+    const offering = await seasonsOffering(tx, id);
     for (const { styleId } of sd.designs) await withdrawSeasonDesign(tx, sd, styleId);
     await tx.seasonDesign.delete({ where: { id } });
-    for (const s of new Set([seasonId, ...sd.designs.map(d => d.style.seasonId)])) await changed(tx, s);
+    for (const s of new Set([seasonId, ...offering])) await changed(tx, s);
     return seasonDesignsSnapshot(tx, seasonId);
    }, client);
   },

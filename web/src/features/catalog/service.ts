@@ -12,14 +12,16 @@ import { backPhotoColorIds } from "../artwork/photo-sides";
 import { personalizationData, personalizationOf } from "../merch-types/personalization";
 import { typeOptionsOf } from "../merch-types/options";
 import { offerSeasonDesign, visibleIn, withdrawSeasonDesign } from "./season-designs";
-const include = { type: true, colors: { orderBy: { position: "asc" } }, sizes: { orderBy: { position: "asc" } }, designs: designInclude, orderLines: { select: { colorId: true, designId: true, sizeId: true } }, blankPhotos: { select: { side: true, colorId: true, assetId: true } }, artworkSwaps: swapInclude } as const;
+import { bumpSeasons, listedIn, offeredIn, seasonItemsFirst, seasonsOfStyle, startingSeasons } from "./every-season";
+const include = { type: true, colors: { orderBy: { position: "asc" } }, sizes: { orderBy: { position: "asc" } }, designs: designInclude, orderLines: { select: { colorId: true, designId: true, sizeId: true } }, blankPhotos: { select: { side: true, colorId: true, assetId: true } }, artworkSwaps: swapInclude, offeredSeasons: { select: { seasonId: true } } } as const;
 type LoadedStyle = Prisma.MerchandiseStyleGetPayload<{ include: typeof include }>;
 /** A product photo: colorId null applies to every color. */
 export type StylePhoto = { colorId: string | null; side: "front" | "back"; assetId: string };
-export type CatalogStyle = StyleView & { productCode: string; photos: StylePhoto[]; orderedColorIds: string[]; orderedSizeIds: string[]; orderedDesignIds: string[]; removedColorIds?: string[]; removedDesignIds?: string[] };
+/** offeredSeasonIds: for an every-season item, the seasons that offer it (the rest skip it). */
+export type CatalogStyle = StyleView & { productCode: string; offeredSeasonIds: string[]; photos: StylePhoto[]; orderedColorIds: string[]; orderedSizeIds: string[]; orderedDesignIds: string[]; removedColorIds?: string[]; removedDesignIds?: string[] };
 export type CatalogSnapshot = { styles: CatalogStyle[] };
 function view(style: LoadedStyle): CatalogStyle {
- return { id: style.id, seasonId: style.seasonId, name: style.name, description: style.description, manufacturerUrl: style.manufacturerUrl, productCode: style.productCode, unitPriceCents: style.unitPriceCents, cut: style.cut, typeId: style.typeId, typeName: style.type.name, supportsArtwork: style.type.supportsArtwork, ...typeOptionsOf(style.type), personalization: personalizationOf(style), version: style.version, colors: style.colors.map(c => ({ id: c.id, name: c.name, hex: c.hex, position: c.position })), sizes: style.sizes.map(s => ({ id: s.id, label: s.label, position: s.position, priceCents: s.priceCents })), designs: style.designs.map(designView), backPhotoColorIds: backPhotoColorIds(style.colors,style.blankPhotos), artworkSwaps: style.artworkSwaps.map(swapView), photos: style.blankPhotos.map(p => ({ colorId: p.colorId, side: p.side, assetId: p.assetId })), orderedColorIds: [...new Set(style.orderLines.map(l => l.colorId))], orderedSizeIds: [...new Set(style.orderLines.map(l => l.sizeId))], orderedDesignIds: [...new Set(style.orderLines.flatMap(l => l.designId ? [l.designId] : []))] };
+ return { id: style.id, seasonId: style.seasonId, everySeason: style.seasonId === null, offeredSeasonIds: style.offeredSeasons.map(s => s.seasonId), name: style.name, description: style.description, manufacturerUrl: style.manufacturerUrl, productCode: style.productCode, unitPriceCents: style.unitPriceCents, cut: style.cut, typeId: style.typeId, typeName: style.type.name, supportsArtwork: style.type.supportsArtwork, ...typeOptionsOf(style.type), personalization: personalizationOf(style), version: style.version, colors: style.colors.map(c => ({ id: c.id, name: c.name, hex: c.hex, position: c.position })), sizes: style.sizes.map(s => ({ id: s.id, label: s.label, position: s.position, priceCents: s.priceCents })), designs: style.designs.map(designView), backPhotoColorIds: backPhotoColorIds(style.colors,style.blankPhotos), artworkSwaps: style.artworkSwaps.map(swapView), photos: style.blankPhotos.map(p => ({ colorId: p.colorId, side: p.side, assetId: p.assetId })), orderedColorIds: [...new Set(style.orderLines.map(l => l.colorId))], orderedSizeIds: [...new Set(style.orderLines.map(l => l.sizeId))], orderedDesignIds: [...new Set(style.orderLines.flatMap(l => l.designId ? [l.designId] : []))] };
 }
 function admin(ctx: RequestContext) { if (ctx.actor.role !== "admin") throw new AppError("FORBIDDEN", 403, "Administrator access is required."); }
 async function season(tx: DbTransaction, id: string) {
@@ -44,7 +46,19 @@ function designData(input: DesignInput) { return { name: input.name, normalizedN
 async function uniqueDesignName(tx: DbTransaction, styleId: string, name: string, exceptId?: string) {
  if (await tx.design.findFirst({ where: { styleId, normalizedName: normalizedName(name), ...(exceptId ? { id: { not: exceptId } } : {}) } })) throw new AppError("INVALID_INPUT", 422, "Design names must be unique for this merchandise, ignoring case and spaces.", { name: "Choose a different design name." });
 }
-async function publishedCheck(tx: DbTransaction, seasonId: string) { if ((await season(tx, seasonId)).lifecycle === "PUBLISHED") await validateSeasonReadiness(tx, seasonId); }
+/** Checks every published season that offers the item is still ready. */
+async function publishedCheck(tx: DbTransaction, styleId: string) { for (const id of await seasonsOfStyle(tx, styleId)) if ((await season(tx, id)).lifecycle === "PUBLISHED") await validateSeasonReadiness(tx, id); }
+/** Whether a published season offers the item. */
+async function inPublishedSeason(tx: DbTransaction, styleId: string) { return !!await tx.season.count({ where: { id: { in: await seasonsOfStyle(tx, styleId) }, lifecycle: "PUBLISHED" } }); }
+/** A published season must keep offering at least one item. */
+async function keepsOneItem(tx: DbTransaction, seasonId: string, styleId: string, styleName: string) {
+ const parent = await season(tx, seasonId);
+ if (parent.lifecycle === "PUBLISHED" && !await tx.merchandiseStyle.count({ where: { AND: [offeredIn(seasonId), { id: { not: styleId } }] } })) throw new AppError("LAST_PUBLISHED_STYLE", 409, `${parent.name} is published and ${styleName} is its only merchandise. A published season must keep at least one merchandise item.`);
+}
+/** A season design linked to an item that belongs to one season, which an every-season item can't offer. */
+async function seasonOnlyDesign(tx: DbTransaction, styleId: string) {
+ return tx.design.findFirst({ where: { styleId, seasonDesign: { seasonId: { not: null } } }, include: { seasonDesign: { include: { season: true } } } });
+}
 async function current(tx: DbTransaction, id: string, version: number) {
  parseCatalog(idSchema, id); parseCatalog(versionSchema, version);
  const style = await tx.merchandiseStyle.findUnique({ where: { id }, include });
@@ -53,7 +67,7 @@ async function current(tx: DbTransaction, id: string, version: number) {
 }
 async function bump(tx: DbTransaction, style: LoadedStyle) {
  assertVersionWrite((await tx.merchandiseStyle.updateMany({ where: { id: style.id, version: style.version }, data: { version: { increment: 1 } } })).count);
- await tx.season.update({ where: { id: style.seasonId }, data: { version: { increment: 1 } } });
+ await bumpSeasons(tx, await seasonsOfStyle(tx, style.id));
  return view(await tx.merchandiseStyle.findUniqueOrThrow({ where: { id: style.id }, include }));
 }
 export function createCatalogService(client: PrismaClient = db) {
@@ -62,9 +76,15 @@ export function createCatalogService(client: PrismaClient = db) {
    admin(ctx); parseCatalog(idSchema, seasonId);
    return withTransaction(async tx => {
     await season(tx, seasonId);
-    const styles = await tx.merchandiseStyle.findMany({ where: { seasonId }, orderBy: [{ position: "asc" }, { id: "asc" }], include });
-    return { styles: styles.map(view) };
+    const styles = await tx.merchandiseStyle.findMany({ where: listedIn(seasonId), orderBy: [{ position: "asc" }, { id: "asc" }], include });
+    return { styles: seasonItemsFirst(styles).map(view) };
    }, client);
+  },
+  async getStyle(ctx: RequestContext, id: string): Promise<CatalogStyle> {
+   admin(ctx); parseCatalog(idSchema, id);
+   const style = await client.merchandiseStyle.findUnique({ where: { id }, include });
+   if (!style) throw new AppError("NOT_FOUND", 404, "Merchandise not found.");
+   return view(style);
   },
   async createStyle(ctx: RequestContext, seasonId: string, raw: unknown): Promise<CatalogStyle> {
    admin(ctx); const input = parseCatalog(createStyleSchema, raw); validateColorNames(input.colors);
@@ -75,7 +95,7 @@ export function createCatalogService(client: PrismaClient = db) {
     const templatePrices = new Map<string, number | null>();
     if (input.templateStyleId) {
      const template = await tx.merchandiseStyle.findUnique({ where: { id: input.templateStyleId }, include: { sizes: true } });
-     if (!template || template.seasonId !== seasonId) throw new AppError("INVALID_TEMPLATE", 422, "Choose a template from this season.");
+     if (!template || (template.seasonId !== seasonId && template.seasonId !== null)) throw new AppError("INVALID_TEMPLATE", 422, "Choose a template from this season.");
      for (const size of template.sizes) templatePrices.set(size.normalizedLabel, size.priceCents);
     }
     let designs: DesignInput[] = [];
@@ -83,6 +103,9 @@ export function createCatalogService(client: PrismaClient = db) {
     const seasonDesigns = input.seasonDesignIds?.length ? await tx.seasonDesign.findMany({ where: { id: { in: [...new Set(input.seasonDesignIds)] }, ...visibleIn(seasonId) } }) : [];
     if (seasonDesigns.length !== new Set(input.seasonDesignIds ?? []).size) throw new AppError("INVALID_DESIGN", 422, "A season design no longer exists. Reload and try again.");
     if (seasonDesigns.length && !type.supportsArtwork) throw new AppError("INVALID_DESIGN", 422, `${type.name} merchandise doesn't support artwork.`);
+    // An every-season item can offer only all-seasons designs, which show in every season too.
+    const seasonOnly = input.everySeason ? seasonDesigns.find(sd => sd.seasonId !== null) : undefined;
+    if (seasonOnly) throw new AppError("INVALID_DESIGN", 422, `“${seasonOnly.name}” is a design for ${parent.name} only. Merchandise offered every season can offer only all-seasons designs.`);
     if (type.supportsArtwork) {
      designs = input.designs?.length || seasonDesigns.length ? input.designs ?? [] : [{ name: DEFAULT_DESIGN_NAME, frontArtworkId: null, backArtworkId: null }];
      if (designs.some(d => seasonDesigns.some(sd => sd.normalizedName === normalizedName(d.name)))) throw new AppError("INVALID_INPUT", 422, "An item's own design can't share a name with a season design it offers.");
@@ -95,11 +118,13 @@ export function createCatalogService(client: PrismaClient = db) {
      if (photo.colorPosition >= input.colors.length || photoSlots.has(slot) || !asset || !["image/png", "image/jpeg"].includes(asset.mime)) throw new AppError("INVALID_IMAGE", 422, "Choose one stored product image per color and side.");
      photoSlots.add(slot);
     }
-    const last = await tx.merchandiseStyle.aggregate({ where: { seasonId }, _max: { position: true } });
-    const style = await tx.merchandiseStyle.create({ data: { seasonId, name: input.name, description: input.description, manufacturerUrl: input.manufacturerUrl, productCode: input.productCode, unitPriceCents: input.unitPriceCents, cut: input.cut, typeId: input.typeId, ...personalizationData(input), position: (last._max.position ?? -1) + 1,
+    const home = input.everySeason ? null : seasonId, seasons = input.everySeason ? await startingSeasons(tx, seasonId) : [seasonId];
+    const last = await tx.merchandiseStyle.aggregate({ where: { seasonId: home }, _max: { position: true } });
+    const style = await tx.merchandiseStyle.create({ data: { seasonId: home, name: input.name, description: input.description, manufacturerUrl: input.manufacturerUrl, productCode: input.productCode, unitPriceCents: input.unitPriceCents, cut: input.cut, typeId: input.typeId, ...personalizationData(input), position: (last._max.position ?? -1) + 1,
      colors: { create: input.colors.map((c, position) => ({ name: c.name, normalizedName: normalizedName(c.name), hex: c.hex, position })) },
      sizes: { create: uniqueSizes(input.sizes).map(({ label, priceCents }, position) => ({ label, normalizedLabel: normalizedName(label), position, priceCents: priceCents !== undefined ? priceCents : templatePrices.get(normalizedName(label)) ?? null })) },
      designs: { create: designs.map((design, position) => ({ ...designData(design), position })) },
+     ...(input.everySeason ? { offeredSeasons: { create: seasons.map(id => ({ seasonId: id })) } } : {}),
     }, include });
     for (const photo of input.blankPhotos) {
      const color = style.colors.find(c => c.position === photo.colorPosition)!;
@@ -113,7 +138,7 @@ export function createCatalogService(client: PrismaClient = db) {
      for (const [position, d] of linkedFirst.entries()) await tx.design.update({ where: { id: d.id }, data: { position } });
     }
     if (parent.lifecycle === "PUBLISHED") await validateSeasonReadiness(tx, seasonId);
-    await tx.season.update({ where: { id: seasonId }, data: { version: { increment: 1 } } });
+    await bumpSeasons(tx, seasons);
     return view(await tx.merchandiseStyle.findUniqueOrThrow({where:{id:style.id},include}));
    }, client);
   },
@@ -203,7 +228,7 @@ export function createCatalogService(client: PrismaClient = db) {
     await uniqueDesignName(tx, styleId, input.name); await galleryArtwork(tx, input);
     if (style.designs.length >= 100) throw new AppError("INVALID_INPUT", 422, "An item can offer at most 100 designs.");
     await tx.design.create({ data: { styleId, ...designData(input), position: (style.designs.at(-1)?.position ?? -1) + 1 } });
-    await publishedCheck(tx, style.seasonId); return bump(tx, style);
+    await publishedCheck(tx, style.id); return bump(tx, style);
    }, client);
   },
   async updateDesign(ctx: RequestContext, id: string, version: number, raw: unknown): Promise<CatalogStyle> {
@@ -214,7 +239,7 @@ export function createCatalogService(client: PrismaClient = db) {
     await uniqueDesignName(tx, design.styleId, input.name, id); await galleryArtwork(tx, input);
     assertVersionWrite((await tx.design.updateMany({ where: { id, version }, data: { ...designData(input), version: { increment: 1 } } })).count);
     const style = await tx.merchandiseStyle.findUniqueOrThrow({ where: { id: design.styleId }, include });
-    await publishedCheck(tx, style.seasonId); return bump(tx, style);
+    await publishedCheck(tx, style.id); return bump(tx, style);
    }, client);
   },
   async deleteDesign(ctx: RequestContext, id: string, version: number): Promise<CatalogStyle> {
@@ -226,7 +251,7 @@ export function createCatalogService(client: PrismaClient = db) {
     if (await tx.orderLine.count({ where: { designId: id } })) throw new AppError("DESIGN_IN_USE", 409, "This design is used by an order, including any cancelled order, and cannot be deleted.");
     // Placements for the design cascade; its gallery artwork stays in the gallery.
     assertVersionWrite((await tx.design.deleteMany({ where: { id, version } })).count);
-    await publishedCheck(tx, style.seasonId); return { ...await bump(tx, style), removedDesignIds: [id] };
+    await publishedCheck(tx, style.id); return { ...await bump(tx, style), removedDesignIds: [id] };
    }, client);
   },
   /** Turns one season design on or off for this item. */
@@ -236,9 +261,8 @@ export function createCatalogService(client: PrismaClient = db) {
     const sd = await tx.seasonDesign.findUnique({ where: { id: seasonDesignId } }); if (!sd) throw new AppError("NOT_FOUND", 404, "Design not found.");
     const before = await tx.design.findFirst({ where: { styleId, seasonDesignId } });
     await (offered ? offerSeasonDesign : withdrawSeasonDesign)(tx, sd, styleId);
-    // The item's season: an all-seasons design has none of its own.
-    const { seasonId } = await tx.merchandiseStyle.findUniqueOrThrow({ where: { id: styleId }, select: { seasonId: true } });
-    await publishedCheck(tx, seasonId); await tx.season.update({ where: { id: seasonId }, data: { version: { increment: 1 } } });
+    // The item's seasons: an all-seasons design has none of its own.
+    await publishedCheck(tx, styleId); await bumpSeasons(tx, await seasonsOfStyle(tx, styleId));
     const style = view(await tx.merchandiseStyle.findUniqueOrThrow({ where: { id: styleId }, include }));
     return !offered && before ? { ...style, removedDesignIds: [before.id] } : style;
    }, client);
@@ -249,18 +273,66 @@ export function createCatalogService(client: PrismaClient = db) {
    return withTransaction(async tx => {
     const style = await current(tx, id, version);
     if (colorId && !style.colors.some(c => c.id === colorId)) throw new AppError("INVALID_COLOR", 422, "The color does not belong to this merchandise.");
-    if (side === "front" && (await season(tx, style.seasonId)).lifecycle === "PUBLISHED") throw new AppError("PHOTO_REQUIRED", 409, "A published season needs a front photo for every color. Upload a new photo to replace this one.");
+    if (side === "front" && await inPublishedSeason(tx, id)) throw new AppError("PHOTO_REQUIRED", 409, "A published season needs a front photo for every color. Upload a new photo to replace this one.");
     await tx.blankPhoto.deleteMany({ where: { styleId: id, side, scopeKey: colorId ?? "all" } });
-    await publishedCheck(tx, style.seasonId); return bump(tx, style);
+    await publishedCheck(tx, style.id); return bump(tx, style);
+   }, client);
+  },
+  /**
+   * Turns "Offer every season" on or off. On: the item leaves its season and is offered in
+   * the season being viewed, every draft season and each new season. Off: it belongs to the
+   * season being viewed only, unless another season has orders for it.
+   */
+  async setEverySeason(ctx: RequestContext, id: string, version: number, everySeason: boolean, seasonId: string): Promise<CatalogStyle> {
+   admin(ctx); parseCatalog(idSchema, seasonId);
+   return withTransaction(async tx => {
+    const style = await current(tx, id, version), viewing = await season(tx, seasonId), before = await seasonsOfStyle(tx, id);
+    if (everySeason === (style.seasonId === null)) return view(style);
+    if (everySeason) {
+     if (style.seasonId !== seasonId) throw new AppError("INVALID_INPUT", 422, "Open this merchandise from its own season to offer it every season.");
+     const linked = await seasonOnlyDesign(tx, id);
+     if (linked) throw new AppError("INVALID_DESIGN", 409, `${style.name} offers “${linked.name}”, a design for ${linked.seasonDesign?.season?.name ?? "one season"} only. Turn on “Use in all seasons” for that design under Designs, or stop offering it on ${style.name}, first.`);
+     const last = await tx.merchandiseStyle.aggregate({ where: { seasonId: null }, _max: { position: true } });
+     await tx.merchandiseStyle.update({ where: { id }, data: { seasonId: null, position: (last._max.position ?? -1) + 1, offeredSeasons: { create: (await startingSeasons(tx, seasonId)).map(s => ({ seasonId: s })) } } });
+    } else {
+     const elsewhere = await tx.order.findFirst({ where: { seasonId: { not: seasonId }, lines: { some: { styleId: id } } }, include: { season: true } });
+     if (elsewhere) throw new AppError("STYLE_IN_USE", 409, `${elsewhere.season.name} has orders for ${style.name}, so it stays an every-season item. Uncheck seasons to skip it there instead.`);
+     for (const other of before.filter(s => s !== seasonId)) await keepsOneItem(tx, other, id, style.name);
+     const last = await tx.merchandiseStyle.aggregate({ where: { seasonId }, _max: { position: true } });
+     await tx.styleSeason.deleteMany({ where: { styleId: id } });
+     await tx.merchandiseStyle.update({ where: { id }, data: { seasonId, position: (last._max.position ?? -1) + 1 } });
+    }
+    if (viewing.lifecycle === "PUBLISHED") await validateSeasonReadiness(tx, seasonId);
+    await bumpSeasons(tx, before);
+    return bump(tx, style);
+   }, client);
+  },
+  /** Offers an every-season item in one season, or skips it there. Orders already placed stay. */
+  async setSeasonOffered(ctx: RequestContext, id: string, version: number, seasonId: string, offered: boolean): Promise<CatalogStyle> {
+   admin(ctx); parseCatalog(idSchema, seasonId);
+   return withTransaction(async tx => {
+    const style = await current(tx, id, version), target = await season(tx, seasonId);
+    if (style.seasonId !== null) throw new AppError("INVALID_INPUT", 422, `${style.name} belongs to one season. Turn on “Offer every season” first.`);
+    if (offered === style.offeredSeasons.some(s => s.seasonId === seasonId)) return view(style);
+    if (offered) {
+     await tx.styleSeason.create({ data: { styleId: id, seasonId } });
+     if (target.lifecycle === "PUBLISHED") await validateSeasonReadiness(tx, seasonId);
+    } else {
+     await keepsOneItem(tx, seasonId, id, style.name);
+     await tx.styleSeason.delete({ where: { styleId_seasonId: { styleId: id, seasonId } } });
+    }
+    await bumpSeasons(tx, [seasonId]);
+    return bump(tx, style);
    }, client);
   },
   async deleteStyle(ctx: RequestContext, id: string, version: number): Promise<void> {
    admin(ctx); return withTransaction(async tx => {
     const style = await current(tx, id, version);
     if (style.orderLines.length) throw new AppError("STYLE_IN_USE", 409, "This merchandise is used by an order, including any cancelled order, and cannot be deleted.");
-    if ((await season(tx, style.seasonId)).lifecycle === "PUBLISHED" && await tx.merchandiseStyle.count({ where: { seasonId: style.seasonId } }) <= 1) throw new AppError("LAST_PUBLISHED_STYLE", 409, "A published season must keep at least one merchandise item.");
+    const seasons = await seasonsOfStyle(tx, id);
+    for (const seasonId of seasons) await keepsOneItem(tx, seasonId, id, style.name);
     assertVersionWrite((await tx.merchandiseStyle.deleteMany({ where: { id, version } })).count);
-    await tx.season.update({ where: { id: style.seasonId }, data: { version: { increment: 1 } } });
+    await bumpSeasons(tx, seasons);
    }, client);
   },
  };

@@ -7,13 +7,15 @@ import { idSchema, sideSchema, versionSchema, placementSchema } from "../../doma
 import { parseCatalog } from "../catalog/colors";
 import { resolvePlacement, type CompositeSpec, type PlacementEditorData } from "./composite";
 import { assetUrl } from "./assets";
+import { bumpSeasons, seasonsOfStyle } from "../catalog/every-season";
 function admin(ctx: RequestContext) { if (ctx.actor.role !== "admin") throw new AppError("FORBIDDEN", 403, "Administrator access is required."); }
 async function styleColor(tx: DbTransaction, styleId: string, colorId: string | null) {
  parseCatalog(idSchema, styleId); if (colorId) parseCatalog(idSchema, colorId);
  const style = await tx.merchandiseStyle.findUnique({ where: { id: styleId } }); if (!style) throw new AppError("NOT_FOUND", 404, "Merchandise not found.");
  if (colorId && !await tx.styleColor.findFirst({ where: { id: colorId, styleId } })) throw new AppError("INVALID_COLOR", 422, "The color does not belong to this merchandise."); return style;
 }
-async function seasonChanged(tx: DbTransaction, seasonId: string) { await tx.season.update({ where: { id: seasonId }, data: { version: { increment: 1 } } }); }
+/** Bumps the version of each season that offers the item. */
+async function styleSeasonsChanged(tx: DbTransaction, styleId: string) { await bumpSeasons(tx, await seasonsOfStyle(tx, styleId)); }
 /** The asset an artwork shows on one color: the item's swap for that color, or the artwork's own. */
 export async function shownAsset(tx: DbTransaction, colorId: string, artwork: { id: string; assetId: string } | null): Promise<string | null> {
  if (!artwork) return null;
@@ -31,10 +33,11 @@ async function compose(tx: DbTransaction, styleId: string, designId: string | nu
  const stored=(p:typeof shared)=>p ? {version:p.version,values:{x:p.x,y:p.y,width:p.width,rotation:p.rotation}} : null;
  return {spec:{blankUrl:blank ? assetUrl(blank.assetId) : null,artworkUrl:artworkId ? assetUrl(artworkId) : null,cut:style.cut,color:color.hex,side,placement:resolvePlacement(shared ?? null,override ?? null)},shared:stored(shared),override:stored(override)};
 }
-const artworkInclude = { asset: true, frontDesigns: { include: { style: { include: { season: true } } } }, backDesigns: { include: { style: { include: { season: true } } } } } as const;
+const styleSeasons = { include: { style: { include: { season: true, offeredSeasons: { include: { season: true } } } } } } as const;
+const artworkInclude = { asset: true, frontDesigns: styleSeasons, backDesigns: styleSeasons } as const;
 type LoadedArtwork = Prisma.ArtworkGetPayload<{ include: typeof artworkInclude }>;
 function artworkView(artwork: LoadedArtwork): ArtworkView {
- const usage = (["front", "back"] as const).flatMap(side => (side === "front" ? artwork.frontDesigns : artwork.backDesigns).map(d => ({ seasonId: d.style.seasonId, seasonName: d.style.season.name, published: d.style.season.lifecycle === "PUBLISHED", styleId: d.styleId, styleName: d.style.name, designId: d.id, designName: d.name, side })));
+ const usage = (["front", "back"] as const).flatMap(side => (side === "front" ? artwork.frontDesigns : artwork.backDesigns).flatMap(d => (d.style.season ? [d.style.season] : d.style.offeredSeasons.map(o => o.season)).map(season => ({ seasonId: season.id, seasonName: season.name, published: season.lifecycle === "PUBLISHED", styleId: d.styleId, styleName: d.style.name, designId: d.id, designName: d.name, side }))));
  return { id: artwork.id, name: artwork.name, assetId: artwork.assetId, url: assetUrl(artwork.assetId), width: artwork.asset.width, height: artwork.asset.height, createdAt: artwork.createdAt.toISOString(), usage };
 }
 /** A gallery label from an uploaded file name: no extension, no control characters, at most 60 characters. */
@@ -75,7 +78,7 @@ export function createArtworkService(client: PrismaClient = db) { return {
     await tx.design.update({ where: { id: use.designId }, data: { [use.side === "front" ? "frontArtworkId" : "backArtworkId"]: null, version: { increment: 1 } } });
     await tx.merchandiseStyle.update({ where: { id: use.styleId }, data: { version: { increment: 1 } } });
    }
-   for (const seasonId of new Set(usage.map(u => u.seasonId))) await seasonChanged(tx, seasonId);
+   await bumpSeasons(tx, usage.map(u => u.seasonId));
    await tx.artwork.delete({ where: { id } });
    // The image file stays until the explicit asset cleanup removes unreferenced files.
    return { deletedArtworkId: id, designIds: [...new Set(usage.map(u => u.designId))] };
@@ -89,7 +92,7 @@ export function createArtworkService(client: PrismaClient = db) { return {
    if (!await tx.asset.findUnique({ where: { id: assetId } })) throw new AppError("INVALID_IMAGE", 422, "Choose a stored blank product image.");
    const scopeKey = colorId ?? "all";
    await tx.blankPhoto.upsert({ where: { styleId_side_scopeKey: { styleId, side, scopeKey } }, create: { styleId, colorId, side, scopeKey, assetId }, update: { assetId, version: { increment: 1 } } });
-   await tx.merchandiseStyle.update({ where: { id: styleId }, data: { version: { increment: 1 } } }); await seasonChanged(tx, style.seasonId);
+   await tx.merchandiseStyle.update({ where: { id: styleId }, data: { version: { increment: 1 } } }); await styleSeasonsChanged(tx, styleId);
   }, client);
  },
  async savePlacement(ctx: RequestContext, styleId: string, designId: string, side: Side, colorId: string | null, values: PlacementValues, expectedVersion?: number | null, allDesigns = false): Promise<void> {

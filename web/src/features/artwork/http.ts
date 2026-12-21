@@ -58,7 +58,7 @@ export function imageUpload(request: Request, params: Promise<{ id: string; side
   if (colorId && !await db.styleColor.findFirst({ where: { id: colorId, styleId: id } })) throw new AppError("INVALID_COLOR", 422, "The color does not belong to this merchandise.");
   const asset = await runtimeAssets().storeImage(ctx, file, "blank");
   await createArtworkService().setBlankPhoto(ctx, id, colorId, side, asset.id, version);
-  return jsonData((await createCatalogService().getCatalog(ctx, style.seasonId)).styles.find(s => s.id === id));
+  return jsonData(await createCatalogService().getStyle(ctx, id));
  });
 }
 /** Removes a product photo (JSON expectedVersion, colorId). */
@@ -91,8 +91,10 @@ export function assetRead(request: Request, params: Promise<{ id: string }>) {
 export function compositeRead(request: Request) {
  return apiResponse(async () => { const ctx = await requireActor(request), query = new URL(request.url).searchParams;
  const styleId = parseCatalog(idSchema, query.get("styleId")), designId = query.get("designId") === null ? null : parseCatalog(idSchema, query.get("designId")), colorId = parseCatalog(idSchema, query.get("colorId")), side = parseCatalog(sideSchema, query.get("side"));
- const style = await db.merchandiseStyle.findUnique({ where: { id: styleId }, include: { season: true } });
- if (!style || (ctx.actor.role !== "admin" && style.season.lifecycle === "DRAFT")) { throw new AppError("NOT_FOUND", 404, "Preview not found."); }
+ const style = await db.merchandiseStyle.findUnique({ where: { id: styleId }, include: { season: true, offeredSeasons: { include: { season: true } } } });
+ // Members see an item once a season that offers it is no longer a draft.
+ const seasons = style ? (style.season ? [style.season] : style.offeredSeasons.map(o => o.season)) : [];
+ if (!style || (ctx.actor.role !== "admin" && !seasons.some(s => s.lifecycle !== "DRAFT"))) { throw new AppError("NOT_FOUND", 404, "Preview not found."); }
  return jsonData(await createArtworkService().getCompositeSpec(styleId, designId, colorId, side)); });
 }
 export function placementSave(request: Request, params: Promise<{ id: string }>) {

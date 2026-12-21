@@ -5,6 +5,7 @@ import { db, withTransaction, assertVersionWrite, type DbTransaction } from "../
 import { idSchema, versionSchema } from "../../domain/schemas";
 import { createSchema, settingsSchema, parse, validateDates, type CreateSeasonInput, type SeasonSettingsInput } from "./validation";
 import { preferredSeason, seasonStatus } from "./clock";
+import { offeredIn } from "../catalog/every-season";
 export { isOrderingOpen, seasonStatus } from "./clock";
 export type SeasonSummary = SeasonView & { status: string; styleCount: number; activeOrderCount: number; orderCount: number; openOrderCount: number };
 /** Open and delivered-but-unpaid orders still need work, so they block a force delete. */
@@ -23,7 +24,7 @@ async function noOverlap(tx: DbTransaction, season: SeasonView) {
 }
 export async function validateSeasonReadiness(tx: DbTransaction, id: string) {
   const published = (await tx.season.findUniqueOrThrow({ where: { id } })).lifecycle === "PUBLISHED";
-  const styles = await tx.merchandiseStyle.findMany({ where: { seasonId: id }, include: { type: true, colors: { orderBy: { position: "asc" } }, sizes: true, blankPhotos: true, designs: { include: { frontArtwork: { include: { asset: true } }, backArtwork: { include: { asset: true } } } } } });
+  const styles = await tx.merchandiseStyle.findMany({ where: offeredIn(id), include: { type: true, colors: { orderBy: { position: "asc" } }, sizes: true, blankPhotos: true, designs: { include: { frontArtwork: { include: { asset: true } }, backArtwork: { include: { asset: true } } } } } });
   const fields: Record<string, string> = {};
   if (!styles.length) fields.styles = "Add at least one merchandise item.";
   for (const style of styles) {
@@ -49,10 +50,10 @@ export function createSeasonService(client: PrismaClient = db) {
   return {
     async listSeasons(ctx: RequestContext): Promise<SeasonSummary[]> {
       admin(ctx);
-      const seasons = await client.season.findMany({ orderBy: [{ createdAt: "asc" }, { id: "asc" }], include: { _count: { select: { styles: true, orders: { where: { cancelled: false } } } } } });
+      const seasons = await client.season.findMany({ orderBy: [{ createdAt: "asc" }, { id: "asc" }], include: { _count: { select: { styles: true, everySeasonStyles: true, orders: { where: { cancelled: false } } } } } });
       const counts = async (where: object) => new Map((await client.order.groupBy({ by: ["seasonId"], where, _count: { _all: true } })).map(row => [row.seasonId, row._count._all]));
       const all = await counts({}), open = await counts(unfinished);
-      return seasons.map(s => ({ id: s.id, name: s.name, opensOn: s.opensOn, closesOn: s.closesOn, announcement: s.announcement, lifecycle: s.lifecycle, version: s.version, status: seasonStatus(s, ctx.now), styleCount: s._count.styles, activeOrderCount: s._count.orders, orderCount: all.get(s.id) ?? 0, openOrderCount: open.get(s.id) ?? 0 }));
+      return seasons.map(s => ({ id: s.id, name: s.name, opensOn: s.opensOn, closesOn: s.closesOn, announcement: s.announcement, lifecycle: s.lifecycle, version: s.version, status: seasonStatus(s, ctx.now), styleCount: s._count.styles + s._count.everySeasonStyles, activeOrderCount: s._count.orders, orderCount: all.get(s.id) ?? 0, openOrderCount: open.get(s.id) ?? 0 }));
     },
     async createSeason(ctx: RequestContext, raw: unknown): Promise<SeasonView> {
       admin(ctx); const input = parse(createSchema, raw); validateDates(input);
@@ -61,7 +62,9 @@ export function createSeasonService(client: PrismaClient = db) {
         const source = input.copyFromSeasonId ? await tx.season.findUnique({ where: { id: input.copyFromSeasonId }, include: { seasonDesigns: true, styles: { orderBy: { position: "asc" }, include: { type: true, colors: true, sizes: true, blankPhotos: true, designs: { orderBy: { position: "asc" } }, placements: true, artworkSwaps: true } } } }) : null;
         if (input.copyFromSeasonId && !source) throw new AppError("NOT_FOUND", 404, "The source season no longer exists.");
         const { name, opensOn, closesOn, announcement } = input;
-        const season = await tx.season.create({ data: { name, opensOn, closesOn, announcement } });
+        // Every-season merchandise is offered in each new season; it can be skipped there later.
+        const everySeason = await tx.merchandiseStyle.findMany({ where: { seasonId: null }, select: { id: true } });
+        const season = await tx.season.create({ data: { name, opensOn, closesOn, announcement, everySeasonStyles: { create: everySeason.map(s => ({ styleId: s.id })) } } });
         // Season designs carry over like item designs: names always, artwork only when chosen.
         const seasonDesigns = new Map<string, string>();
         // All-seasons designs aren't copied: the new season's items keep offering them, with their artwork.
