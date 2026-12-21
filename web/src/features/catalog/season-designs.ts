@@ -16,6 +16,7 @@ import { parseCatalog } from "./colors";
 export const addSeasonDesignsSchema = z.strictObject({ artworkIds: z.array(idSchema).min(1).max(100), side: z.enum(["front", "back"]).default("front"), sharedArtworkId: idSchema.nullable().default(null), offerOnAll: z.boolean().default(true) });
 export const seasonDesignInputSchema = z.strictObject({ name: z.string().trim().min(1).max(60), frontArtworkId: idSchema.nullable(), backArtworkId: idSchema.nullable() });
 export const replaceArtworkSchema = z.strictObject({ side: z.enum(["front", "back"]), fromArtworkId: idSchema, toArtworkId: idSchema });
+export const newSeasonDesignSchema = seasonDesignInputSchema.extend({ offerOnAll: z.boolean().default(false) });
 export const offerChangesSchema = z.array(z.strictObject({ seasonDesignId: idSchema, styleId: idSchema, offered: z.boolean() })).min(1).max(5000);
 
 function admin(ctx: RequestContext) { if (ctx.actor.role !== "admin") throw new AppError("FORBIDDEN", 403, "Administrator access is required."); }
@@ -91,6 +92,20 @@ async function galleryArtwork(tx: DbTransaction, ids: Array<string | null>) {
 function freeName(name: string, taken: Set<string>) {
  for (let n = 1; ; n++) { const candidate = n === 1 ? name : `${name.slice(0, 56)} ${n}`; if (!taken.has(normalizedName(candidate))) { taken.add(normalizedName(candidate)); return candidate; } }
 }
+/**
+ * Adds one season design with the front and back chosen for it. A design with the same
+ * name and the same artwork is reused; the same name with other artwork is refused.
+ */
+export async function addSeasonDesign(tx: DbTransaction, seasonId: string, input: { name: string; frontArtworkId: string | null; backArtworkId: string | null }): Promise<SeasonDesign> {
+ await galleryArtwork(tx, [input.frontArtworkId, input.backArtworkId]);
+ const key = normalizedName(input.name), same = await tx.seasonDesign.findFirst({ where: { seasonId, normalizedName: key } });
+ if (same) {
+  if (same.frontArtworkId === input.frontArtworkId && same.backArtworkId === input.backArtworkId) return same;
+  throw new AppError("INVALID_INPUT", 422, `This season already has a design named “${same.name}”. Choose a different name, or check that design instead.`, { name: "Choose a different design name." });
+ }
+ const last = await tx.seasonDesign.aggregate({ where: { seasonId }, _max: { position: true } });
+ return tx.seasonDesign.create({ data: { seasonId, name: input.name, normalizedName: key, frontArtworkId: input.frontArtworkId, backArtworkId: input.backArtworkId, position: (last._max.position ?? -1) + 1 } });
+}
 export async function seasonDesignsSnapshot(tx: DbTransaction, seasonId: string): Promise<SeasonDesignsSnapshot> {
  const designs = await tx.seasonDesign.findMany({ where: { seasonId }, orderBy: [{ position: "asc" }, { createdAt: "asc" }], include: sdInclude });
  const styles = await tx.merchandiseStyle.findMany({ where: { seasonId, type: { supportsArtwork: true } }, orderBy: [{ position: "asc" }, { id: "asc" }], include: { type: true, colors: { orderBy: { position: "asc" } }, designs: { include: { _count: { select: { orderLines: true } } } } } });
@@ -126,6 +141,16 @@ export function createSeasonDesignService(client: PrismaClient = db) {
      const styles = await tx.merchandiseStyle.findMany({ where: { seasonId, type: { supportsArtwork: true } }, select: { id: true } });
      for (const style of styles) for (const sd of created) await offerSeasonDesign(tx, sd, style.id);
     }
+    await changed(tx, seasonId); return seasonDesignsSnapshot(tx, seasonId);
+   }, client);
+  },
+  /** One new season design with its own front and back, offered on every item when offerOnAll. */
+  async create(ctx: RequestContext, seasonId: string, raw: unknown): Promise<SeasonDesignsSnapshot> {
+   admin(ctx); const { offerOnAll, ...input } = parseCatalog(newSeasonDesignSchema, raw);
+   return withTransaction(async tx => {
+    await seasonOf(tx, seasonId);
+    const sd = await addSeasonDesign(tx, seasonId, input);
+    if (offerOnAll) for (const style of await tx.merchandiseStyle.findMany({ where: { seasonId, type: { supportsArtwork: true } }, select: { id: true } })) await offerSeasonDesign(tx, sd, style.id);
     await changed(tx, seasonId); return seasonDesignsSnapshot(tx, seasonId);
    }, client);
   },
