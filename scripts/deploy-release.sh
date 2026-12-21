@@ -48,6 +48,11 @@ if [[ "$sfbb_load_later" == 0 ]]; then
   printf 'Loading release %s while the current release keeps serving...\n' "$2"
   sfbb_load "$1"
   sfbb_mark 'Loading the images (site still up)'
+  # docker load returns before the SD card has finished writing the images.
+  # Wait for that here, while the site is still up, so stopping the app and
+  # the backup don't queue behind it.
+  sync
+  sfbb_mark 'Writing the images to disk (site still up)'
 fi
 # Stop before taking the backup so no write can slip between backup and migration.
 # Stage 12 backup detects an already stopped app and leaves it stopped.
