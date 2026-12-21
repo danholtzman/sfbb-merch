@@ -154,10 +154,13 @@ model Artwork {
 
 /// A design set up once for a season. Each item that offers it has its own linked Design,
 /// kept in step with this one's name and artwork; placements stay per item.
+/// With no season, it is an all-seasons design: it appears in every season's designs,
+/// each season checks which of its items offer it, and its name is unique across all
+/// seasons (a partial unique index in the migration enforces that among all-season designs).
 model SeasonDesign {
   id             String   @id @default(uuid())
-  seasonId       String
-  season         Season   @relation(fields: [seasonId], references: [id], onDelete: Cascade)
+  seasonId       String?
+  season         Season?  @relation(fields: [seasonId], references: [id], onDelete: Cascade)
   name           String
   normalizedName String
   frontArtworkId String?

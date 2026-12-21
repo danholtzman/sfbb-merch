@@ -19,6 +19,12 @@ export function useSeasonDesigns(seasonId: string, csrfToken: string, revision =
  return { snapshot, setSnapshot, error };
 }
 const offers = (item: SeasonDesignItem, sd: SeasonDesignView) => item.offers.find(o => o.seasonDesignId === sd.id);
+/** All-seasons columns are tinted, with a rule before the first season-only column. */
+function columnClass(designs: SeasonDesignView[], i: number, base = "design-col") {
+ const sd = designs[i], first = !sd.allSeasons && i > 0 && designs[i - 1].allSeasons;
+ return [base, sd.allSeasons && "all-seasons-col", first && "after-all-seasons"].filter(Boolean).join(" ") || undefined;
+}
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 /**
  * The season's designs, set up once: merchandise down the side, designs across the
@@ -50,7 +56,7 @@ export function SeasonDesigns({ seasonId, csrfToken, revision = 0, onChanged }: 
  const other = side === "front" ? "back" : "front";
  const repeats = new Map(designs.flatMap(d => { const mine = side === "front" ? d.frontArtworkId : d.backArtworkId, theirs = side === "front" ? d.backArtworkId : d.frontArtworkId; return mine && theirs === shared ? [[mine, `Already “${d.name}”`] as [string, string]] : []; }));
  return <section className="season-designs">
-  <div className="section-heading season-designs-heading"><div><h2>Season designs</h2><p>Set up this season’s designs once, then check which merchandise offers each one. New merchandise starts with every design checked.</p></div>
+  <div className="section-heading season-designs-heading"><div><h2>Season designs</h2><p>Set up this season’s designs once, then check which merchandise offers each one. New merchandise starts with every design checked. Designs marked <strong>All seasons</strong> appear in every season, and changes to them apply everywhere.</p></div>
    <div className="season-designs-actions"><button type="button" className="primary" disabled={busy} onClick={() => { setCreating(true); setError(null); }}>+ New design…</button>
     <button type="button" className="secondary" disabled={busy} onClick={() => { setAdding(true); setError(null); }}>Add several from gallery…</button></div></div>
   <ErrorMessage error={error} />
@@ -62,10 +68,11 @@ export function SeasonDesigns({ seasonId, csrfToken, revision = 0, onChanged }: 
      {types.length > 1 && <div className="chooser-filters" role="group" aria-label="Merchandise type"><button type="button" aria-pressed={typeFilter === "all"} onClick={() => setTypeFilter("all")}>All types ({items.length})</button>{types.map(([id, name]) => <button type="button" key={id} aria-pressed={typeFilter === id} onClick={() => setTypeFilter(id)}>{name} ({items.filter(i => i.typeId === id).length})</button>)}</div>}
     </div>
     <div className="design-grid-wrap"><table className="design-grid" aria-busy={busy}>
-     <thead><tr><th scope="col" className="item-col">Merchandise</th>{designs.map(sd => <th scope="col" key={sd.id} className="design-col">
+     <thead><tr><th scope="col" className="item-col">Merchandise</th>{designs.map((sd, i) => <th scope="col" key={sd.id} className={columnClass(designs, i)}>
       <span className="design-col-art">{art(sd.frontAssetId) ? <img src={art(sd.frontAssetId)!} alt="Front" title="Front" /> : <span className="no-art" title="No front artwork">No front</span>}
        {art(sd.backAssetId) ? <img src={art(sd.backAssetId)!} alt="Back" title="Back" /> : <span className="no-art" title="No back artwork">No back</span>}</span>
       <span className="design-col-name">{sd.name}</span>
+      {sd.allSeasons && <span className="all-seasons-tag" title="Appears in every season">All seasons</span>}
       <span className="design-col-actions"><button type="button" className="text-button link" disabled={busy} onClick={() => { setEditing(sd); setError(null); }} aria-label={`Edit ${sd.name}`}>Edit</button></span>
      </th>)}<th scope="col" className="row-actions-col"><span className="visually-hidden">Actions</span></th></tr></thead>
      <tbody>{groups.map(group => [
@@ -73,13 +80,13 @@ export function SeasonDesigns({ seasonId, csrfToken, revision = 0, onChanged }: 
       ...group.items.map(item => { const count = designs.filter(sd => offers(item, sd)).length; return <tr key={item.id}>
        <th scope="row" className="item-col"><span className="item-name">{item.name}</span>{!!item.colors.length && <span className="swatches" aria-hidden="true">{item.colors.slice(0, 6).map((hex, i) => <i key={i} style={{ background: hex }} />)}</span>}</th>
        {designs.map(sd => { const o = offers(item, sd), last = !!o && item.designCount <= 1, title = o?.locked ? "Used by an order, so this item keeps it" : last ? "Each item needs at least one design" : undefined;
-        return <td key={sd.id}><input type="checkbox" className="grid-check" aria-label={`${item.name} offers ${sd.name}`} title={title} checked={!!o} disabled={busy || o?.locked || last} onChange={e => void offer([{ seasonDesignId: sd.id, styleId: item.id, offered: e.target.checked }])} /></td>; })}
+        return <td key={sd.id} className={columnClass(designs, designs.indexOf(sd), "")}><input type="checkbox" className="grid-check" aria-label={`${item.name} offers ${sd.name}`} title={title} checked={!!o} disabled={busy || o?.locked || last} onChange={e => void offer([{ seasonDesignId: sd.id, styleId: item.id, offered: e.target.checked }])} /></td>; })}
        <td className="row-actions-col"><span className="count">{count} of {designs.length}</span>{count < designs.length && <> · <button type="button" className="text-button link" disabled={busy} onClick={() => void offer(allFor([item], designs))} aria-label={`Offer every design on ${item.name}`}>All</button></>}</td>
       </tr>; })])}</tbody>
     </table></div>
     {!shown.length && <p className="field-help">No merchandise matches.</p>}
    </>}
-  <p className="field-help season-designs-help">Only merchandise whose type has artwork is listed. Each column shows the design’s front, then its back. A design used by an order stays on that item.</p>
+  <p className="field-help season-designs-help">Only merchandise whose type has artwork is listed. Each column shows the design’s front, then its back. A design used by an order stays on that item.{designs.some(d => d.allSeasons) && " All-seasons designs come first. Each season still chooses which of its merchandise offers them, and each item keeps its own placement."}</p>
   {adding && <ArtworkChooser title="Add season designs" gallery={gallery.items} value={null} seasonId={seasonId} onUpload={file => gallery.upload(file)} onClose={() => setAdding(false)}
    many={{ unavailable: repeats, action: n => n ? `Add ${n} design${n === 1 ? "" : "s"}` : "Add designs",
     note: <div className="add-designs-setup">
@@ -90,7 +97,7 @@ export function SeasonDesigns({ seasonId, csrfToken, revision = 0, onChanged }: 
     options: items.length ? <label className="checkbox-label chooser-option"><input type="checkbox" checked={offerOnAll} onChange={e => setOfferOnAll(e.target.checked)} />Offer on all {items.length} item{items.length === 1 ? "" : "s"}</label> : null,
     onChoose: async ids => { if (await run(() => catalogRequest(csrfToken, `/api/admin/seasons/${seasonId}/designs`, "POST", { artworkIds: ids, side, sharedArtworkId: shared, offerOnAll }))) { setAdding(false); await gallery.reload(); } } }} />}
   {creating && <NewDesignDialog gallery={gallery} seasonId={seasonId} offerOnAllCount={items.length} onClose={() => setCreating(false)}
-   onAdd={async ({ offerOnAll: all, ...design }) => { const next = await catalogRequest<SeasonDesignsSnapshot>(csrfToken, `/api/admin/seasons/${seasonId}/designs/new`, "POST", { ...design, offerOnAll: all }); setSnapshot(next); setCreating(false); await onChanged(); await gallery.reload(); }} />}
+   onAdd={async ({ offerOnAll: all, ...design }) => { const next = await catalogRequest<SeasonDesignsSnapshot>(csrfToken, `/api/admin/seasons/${seasonId}/designs/new`, "POST", { ...design, offerOnAll: all ?? false }); setSnapshot(next); setCreating(false); await onChanged(); await gallery.reload(); }} />}
   {editing && <SeasonDesignDialog design={editing} items={items} onOfferAll={async () => { if (await offer(allFor(items, [editing]))) setEditing(null); }} gallery={gallery} seasonId={seasonId} csrfToken={csrfToken} onClose={() => setEditing(null)}
    onSaved={async next => { setSnapshot(next); setEditing(null); await onChanged(); await gallery.reload(); }} />}
  </section>;
@@ -98,9 +105,11 @@ export function SeasonDesigns({ seasonId, csrfToken, revision = 0, onChanged }: 
 
 /** Renames a season design or changes its artwork, for every item that offers it; or removes it. */
 function SeasonDesignDialog({ design, items, gallery, seasonId, csrfToken, onClose, onSaved, onOfferAll }: { onOfferAll: () => Promise<void>; design: SeasonDesignView; items: SeasonDesignItem[]; gallery: ReturnType<typeof useGallery>; seasonId: string; csrfToken: string; onClose: () => void; onSaved: (snapshot: SeasonDesignsSnapshot) => Promise<void> }) {
- const [name, setName] = useState(design.name), [front, setFront] = useState(design.frontArtworkId), [back, setBack] = useState(design.backArtworkId);
+ const [name, setName] = useState(design.name), [front, setFront] = useState(design.frontArtworkId), [back, setBack] = useState(design.backArtworkId), [allSeasons, setAllSeasons] = useState(design.allSeasons);
  const [busy, setBusy] = useState(false), [error, setError] = useState<SeasonError | null>(null), [confirm, setConfirm] = useState(false);
  const offering = items.filter(i => offers(i, design));
+ // For an all-seasons design: the items in every season that offer it, and the seasons other than this one that keep a copy when it's turned off.
+ const everywhere = design.offeredIn.reduce((n, s) => n + s.items, 0), keeping = design.offeredIn.filter(s => s.seasonId !== seasonId);
  const locked = offering.filter(i => offers(i, design)?.locked);
  async function send(method: "PATCH" | "DELETE", body: unknown) {
   setBusy(true); setError(null);
@@ -109,16 +118,16 @@ function SeasonDesignDialog({ design, items, gallery, seasonId, csrfToken, onClo
  }
  function submit(event: FormEvent) {
   event.preventDefault();
-  void send("PATCH", { expectedVersion: design.version, name, frontArtworkId: front, backArtworkId: back });
+  void send("PATCH", { expectedVersion: design.version, seasonId, name, frontArtworkId: front, backArtworkId: back, allSeasons });
  }
  if (confirm) return <Modal title={`Remove ${design.name}?`} onClose={onClose} busy={busy}>
-  <p>“{design.name}” is removed from the season and from {offering.length ? `the ${offering.length} item${offering.length === 1 ? "" : "s"} that offer it` : "this season"}, with its placements. Its artwork stays in the gallery.</p>
+  <p>“{design.name}” is removed from {design.allSeasons ? (everywhere ? `every season and from the ${plural(everywhere, "item")} that ${everywhere === 1 ? "offers" : "offer"} it` : "every season") : offering.length ? `the season and from the ${plural(offering.length, "item")} that ${offering.length === 1 ? "offers" : "offer"} it` : "this season"}, with its placements. Its artwork stays in the gallery.</p>
   {!!locked.length && <p className="form-error">{locked.map(i => i.name).join(", ")} {locked.length === 1 ? "has" : "have"} orders for this design, so it can’t be removed.</p>}
   <ErrorMessage error={error} />
-  <div className="dialog-actions"><button type="button" className="danger" disabled={busy || !!locked.length} onClick={() => void send("DELETE", { expectedVersion: design.version })}>{busy ? "Removing…" : "Yes, remove design"}</button><button type="button" className="secondary" disabled={busy} onClick={() => setConfirm(false)}>Keep design</button></div>
+  <div className="dialog-actions"><button type="button" className="danger" disabled={busy || !!locked.length} onClick={() => void send("DELETE", { expectedVersion: design.version, seasonId })}>{busy ? "Removing…" : "Yes, remove design"}</button><button type="button" className="secondary" disabled={busy} onClick={() => setConfirm(false)}>Keep design</button></div>
  </Modal>;
  return <Modal title={`Edit ${design.name}`} onClose={onClose} busy={busy}><form onSubmit={submit}><fieldset disabled={busy}>
-  <p className="field-help season-design-reach">{offering.length ? `Changes apply to the ${offering.length} item${offering.length === 1 ? "" : "s"} that offer this design. Each item keeps its own placement.` : "No merchandise offers this design yet."}
+  <p className="field-help season-design-reach">{design.allSeasons && allSeasons ? (everywhere ? `Changes apply in every season, to the ${plural(everywhere, "item")} that ${everywhere === 1 ? "offers" : "offer"} this design. Each item keeps its own placement.` : "Changes apply in every season. No merchandise offers this design yet.") : offering.length ? `Changes apply to the ${plural(offering.length, "item")} that ${offering.length === 1 ? "offers" : "offer"} this design. Each item keeps its own placement.` : "No merchandise offers this design yet."}
    {offering.length < items.length && <> <button type="button" className="text-button link inline-link" onClick={async () => { setBusy(true); try { await onOfferAll(); } finally { setBusy(false); } }}>Offer on all {items.length} items</button></>}</p>
   <label>Design name<input required maxLength={60} value={name} onChange={e => setName(e.target.value)} /></label>
   {!front && <p className="field-help">Front artwork is needed before the season is published.</p>}
@@ -126,6 +135,9 @@ function SeasonDesignDialog({ design, items, gallery, seasonId, csrfToken, onClo
    <ArtworkPicker label="Front artwork" value={front} assetId={front === design.frontArtworkId ? design.frontAssetId : null} gallery={gallery.items} seasonId={seasonId} context={name} onChange={id => setFront(id)} onUpload={file => gallery.upload(file)} />
    <ArtworkPicker label="Back artwork" optional value={back} assetId={back === design.backArtworkId ? design.backAssetId : null} gallery={gallery.items} seasonId={seasonId} context={name} onChange={id => setBack(id)} onUpload={file => gallery.upload(file)} />
   </div>
+  <AllSeasonsOption checked={allSeasons} onChange={setAllSeasons} help="Appears in every season’s designs, including seasons you create later. Each season checks which merchandise offers it." />
+  {design.allSeasons && !allSeasons && <p className="all-seasons-warning">After saving, “{design.name}” stays in this season{keeping.length ? <>{" "}and in the {plural(keeping.length, "other season")} where merchandise offers it: <strong>{keeping.map(s => s.name).join(", ")}</strong>. Each keeps its own copy, so later edits change only that season</> : ""}. It leaves the other seasons’ design lists.</p>}
+  {!design.allSeasons && allSeasons && <p className="field-help">After saving, it appears in every season. Another season’s design with the same name and artwork becomes this one.</p>}
  </fieldset><ErrorMessage error={error} />
   <div className="dialog-actions"><button className="primary" type="submit" disabled={busy}>{busy ? "Saving…" : "Save design"}</button><button className="secondary" type="button" disabled={busy} onClick={onClose}>Cancel</button><button className="danger delete-season" type="button" disabled={busy} onClick={() => { setConfirm(true); setError(null); }}>Remove design</button></div>
  </form></Modal>;
@@ -153,23 +165,27 @@ export function SeasonDesignChecklist({ designs, checked, disabled = false, expa
   {open && <ul className="season-pick-list">{designs.map(d => { const on = checked.includes(d.id), lock = locked.find(l => l.id === d.id)?.reason ?? (on && lastId === d.id ? "Each item needs at least one design" : undefined);
    return <li key={d.id}><label className="check-card"><input type="checkbox" checked={on} disabled={disabled || (on && !!lock)} title={on ? lock : undefined} onChange={e => onToggle(d.id, e.target.checked)} />
     {art(d.frontAssetId) ? <img src={art(d.frontAssetId)!} alt="" /> : <span className="no-art" />}{art(d.backAssetId) && <img className="back" src={art(d.backAssetId)!} alt="" />}
-    <span><strong>{d.name}</strong><small>{on && lock ? lock : d.backArtworkId ? "Front and back" : "Front only"}</small></span></label></li>; })}</ul>}
+    <span><strong>{d.name}</strong><small>{on && lock ? lock : `${d.allSeasons ? "All seasons · " : ""}${d.backArtworkId ? "Front and back" : "Front only"}`}</small></span></label></li>; })}</ul>}
  </div>;
 }
 
-export type NewDesign = { name: string; frontArtworkId: string | null; backArtworkId: string | null; offerOnAll?: boolean };
+export type NewDesign = { name: string; frontArtworkId: string | null; backArtworkId: string | null; offerOnAll?: boolean; allSeasons: boolean };
+/** The "Use in all seasons" checkbox, with what it means. */
+function AllSeasonsOption({ checked, onChange, help }: { checked: boolean; onChange: (on: boolean) => void; help: string }) {
+ return <label className={`all-seasons-option${checked ? " on" : ""}`}><input type="checkbox" checked={checked} onChange={e => onChange(e.target.checked)} /><span><strong>Use in all seasons</strong><small>{help}</small></span></label>;
+}
 /**
  * A new season design, with its front and back each chosen here; neither side is
  * filled in for you. offerOnAllCount offers a checkbox to put it on every item.
  */
 export function NewDesignDialog({ gallery, seasonId, offerOnAllCount = 0, onClose, onAdd }: { gallery: ReturnType<typeof useGallery>; seasonId: string; offerOnAllCount?: number; onClose: () => void; onAdd: (design: NewDesign) => Promise<void> }) {
- const [name, setName] = useState(""), [front, setFront] = useState<string | null>(null), [back, setBack] = useState<string | null>(null), [offerOnAll, setOfferOnAll] = useState(false);
+ const [name, setName] = useState(""), [front, setFront] = useState<string | null>(null), [back, setBack] = useState<string | null>(null), [offerOnAll, setOfferOnAll] = useState(false), [allSeasons, setAllSeasons] = useState(false);
  const [busy, setBusy] = useState(false), [error, setError] = useState<SeasonError | null>(null);
  // Until a name is typed, the design takes the name of the first artwork chosen.
  const pick = (set: (id: string | null) => void) => (id: string | null) => { set(id); if (id && !name.trim()) setName(gallery.items?.find(a => a.id === id)?.name ?? ""); };
  async function submit(event: FormEvent) {
   event.preventDefault(); setBusy(true); setError(null);
-  try { await onAdd({ name: name.trim(), frontArtworkId: front, backArtworkId: back, ...(offerOnAllCount ? { offerOnAll } : {}) }); }
+  try { await onAdd({ name: name.trim(), frontArtworkId: front, backArtworkId: back, allSeasons, ...(offerOnAllCount ? { offerOnAll } : {}) }); }
   catch (e) { setError(e as SeasonError); } finally { setBusy(false); }
  }
  return <Modal title="New design" onClose={onClose} busy={busy}><form onSubmit={submit}><fieldset disabled={busy}>
@@ -181,6 +197,7 @@ export function NewDesignDialog({ gallery, seasonId, offerOnAllCount = 0, onClos
   {!front && <p className="field-help">Front artwork is needed before the season is published.</p>}
   <label>Design name<input required maxLength={60} value={name} placeholder="Named after the artwork you choose" onChange={e => setName(e.target.value)} /></label>
   {!!offerOnAllCount && <label className="checkbox-label"><input type="checkbox" checked={offerOnAll} onChange={e => setOfferOnAll(e.target.checked)} />Offer on all {offerOnAllCount} item{offerOnAllCount === 1 ? "" : "s"}</label>}
+  <AllSeasonsOption checked={allSeasons} onChange={setAllSeasons} help="Also adds it to every other season’s designs, and to seasons you create later." />
  </fieldset><ErrorMessage error={error} />
   <div className="dialog-actions"><button className="primary" type="submit" disabled={busy || !name.trim()}>{busy ? "Adding…" : "Add design"}</button><button className="secondary" type="button" disabled={busy} onClick={onClose}>Cancel</button></div>
  </form></Modal>;

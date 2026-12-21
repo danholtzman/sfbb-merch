@@ -2,7 +2,7 @@ import { z } from "zod";
 import { requireActor, authorizeMutation } from "../../server/authorization";
 import { apiResponse, jsonData, readSmallJson } from "../../server/http";
 import { centsSchema, idSchema, versionSchema } from "../../domain/schemas";
-import { createSeasonDesignService, seasonDesignInputSchema } from "./season-designs";
+import { createSeasonDesignService, updateSeasonDesignSchema } from "./season-designs";
 import { createCatalogService } from "./service";
 import { colorsSchema, sizesSchema, designInputSchema, styleDetailsSchema, parseCatalog } from "./colors";
 export function catalogCollection(request: Request, params: Promise<{ id: string }>) {
@@ -67,12 +67,15 @@ export function seasonDesignOffers(request: Request, params: Promise<{ id: strin
   return jsonData(await createSeasonDesignService().setOffers(ctx, id, changes));
  });
 }
-/** PATCH (name, frontArtworkId, backArtworkId) or DELETE one season design, by its expectedVersion. */
+/**
+ * PATCH (name, frontArtworkId, backArtworkId, allSeasons) or DELETE one season design, by its
+ * expectedVersion. seasonId names the season being viewed, needed for an all-seasons design.
+ */
 export function seasonDesignMutation(request: Request, params: Promise<{ id: string }>) {
  return apiResponse(async () => {
   const ctx = await requireActor(request, "admin"); await authorizeMutation(request, ctx); const { id } = await params, raw = await readSmallJson(request), service = createSeasonDesignService();
-  if (request.method === "DELETE") { const { expectedVersion } = parseCatalog(z.strictObject({ expectedVersion: versionSchema }), raw); return jsonData(await service.remove(ctx, id, expectedVersion)); }
-  const { expectedVersion, ...design } = parseCatalog(seasonDesignInputSchema.extend({ expectedVersion: versionSchema }), raw);
+  if (request.method === "DELETE") { const { expectedVersion, seasonId } = parseCatalog(z.strictObject({ expectedVersion: versionSchema, seasonId: idSchema.optional() }), raw); return jsonData(await service.remove(ctx, id, expectedVersion, seasonId)); }
+  const { expectedVersion, ...design } = parseCatalog(updateSeasonDesignSchema.extend({ expectedVersion: versionSchema }), raw);
   return jsonData(await service.update(ctx, id, expectedVersion, design));
  });
 }

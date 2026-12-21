@@ -10,7 +10,7 @@ import { designInclude, designView, DEFAULT_DESIGN_NAME } from "../artwork/desig
 import { backPhotoColorIds } from "../artwork/photo-sides";
 import { personalizationData, personalizationOf } from "../merch-types/personalization";
 import { typeOptionsOf } from "../merch-types/options";
-import { offerSeasonDesign, withdrawSeasonDesign } from "./season-designs";
+import { offerSeasonDesign, visibleIn, withdrawSeasonDesign } from "./season-designs";
 const include = { type: true, colors: { orderBy: { position: "asc" } }, sizes: { orderBy: { position: "asc" } }, designs: designInclude, orderLines: { select: { colorId: true, designId: true, sizeId: true } }, blankPhotos: { select: { side: true, colorId: true, assetId: true } } } as const;
 type LoadedStyle = Prisma.MerchandiseStyleGetPayload<{ include: typeof include }>;
 /** A product photo: colorId null applies to every color. */
@@ -79,7 +79,7 @@ export function createCatalogService(client: PrismaClient = db) {
     }
     let designs: DesignInput[] = [];
     // Season designs the new item offers, linked after it is created.
-    const seasonDesigns = input.seasonDesignIds?.length ? await tx.seasonDesign.findMany({ where: { id: { in: [...new Set(input.seasonDesignIds)] }, seasonId } }) : [];
+    const seasonDesigns = input.seasonDesignIds?.length ? await tx.seasonDesign.findMany({ where: { id: { in: [...new Set(input.seasonDesignIds)] }, ...visibleIn(seasonId) } }) : [];
     if (seasonDesigns.length !== new Set(input.seasonDesignIds ?? []).size) throw new AppError("INVALID_DESIGN", 422, "A season design no longer exists. Reload and try again.");
     if (seasonDesigns.length && !type.supportsArtwork) throw new AppError("INVALID_DESIGN", 422, `${type.name} merchandise doesn't support artwork.`);
     if (type.supportsArtwork) {
@@ -216,7 +216,9 @@ export function createCatalogService(client: PrismaClient = db) {
     const sd = await tx.seasonDesign.findUnique({ where: { id: seasonDesignId } }); if (!sd) throw new AppError("NOT_FOUND", 404, "Design not found.");
     const before = await tx.design.findFirst({ where: { styleId, seasonDesignId } });
     await (offered ? offerSeasonDesign : withdrawSeasonDesign)(tx, sd, styleId);
-    await publishedCheck(tx, sd.seasonId); await tx.season.update({ where: { id: sd.seasonId }, data: { version: { increment: 1 } } });
+    // The item's season: an all-seasons design has none of its own.
+    const { seasonId } = await tx.merchandiseStyle.findUniqueOrThrow({ where: { id: styleId }, select: { seasonId: true } });
+    await publishedCheck(tx, seasonId); await tx.season.update({ where: { id: seasonId }, data: { version: { increment: 1 } } });
     const style = view(await tx.merchandiseStyle.findUniqueOrThrow({ where: { id: styleId }, include }));
     return !offered && before ? { ...style, removedDesignIds: [before.id] } : style;
    }, client);

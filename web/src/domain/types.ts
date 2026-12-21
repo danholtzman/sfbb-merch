@@ -33,7 +33,11 @@ export type ArtworkView = { id: Id; name: string; assetId: Id; url: string; widt
 export type SeasonView = { id: Id; name: string; opensOn: string; closesOn: string; announcement: string; lifecycle: Lifecycle; version: number };
 export type AssetView = { id: Id; url: string; mime: "image/png" | "image/jpeg"; width: number; height: number; byteSize: number };
 /** A design set up once for a season; items offer it through their own linked design. */
-export type SeasonDesignView = { id: Id; seasonId: Id; name: string; frontArtworkId: Id | null; backArtworkId: Id | null; frontAssetId: Id | null; backAssetId: Id | null; position: number; version: number };
+/**
+ * allSeasons: the design has no season of its own and appears in every season (seasonId null).
+ * offeredIn: for an all-seasons design, each season whose items offer it, with how many items.
+ */
+export type SeasonDesignView = { id: Id; seasonId: Id | null; allSeasons: boolean; offeredIn: Array<{ seasonId: Id; name: string; items: number }>; name: string; frontArtworkId: Id | null; backArtworkId: Id | null; frontAssetId: Id | null; backAssetId: Id | null; position: number; version: number };
 /** One item that can carry artwork, and which season designs it offers. locked: the item's design has orders. */
 export type SeasonDesignItem = { id: Id; name: string; typeId: Id; typeName: string; colors: string[]; designCount: number; offers: Array<{ seasonDesignId: Id; designId: Id; locked: boolean }> };
 export type SeasonDesignsSnapshot = { designs: SeasonDesignView[]; items: SeasonDesignItem[] };
