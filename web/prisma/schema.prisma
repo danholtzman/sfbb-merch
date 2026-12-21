@@ -52,6 +52,7 @@ model Season {
   styles       MerchandiseStyle[]
   orders       Order[]
   seasonDesigns SeasonDesign[]
+  everySeasonStyles StyleSeason[]
 }
 
 model MerchType {
@@ -74,10 +75,12 @@ model MerchType {
   styles                   MerchandiseStyle[]
 }
 
+/// An item belongs to one season, or, with no season, is offered every season: StyleSeason
+/// lists the seasons that offer it, and a season without a row skips it.
 model MerchandiseStyle {
   id             String            @id @default(uuid())
-  seasonId       String
-  season         Season            @relation(fields: [seasonId], references: [id], onDelete: Cascade)
+  seasonId       String?
+  season         Season?           @relation(fields: [seasonId], references: [id], onDelete: Cascade)
   typeId         String            @default("00000000-0000-4000-8000-000000000001")
   type           MerchType         @relation(fields: [typeId], references: [id], onDelete: Restrict)
   name           String
@@ -101,9 +104,21 @@ model MerchandiseStyle {
   blankPhotos    BlankPhoto[]
   placements     Placement[]
   orderLines     OrderLine[]
+  offeredSeasons StyleSeason[]
 
   @@index([seasonId, position])
   @@index([typeId])
+}
+
+/// A season that offers an every-season item. New seasons offer every such item; removing the row skips it.
+model StyleSeason {
+  styleId  String
+  style    MerchandiseStyle @relation(fields: [styleId], references: [id], onDelete: Cascade)
+  seasonId String
+  season   Season           @relation(fields: [seasonId], references: [id], onDelete: Cascade)
+
+  @@id([styleId, seasonId])
+  @@index([seasonId])
 }
 
 model StyleColor {

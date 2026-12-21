@@ -10,14 +10,15 @@ import { idSchema } from "../../domain/schemas";
 import { isOrderingOpen, seasonStatus } from "../seasons/clock";
 import { resolvePlacement } from "../artwork/composite";
 import { backPhotoColorIds } from "../artwork/photo-sides";
+import { offeredIn, seasonItemsFirst } from "../catalog/every-season";
 import { designInclude, designView } from "../artwork/designs";
 import { confirmationEmailsEnabled } from "../../server/order-email";
 import { personalizationOf } from "../merch-types/personalization";
 import { typeOptionsOf } from "../merch-types/options";
 async function catalog(tx: DbTransaction, season: SeasonView, now: Date, preview = false): Promise<ShopData> {
- const styles = await tx.merchandiseStyle.findMany({ where: { seasonId: season.id }, orderBy: [{ position: "asc" }, { id: "asc" }], include: { type: true, colors: { orderBy: { position: "asc" } }, sizes: { orderBy: { position: "asc" } }, designs: designInclude, blankPhotos: { select: { side: true, colorId: true } } } });
+ const styles = seasonItemsFirst(await tx.merchandiseStyle.findMany({ where: offeredIn(season.id), orderBy: [{ position: "asc" }, { id: "asc" }], include: { type: true, colors: { orderBy: { position: "asc" } }, sizes: { orderBy: { position: "asc" } }, designs: designInclude, blankPhotos: { select: { side: true, colorId: true } } } }));
  const types = [...new Map(styles.map(s => [s.typeId, s.type])).values()].sort((a, b) => a.position - b.position || a.name.localeCompare(b.name)).map(t => ({ id: t.id, name: t.name }));
- return { season, types, styles: styles.map(s => ({ id: s.id, seasonId: s.seasonId, name: s.name, description: s.description, manufacturerUrl: s.manufacturerUrl, unitPriceCents: s.unitPriceCents, cut: s.cut, typeId: s.typeId, typeName: s.type.name, supportsArtwork: s.type.supportsArtwork, ...typeOptionsOf(s.type), personalization: personalizationOf(s), version: s.version, colors: s.colors.map(c => ({ id: c.id, name: c.name, hex: c.hex, position: c.position })), sizes: s.sizes.map(z => ({ id: z.id, label: z.label, position: z.position, priceCents: z.priceCents })), backPhotoColorIds: backPhotoColorIds(s.colors,s.blankPhotos), designs: s.designs.map(designView) })), open: !preview && isOrderingOpen(season, now), preview, status: seasonStatus(season, now), confirmationEmailsEnabled: confirmationEmailsEnabled() };
+ return { season, types, styles: styles.map(s => ({ id: s.id, seasonId: s.seasonId, everySeason: s.seasonId === null, name: s.name, description: s.description, manufacturerUrl: s.manufacturerUrl, unitPriceCents: s.unitPriceCents, cut: s.cut, typeId: s.typeId, typeName: s.type.name, supportsArtwork: s.type.supportsArtwork, ...typeOptionsOf(s.type), personalization: personalizationOf(s), version: s.version, colors: s.colors.map(c => ({ id: c.id, name: c.name, hex: c.hex, position: c.position })), sizes: s.sizes.map(z => ({ id: z.id, label: z.label, position: z.position, priceCents: z.priceCents })), backPhotoColorIds: backPhotoColorIds(s.colors,s.blankPhotos), designs: s.designs.map(designView) })), open: !preview && isOrderingOpen(season, now), preview, status: seasonStatus(season, now), confirmationEmailsEnabled: confirmationEmailsEnabled() };
 }
 export function createMemberData(client: PrismaClient = db) { return {
  async shop(ctx: RequestContext, previewId?: string): Promise<ShopData> {

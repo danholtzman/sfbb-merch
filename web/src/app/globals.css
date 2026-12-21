@@ -740,3 +740,22 @@ p { color: var(--muted); line-height: 1.6; }
 .all-seasons-option span { display: grid; gap: 3px; }
 .all-seasons-option small { color: var(--soft-ink); font-size: 13px; line-height: 1.4; }
 .all-seasons-warning { margin: 12px 0 0; padding: 9px 11px; border-radius: 6px; background: var(--caution-bg); color: var(--caution); font-size: 13px; line-height: 1.45; }
+/* Every-season merchandise: tags on the merchandise list and Designs grid, and Manage merchandise › Seasons. */
+.every-season-tag, .skipped-tag { display: inline-block; font-size: 12px; font-weight: 700; border-radius: 999px; padding: 3px 9px; background: var(--accent-bg); color: var(--blue-text); white-space: nowrap; }
+.skipped-tag { background: var(--warn-bg); color: var(--warn); }
+.season-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0 0; }
+.season-tags .text-button { min-height: 0; color: var(--blue-text); font-weight: 700; }
+.style-section.skipped .style-heading h3, .style-section.skipped .style-heading strong, .style-section.skipped .type-chip, .style-section.skipped .style-facts, .style-section.skipped .style-previews { opacity: .55; }
+.item-col .every-season-tag { margin-left: 8px; font-size: 11px; padding: 2px 7px; }
+.modal .every-season-option { padding: 12px; border: 1px solid var(--border); border-radius: 8px; }
+.modal .every-season-option.checked { border-color: var(--accent-line); background: var(--accent-bg); }
+.every-season-option strong { display: block; color: var(--ink); }
+.every-season-option small { display: block; margin-top: 3px; color: var(--muted); font-size: 13px; line-height: 1.45; }
+.every-season-settings .field-help { margin: 12px 0 0 !important; }
+.season-offers { list-style: none; margin: 10px 0 0; padding: 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.season-offers li { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-top: 1px solid var(--line); }
+.season-offers li:first-child { border-top: none; }
+.season-offers li.here { background: var(--paper); }
+.season-offers .checkbox-label { min-width: 180px; align-items: center; }
+.season-offers .status-badge { padding: 3px 8px; }
+.season-offer-note { margin-left: auto; color: var(--muted); font-size: 13px; }
