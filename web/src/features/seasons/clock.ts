@@ -20,3 +20,8 @@ export function seasonStatusClass(status: string): string {
 export function preferredSeason(seasons: SeasonView[], now: Date): SeasonView | undefined {
   return seasons.find(s => isOrderingOpen(s, now)) ?? seasons.reduce<SeasonView | undefined>((best, s) => !best || s.opensOn > best.opensOn || (s.opensOn === best.opensOn && s.closesOn > best.closesOn) ? s : best, undefined);
 }
+/** The season members see in the shop: the published season open for orders, else the published season that opens latest. Matches the member shop's own choice. */
+export function liveSeason<T extends SeasonView>(seasons: T[], now: Date): T | undefined {
+  const published = seasons.filter(s => s.lifecycle === "PUBLISHED").sort((a, b) => b.opensOn.localeCompare(a.opensOn) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  return published.find(s => isOrderingOpen(s, now)) ?? published[0];
+}

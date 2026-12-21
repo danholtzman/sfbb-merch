@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import sharp from "sharp";
 import { test, expect } from "@playwright/test";
 import { memberFixture, memberLogin, addShirt } from "./member-setup";
@@ -75,6 +76,25 @@ test.describe("member safeguards", { tag: "@member-ui" }, () => {
  test("preview bag supports one set while checkout stays disabled", async ({ page, request }) => {
   const fixture = await memberFixture(request); const auth = await page.request.post("/api/auth/login", { headers: { Origin: "http://127.0.0.1:3100" }, data: { username: "admin", password: (await import("../fixtures/credentials.json", { with: { type: "json" } })).default.adminPassword } }); expect(auth.status()).toBe(200);
   await page.goto(`/shop?previewSeasonId=${fixture.season.id}`); await expect(page.getByText("Preview only — checkout unavailable", { exact: true })).toBeVisible(); await addShirt(page); await page.getByRole("button", { name: /Bag 1/ }).click(); await expect(page.getByRole("button", { name: "Continue to checkout" })).toBeDisabled();
+ });
+ test("admins switch the shop between the live season and a preview of any season", async ({ page, request }) => {
+  const fixture = await memberFixture(request);
+  const draftName = `Draft ${randomUUID().slice(0, 8)}`;
+  const created = await request.post("/api/admin/seasons", { headers: fixture.headers, data: { name: draftName, opensOn: "2099-03-01", closesOn: "2099-03-31", announcement: "", copyFromSeasonId: fixture.season.id, reuseArtwork: false } }); expect(created.status()).toBe(200); const draft = (await created.json()).data;
+  // Members never see the admin bar.
+  await memberLogin(page); await expect(page.getByRole("heading", { name: fixture.season.name })).toBeVisible(); await expect(page.getByTestId("admin-shop-bar")).toHaveCount(0);
+  await page.getByRole("button", { name: "Sign out" }).click(); await page.waitForURL("**/login"); await page.getByLabel("Username", { exact: true }).fill("admin"); await page.getByLabel("Password", { exact: true }).fill((await import("../fixtures/credentials.json", { with: { type: "json" } })).default.adminPassword); await page.getByRole("button", { name: /Sign in/ }).click(); await page.waitForURL("**/admin");
+  // The sidebar card previews the selected season in one click.
+  await page.getByLabel("Switch season").selectOption({ label: draftName }); await page.getByTestId("season-context").getByRole("link", { name: "Preview shop ↗" }).click();
+  await page.waitForURL(`**/shop?previewSeasonId=${draft.id}`); const bar = page.getByTestId("admin-shop-bar");
+  await expect(page.getByRole("heading", { name: draftName })).toBeVisible(); await expect(page.getByText("Preview only — checkout unavailable", { exact: true })).toBeVisible(); await expect(bar).toContainText(`Members see ${fixture.season.name}.`);
+  // The bar switches back to the live shop without going through admin.
+  await bar.getByLabel("Show the shop for").selectOption({ label: `${fixture.season.name} · Live` }); await page.waitForURL(url => url.pathname === "/shop" && !url.search);
+  await expect(page.getByRole("heading", { name: fixture.season.name })).toBeVisible(); await expect(bar).toContainText("This is what members see."); await expect(page.getByText("Preview only — checkout unavailable", { exact: true })).toHaveCount(0);
+  await bar.getByLabel("Show the shop for").selectOption({ label: `${draftName} · Draft` }); await page.waitForURL(`**/shop?previewSeasonId=${draft.id}`); await expect(page.getByRole("heading", { name: draftName })).toBeVisible();
+  // Edit merchandise opens admin on the season being shown.
+  await bar.getByRole("link", { name: "Edit merchandise →" }).click(); await page.waitForURL("**/admin?**");
+  await expect(page.getByLabel("Switch season")).toHaveValue(draft.id); await expect(page.getByRole("tab", { name: "Merchandise" })).toHaveAttribute("aria-selected", "true");
  });
  test("fractional quantities, lookup errors, locked orders, session isolation, and lost-response retry", async ({ page, request }) => {
   const fixture = await memberFixture(request); await memberLogin(page); const card = page.getByRole("article").first(); await card.getByRole("combobox", { name: "Size" }).selectOption({ label: "L" }); await card.getByRole("spinbutton", { name: "Qty" }).fill("1.5"); await card.getByRole("button", { name: "Add +", exact: true }).click(); await expect(card.getByRole("alert")).toContainText("whole number");

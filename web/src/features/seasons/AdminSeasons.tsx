@@ -6,7 +6,7 @@ import { ArtworkGallery } from "../artwork/ArtworkGallery";
 import { NotificationSettings } from "../notifications/NotificationSettings";
 import { SeasonList, seasonDates } from "./SeasonList";
 import { SeasonDialog, ErrorMessage, type SeasonError } from "./SeasonDialog";
-import { preferredSeason, seasonStatusClass } from "./clock";
+import { liveSeason, preferredSeason, seasonStatusClass } from "./clock";
 import type { SeasonSummary } from "./service";
 import type { CreateSeasonInput, SeasonSettingsInput } from "./validation";
 function clearSeasonWork() {
@@ -15,15 +15,17 @@ function clearSeasonWork() {
   }
   window.dispatchEvent(new Event("sfbb:season-change"));
 }
-type AdminTab = "orders" | "merchandise" | "seasons" | "artwork" | "notifications";
+export type AdminTab = "orders" | "merchandise" | "seasons" | "artwork" | "notifications";
 // Orders and Merchandise belong to the selected season; the rest apply across every season.
 const SEASON_TABS = ["orders", "merchandise"] as const;
 const SITE_TABS = ["seasons", "artwork", "notifications"] as const;
 const TAB_LABELS: Record<AdminTab, string> = { orders: "Orders", merchandise: "Merchandise", seasons: "Seasons", artwork: "Artwork", notifications: "Notifications" };
-export function AdminSeasons({ initial, csrfToken, today, now }: { initial: SeasonSummary[]; csrfToken: string; today: string; now: string }) {
+/** previewHref opens the shop for a season: the live shop for the season members see, otherwise an admin preview. */
+export function previewHref(season: SeasonSummary, seasons: SeasonSummary[], now: Date) { return liveSeason(seasons, now)?.id === season.id ? "/shop" : `/shop?previewSeasonId=${season.id}`; }
+export function AdminSeasons({ initial, csrfToken, today, now, initialSeasonId, initialTab }: { initial: SeasonSummary[]; csrfToken: string; today: string; now: string; initialSeasonId?: string; initialTab?: AdminTab }) {
   const [seasons, setSeasons] = useState(initial);
-  const [selectedId, setSelectedId] = useState(preferredSeason(initial, new Date(now))?.id ?? "");
-  const [tab, setTab] = useState<AdminTab>("orders");
+  const [selectedId, setSelectedId] = useState(initial.find(s => s.id === initialSeasonId)?.id ?? preferredSeason(initial, new Date(now))?.id ?? "");
+  const [tab, setTab] = useState<AdminTab>(initialTab ?? "orders");
   const [dialog, setDialog] = useState<{ season: SeasonSummary | null } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<SeasonError | null>(null);
@@ -61,7 +63,7 @@ export function AdminSeasons({ initial, csrfToken, today, now }: { initial: Seas
       <nav className="admin-nav" aria-label="Administration">
         <div className="admin-nav-group">
           <span className="admin-nav-label" id="admin-nav-season">This season</span>
-          {selected ? <div className="season-context" data-testid="season-context"><select aria-label="Switch season" value={selectedId} onChange={e => select(e.target.value)}>{seasons.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select><div className="season-context-meta"><span className={seasonStatusClass(selected.status)}>{selected.status}</span><small>{seasonDates(selected)}</small></div></div> : <p className="season-context-empty">No seasons yet. Create one under Seasons.</p>}
+          {selected ? <div className="season-context" data-testid="season-context"><select aria-label="Switch season" value={selectedId} onChange={e => select(e.target.value)}>{seasons.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select><div className="season-context-meta"><span className={seasonStatusClass(selected.status)}>{selected.status}</span><small>{seasonDates(selected)}</small></div><a className="secondary season-context-preview" href={previewHref(selected, seasons, new Date(now))}>Preview shop ↗</a></div> : <p className="season-context-empty">No seasons yet. Create one under Seasons.</p>}
           <div role="tablist" aria-labelledby="admin-nav-season" className="admin-tabs">{SEASON_TABS.map(navButton)}</div>
         </div>
         <div className="admin-nav-group">
@@ -70,7 +72,7 @@ export function AdminSeasons({ initial, csrfToken, today, now }: { initial: Seas
         </div>
       </nav>
       <div className="admin-main">
-        {seasonTab && selected && <div className="admin-main-heading"><h2>{TAB_LABELS[tab]}</h2><p>{selected.name} · {seasonDates(selected)}</p></div>}
+        {seasonTab && selected && <div className="admin-main-heading"><h2>{TAB_LABELS[tab]}</h2><p>{selected.name} · {seasonDates(selected)}</p>{tab === "merchandise" && <a className="secondary admin-heading-preview" href={previewHref(selected, seasons, new Date(now))}>Preview shop ↗</a>}</div>}
         <ErrorMessage error={error} />
         <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
           {tab === "notifications" ? <NotificationSettings csrfToken={csrfToken} /> : tab === "artwork" ? <ArtworkGallery csrfToken={csrfToken} seasons={seasons} /> : tab === "seasons" ? <SeasonList seasons={seasons} onNew={() => setDialog({ season: null })} onManage={season => { select(season.id); setDialog({ season }); }} onPublish={s => void publish(s)} busy={busy} /> : tab === "merchandise" && selected ? <StyleList key={selected.id} seasonId={selected.id} seasons={seasons} csrfToken={csrfToken} onCatalogChanged={refresh} /> : <AdminOrders key={selected?.id ?? "empty"} season={selected!} csrfToken={csrfToken} onOrdersChanged={refresh} />}
