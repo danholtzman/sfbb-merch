@@ -27,8 +27,8 @@ export function ArtworkSwaps({ style, color, gallery, disabled = false, onSave, 
  const used = designArtworkIds(style), candidates = used.filter(id => !swaps.some(s => s.fromArtworkId === id));
  // The color's placement for every design, beside its swaps.
  const ownPlacement = style.colorPlacements.some(p => p.colorId === color.id);
- const placement = onPlaceColor && <span className="color-placement"><span className="swap-placement">Placement on {color.name}: {ownPlacement ? "its own" : "same as other colors"}</span>
-  <button type="button" className="text-button link" disabled={disabled || !used.length} title={used.length ? undefined : "Choose design artwork first"} onClick={() => onPlaceColor(color.id)} aria-label={`Placement on ${color.name}`}>Placement…</button></span>;
+ const placementText = `Placement on ${color.name}: ${ownPlacement ? "its own" : "same as other colors"}`;
+ const placementButton = onPlaceColor && <button type="button" className="text-button link" disabled={disabled || !used.length} title={used.length ? undefined : "Choose design artwork first"} onClick={() => onPlaceColor(color.id)} aria-label={`Placement on ${color.name}`}>Placement…</button>;
  const artwork = (id: string) => gallery?.find(a => a.id === id);
  const name = (id: string) => artwork(id)?.name ?? "Artwork";
  const asList = (list: Array<{ fromArtworkId: string; toArtworkId: string }>) => list.map(({ fromArtworkId, toArtworkId }) => ({ fromArtworkId, toArtworkId }));
@@ -50,10 +50,13 @@ export function ArtworkSwaps({ style, color, gallery, disabled = false, onSave, 
   {chooser}
  </div>;
 
+ // One compact line: what the color shows and where, with both actions on the right.
  if (!swaps.length) return <div className="artwork-swaps none">
-  <span className="swap-none-line"><span>Artwork on {color.name}: same as the designs</span>
-  <button type="button" className="text-button link" disabled={disabled || !candidates.length} title={candidates.length ? undefined : "Choose design artwork first"} onClick={() => setPicking(true)} aria-label={`Swap artwork on ${color.name}`}>Swap artwork…</button></span>
-  {placement}
+  <span className="swap-summary"><span>Artwork on {color.name}: same as the designs</span>{onPlaceColor && <span>{placementText}</span>}</span>
+  <span className="swap-actions">
+   <button type="button" className="text-button link" disabled={disabled || !candidates.length} title={candidates.length ? undefined : "Choose design artwork first"} onClick={() => setPicking(true)} aria-label={`Swap artwork on ${color.name}`}>Swap artwork…</button>
+   {placementButton}
+  </span>
  </div>;
 
  return <div className="artwork-swaps" role="group" aria-label={`Artwork on ${color.name}`}>
@@ -70,8 +73,10 @@ export function ArtworkSwaps({ style, color, gallery, disabled = false, onSave, 
     <button type="button" className="text-button muted" disabled={disabled} onClick={() => void remove(swap)} aria-label={`Remove swap for ${name(swap.fromArtworkId)} on ${color.name}`}>Remove</button>
    </span>
   </li>)}</ul>
-  {!!candidates.length && <button type="button" className="text-button link add-swap" disabled={disabled} onClick={() => setPicking(true)}>+ Swap another artwork</button>}
-  {placement}
+  <div className="swap-footer">
+   {!!candidates.length ? <button type="button" className="text-button link add-swap" disabled={disabled} onClick={() => setPicking(true)}>+ Swap another artwork</button> : <span />}
+   {onPlaceColor && <span className="swap-actions"><span className="swap-placement">{placementText}</span>{placementButton}</span>}
+  </div>
   {chooser}
  </div>;
 }
