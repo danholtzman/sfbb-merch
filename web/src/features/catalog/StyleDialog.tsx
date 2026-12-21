@@ -9,6 +9,7 @@ import { catalogRequest } from "./api";
 import { useGallery } from "../artwork/gallery-client";
 import { uploadImage } from "../artwork/UploadField";
 import { DesignRows, type DesignDraft } from "./DesignRows";
+import { ArtworkSwaps, type SwapInput } from "./ArtworkSwaps";
 import { PhotoSlot } from "./PhotoSlot";
 import { SizeRows, nextSizeName, type SizeDraft } from "./SizeRows";
 import { lowerLabel } from "../merch-types/options";
@@ -137,6 +138,9 @@ export function StyleDialog({ types, style, csrfToken, onClose, onUpdated, onDel
  function offerSeasonDesign(seasonDesignId: string, offered: boolean) {
   return save(current => request(`/api/admin/styles/${current.id}/season-designs`, "POST", { seasonDesignId, offered }));
  }
+ function saveSwaps(colorId: string, swaps: SwapInput[]) {
+  return save(current => request(`/api/admin/styles/${current.id}/artwork-swaps`, "PUT", { expectedVersion: current.version, colorId, swaps }));
+ }
  async function removeColor(row: ColorDraft) { await saveColors(colors => colors.filter(c => c.id !== row.id)); setRemovingColor(null); }
  /** Finishes pending saves before closing, so nothing typed is lost. */
  async function close() { setBusy(true); await queue.current; setBusy(false); onClose(); }
@@ -184,7 +188,8 @@ export function StyleDialog({ types, style, csrfToken, onClose, onUpdated, onDel
        onEdit={(row, patch) => setColorEdits(edits => ({ ...edits, [row.key]: { name: patch.name ?? row.name, hex: patch.hex ?? row.hex } }))}
        onCommit={commitColor} onRemove={row => setRemovingColor(row)}
        onAdd={() => void saveColors(colors => [...colors, { name: nextColorName(colors), hex: "#1349DF" }])}
-       photos={photoSlots} />}
+       photos={photoSlots}
+       extra={style.supportsArtwork && style.colors.length > 1 ? row => row.id && <ArtworkSwaps style={style} color={{ id: row.id, name: style.colors.find(c => c.id === row.id)?.name ?? row.name, hex: row.hex }} gallery={gallery.items} disabled={busy} onSave={saveSwaps} onUpload={file => gallery.upload(file)} /> : undefined} />}
    </section>
     : <section className="form-section"><h3>Product photos</h3>
     <p className="field-help">A front photo is needed before the season is published{needsBack(style) ? "; a back photo is needed because a design has back artwork" : "; a back photo is optional"}.</p>

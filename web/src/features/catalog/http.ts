@@ -14,7 +14,7 @@ export function catalogCollection(request: Request, params: Promise<{ id: string
   return jsonData(await service.createStyle(ctx, id, await readSmallJson(request, 32768)));
  });
 }
-export function catalogMutation(request: Request, params: Promise<{ id: string }>, operation: "details" | "price" | "colors" | "sizes" | "delete") {
+export function catalogMutation(request: Request, params: Promise<{ id: string }>, operation: "details" | "price" | "colors" | "sizes" | "swaps" | "delete") {
  return apiResponse(async () => {
   const ctx = await requireActor(request, "admin"); await authorizeMutation(request, ctx);
   const { id } = await params, raw = await readSmallJson(request, 32768), service = createCatalogService();
@@ -23,6 +23,7 @@ export function catalogMutation(request: Request, params: Promise<{ id: string }
   if (operation === "price") { const input = parseCatalog(base.extend({ unitPriceCents: centsSchema }), raw); return jsonData(await service.updateStylePrice(ctx, id, input.expectedVersion, input.unitPriceCents)); }
   if (operation === "sizes") { const input = parseCatalog(base.extend({ sizes: sizesSchema }), raw); return jsonData(await service.saveStyleSizes(ctx, id, input.expectedVersion, input.sizes)); }
   if (operation === "colors") { const input = parseCatalog(base.extend({ colors: colorsSchema }), raw); return jsonData(await service.saveStyleColors(ctx, id, input.expectedVersion, input.colors)); }
+  if (operation === "swaps") { const { expectedVersion, ...swaps } = parseCatalog(base.extend({ colorId: z.unknown(), swaps: z.unknown() }), raw); return jsonData(await service.saveArtworkSwaps(ctx, id, expectedVersion, swaps)); }
   const { expectedVersion } = parseCatalog(base, raw); await service.deleteStyle(ctx, id, expectedVersion); return jsonData({ deletedStyleId: id });
  });
 }

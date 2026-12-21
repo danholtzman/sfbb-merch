@@ -20,6 +20,12 @@ A design can be marked **Use in all seasons** in New design or Edit design. An a
 
 Publishing a season requires front artwork on every design. As before, artwork can change after publication; a design whose front artwork is removed can't be ordered until it has front artwork again. Copying a season copies every item's designs by name; their gallery artwork and placements carry over only with **Also copy each design’s artwork and placements**.
 
+### Artwork swaps by color
+
+Some colors need other artwork, such as a dark logo on white merchandise. In Manage merchandise, each color of an item with artwork and more than one color has an **Artwork on <color>** line at the bottom of its row. **Swap artwork…** lists the artwork the item's designs use; picking one opens the artwork chooser for what to show instead on that color. Each swap shows the original artwork, an arrow and its replacement on the color's own swatch, with **Change…** and **Remove**; **+ Swap another artwork** adds more. Every change saves at once.
+
+A swap (`ArtworkSwap`: item, color, from artwork, to artwork) applies to every design of the item, front and back: wherever a design would show the from artwork on that color, the shop card, its Front design and Back design views, zoom, order previews and the placement editor show the to artwork instead, at the same placement. Other colors are unchanged. Each artwork is swapped at most once per color. Removing the color, or deleting either artwork from the gallery, removes the swap. Copying a season with **Also copy each design’s artwork and placements** copies swaps too. Exports are unchanged: they list the design and color, so give the manufacturer both versions of the artwork.
+
 ### Product photos
 
 Every color has its own unprinted product photos (PNG or JPEG), shown in that color's row under **Colors and product photos** in Add merchandise and Manage merchandise: a Front slot and a Back slot, each with **Upload photo** when empty and **Replace** / **Remove** when filled. In Manage merchandise they save immediately. There are no placeholder or sample shapes: a preview without a photo shows a plain “No product photo” panel. Publishing a season requires a front photo for every color, and a back photo for every color when any design of the item has back artwork (otherwise the back view could never show). A published season's front photos can be replaced but not removed. The service still accepts one shared photo per side (no color) as a fallback that covers every color; the UI always uploads per color.
@@ -44,6 +50,7 @@ The assets directory must resolve directly under the configured data directory; 
 | `/api/admin/artwork/:id` | DELETE | Removes it from the gallery and from designs using it |
 | `/api/admin/styles/:id/blank-photos/:side` | POST | Multipart file, expectedVersion, colorId |
 | `/api/admin/styles/:id/blank-photos/:side` | DELETE | JSON expectedVersion, colorId (null for the shared photo) |
+| `/api/admin/styles/:id/artwork-swaps` | PUT | JSON expectedVersion (item), colorId, swaps `[{ fromArtworkId, toArtworkId }]`; replaces that color's swaps |
 | `/api/admin/styles/:id/placements` | GET | designId, colorId, side query; admin-only spec and scoped placement versions |
 | `/api/admin/styles/:id/placements` | PATCH | JSON designId, colorId (nullable), side, values, optional expectedVersion |
 | `/api/assets/:id` | GET | Authenticated canonical image bytes |

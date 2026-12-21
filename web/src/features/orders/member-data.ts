@@ -11,13 +11,15 @@ import { isOrderingOpen, seasonStatus } from "../seasons/clock";
 import { resolvePlacement } from "../artwork/composite";
 import { backPhotoColorIds } from "../artwork/photo-sides";
 import { designInclude, designView } from "../artwork/designs";
+import { swapInclude, swapView } from "../artwork/swaps";
+import { shownAsset } from "../artwork/service";
 import { confirmationEmailsEnabled } from "../../server/order-email";
 import { personalizationOf } from "../merch-types/personalization";
 import { typeOptionsOf } from "../merch-types/options";
 async function catalog(tx: DbTransaction, season: SeasonView, now: Date, preview = false): Promise<ShopData> {
- const styles = await tx.merchandiseStyle.findMany({ where: { seasonId: season.id }, orderBy: [{ position: "asc" }, { id: "asc" }], include: { type: true, colors: { orderBy: { position: "asc" } }, sizes: { orderBy: { position: "asc" } }, designs: designInclude, blankPhotos: { select: { side: true, colorId: true } } } });
+ const styles = await tx.merchandiseStyle.findMany({ where: { seasonId: season.id }, orderBy: [{ position: "asc" }, { id: "asc" }], include: { type: true, colors: { orderBy: { position: "asc" } }, sizes: { orderBy: { position: "asc" } }, designs: designInclude, blankPhotos: { select: { side: true, colorId: true } }, artworkSwaps: swapInclude } });
  const types = [...new Map(styles.map(s => [s.typeId, s.type])).values()].sort((a, b) => a.position - b.position || a.name.localeCompare(b.name)).map(t => ({ id: t.id, name: t.name }));
- return { season, types, styles: styles.map(s => ({ id: s.id, seasonId: s.seasonId, name: s.name, description: s.description, manufacturerUrl: s.manufacturerUrl, unitPriceCents: s.unitPriceCents, cut: s.cut, typeId: s.typeId, typeName: s.type.name, supportsArtwork: s.type.supportsArtwork, ...typeOptionsOf(s.type), personalization: personalizationOf(s), version: s.version, colors: s.colors.map(c => ({ id: c.id, name: c.name, hex: c.hex, position: c.position })), sizes: s.sizes.map(z => ({ id: z.id, label: z.label, position: z.position, priceCents: z.priceCents })), backPhotoColorIds: backPhotoColorIds(s.colors,s.blankPhotos), designs: s.designs.map(designView) })), open: !preview && isOrderingOpen(season, now), preview, status: seasonStatus(season, now), confirmationEmailsEnabled: confirmationEmailsEnabled() };
+ return { season, types, styles: styles.map(s => ({ id: s.id, seasonId: s.seasonId, name: s.name, description: s.description, manufacturerUrl: s.manufacturerUrl, unitPriceCents: s.unitPriceCents, cut: s.cut, typeId: s.typeId, typeName: s.type.name, supportsArtwork: s.type.supportsArtwork, ...typeOptionsOf(s.type), personalization: personalizationOf(s), version: s.version, colors: s.colors.map(c => ({ id: c.id, name: c.name, hex: c.hex, position: c.position })), sizes: s.sizes.map(z => ({ id: z.id, label: z.label, position: z.position, priceCents: z.priceCents })), backPhotoColorIds: backPhotoColorIds(s.colors,s.blankPhotos), artworkSwaps: s.artworkSwaps.map(swapView), designs: s.designs.map(designView) })), open: !preview && isOrderingOpen(season, now), preview, status: seasonStatus(season, now), confirmationEmailsEnabled: confirmationEmailsEnabled() };
 }
 export function createMemberData(client: PrismaClient = db) { return {
  async shop(ctx: RequestContext, previewId?: string): Promise<ShopData> {
@@ -44,7 +46,7 @@ export function createMemberData(client: PrismaClient = db) { return {
      const photos = await tx.blankPhoto.findMany({ where });
      const placements = design ? await tx.placement.findMany({ where: { ...where, designId: design.id } }) : [];
      const blank = photos.find(p => p.colorId === line.colorId) ?? photos.find(p => p.colorId === null);
-     const asset = design && (side === "front" ? design.frontArtwork : design.backArtwork)?.assetId;
+     const asset = design && await shownAsset(tx, line.colorId, side === "front" ? design.frontArtwork : design.backArtwork);
      pair[side] = { blankUrl: blank ? `/api/assets/${blank.assetId}` : null, artworkUrl: asset ? `/api/assets/${asset}` : null, cut: style.cut, color: line.colorHex, side, placement: resolvePlacement(placements.find(p => p.colorId === null) ?? null, placements.find(p => p.colorId === line.colorId) ?? null) };
     }
     previews[line.id] = pair;

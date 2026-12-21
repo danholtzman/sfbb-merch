@@ -23,7 +23,9 @@ export type MerchTypeView = { id: Id; name: string; supportsArtwork: boolean; ha
 export type ColorView = { id: Id; name: string; hex: string; position: number };
 /** priceCents is the size's own price, or null when it uses the item's default price. */
 export type SizeView = { id: Id; label: string; position: number; priceCents?: number | null };
-export type StyleView = { id: Id; seasonId: Id; name: string; description: string; manufacturerUrl: string; unitPriceCents: number; cut: Cut; typeId: Id; typeName: string; supportsArtwork: boolean; hasSizes: boolean; sizeLabel: string; hasColors: boolean; personalization: PersonalizationView | null; version: number; colors: ColorView[]; sizes: SizeView[]; designs: DesignView[]; backPhotoColorIds?: Id[] };
+export type StyleView = { id: Id; seasonId: Id; name: string; description: string; manufacturerUrl: string; unitPriceCents: number; cut: Cut; typeId: Id; typeName: string; supportsArtwork: boolean; hasSizes: boolean; sizeLabel: string; hasColors: boolean; personalization: PersonalizationView | null; version: number; colors: ColorView[]; sizes: SizeView[]; designs: DesignView[]; backPhotoColorIds?: Id[]; artworkSwaps?: ArtworkSwapView[] };
+/** On one color of an item, every design shows toArtworkId wherever it would show fromArtworkId. */
+export type ArtworkSwapView = { id: Id; colorId: Id; fromArtworkId: Id; toArtworkId: Id; toAssetId: Id };
 /** A design members can choose for one item. Front and back artwork come from the gallery. */
 export type DesignView = { id: Id; styleId: Id; seasonDesignId?: Id | null; name: string; frontArtworkId: Id | null; backArtworkId: Id | null; frontAssetId: Id | null; backAssetId: Id | null; position: number; version: number };
 /** Where a gallery artwork is used: one side of one design. */

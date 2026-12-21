@@ -11,6 +11,7 @@ import { ImageZoomDialog } from "./ImageZoom";
 import { prefetchComposite } from "../artwork/ShirtComposite";
 import { loadImage, sizedUrl } from "../artwork/image-loading";
 import { seasonStatusClass } from "../seasons/clock";
+import { designOnColor } from "../artwork/swaps";
 import { ProductPreview, ViewToggle, availableViews, viewLabel, type ProductView } from "./ProductPreview";
 export function displayDate(date: string) { return new Intl.DateTimeFormat("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" }).format(new Date(`${date}T00:00:00Z`)); }
 export function Shop({ initial }: { initial: ShopData }) {
@@ -50,7 +51,7 @@ function Product({ style, data, hidden = false }: { style: StyleView; data: Shop
  const views = availableViews(style, color, design), view = views.includes(chosenView) ? chosenView : "front", revision = data.season?.version ?? 0;
  // Start loading a color or design as soon as the member points at it, so it is usually ready by the click.
  function prefetch(nextColorId: string, nextDesignId: string | null) {
-  if (view === "front-design" || view === "back-design") { const next = style.designs.find(d => d.id === nextDesignId), asset = view === "front-design" ? next?.frontAssetId : next?.backAssetId; if (asset) void loadImage(sizedUrl(`/api/assets/${asset}`, "preview")); return; }
+  if (view === "front-design" || view === "back-design") { const next = designOnColor(style.artworkSwaps, style.designs.find(d => d.id === nextDesignId), nextColorId), asset = view === "front-design" ? next?.frontAssetId : next?.backAssetId; if (asset) void loadImage(sizedUrl(`/api/assets/${asset}`, "preview")); return; }
   prefetchComposite(style.id, nextDesignId, nextColorId, view === "back" ? "back" : "front", revision);
  }
  function prefetchDesigns() { if (color) for (const d of style.designs) if (d.id !== design?.id) prefetch(color.id, d.id); }
