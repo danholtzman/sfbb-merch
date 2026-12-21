@@ -30,9 +30,10 @@ async function compose(tx: DbTransaction, styleId: string, designId: string | nu
  if(designId!==null && !design)throw new AppError("INVALID_DESIGN",422,"The design is not available for this merchandise.");
  const photos=await tx.blankPhoto.findMany({where:{styleId,side,scopeKey:{in:["all",colorId]}}}), placements=designId===null ? [] : await tx.placement.findMany({where:{styleId,designId,side,scopeKey:{in:["all",colorId]}}});
  const artwork=!design ? null : side==="front" ? design.frontArtwork : design.backArtwork, swap=await swapOnColor(tx,colorId,artwork,side), swapPlacement=swap?.placements[0] ?? null;
+ const colorWide=await tx.colorPlacement.findUnique({where:{colorId_side:{colorId,side}}});
  const blank=photos.find(p=>p.colorId===colorId) ?? photos.find(p=>p.colorId===null), shared=placements.find(p=>p.colorId===null), override=placements.find(p=>p.colorId===colorId), artworkId=swap?.toArtwork.assetId ?? artwork?.assetId ?? null;
  const stored=(p:{version:number;x:number;y:number;width:number;rotation:number} | null | undefined)=>p ? {version:p.version,values:valuesOf(p)} : null;
- return {spec:{blankUrl:blank ? assetUrl(blank.assetId) : null,artworkUrl:artworkId ? assetUrl(artworkId) : null,cut:style.cut,color:color.hex,side,placement:resolvePlacement(shared ? valuesOf(shared) : null,override ? valuesOf(override) : null,swapPlacement && valuesOf(swapPlacement))},shared:stored(shared),override:stored(override),swap:swap ? {id:swap.id,fromName:swap.fromArtwork.name,toName:swap.toArtwork.name,placement:stored(swapPlacement)} : null};
+ return {spec:{blankUrl:blank ? assetUrl(blank.assetId) : null,artworkUrl:artworkId ? assetUrl(artworkId) : null,cut:style.cut,color:color.hex,side,placement:resolvePlacement(shared ? valuesOf(shared) : null,override ? valuesOf(override) : null,swapPlacement && valuesOf(swapPlacement),colorWide && valuesOf(colorWide))},shared:stored(shared),override:stored(override),colorWide:stored(colorWide),swap:swap ? {id:swap.id,fromName:swap.fromArtwork.name,toName:swap.toArtwork.name,placement:stored(swapPlacement)} : null};
 }
 const styleSeasons = { include: { style: { include: { season: true, offeredSeasons: { include: { season: true } } } } } } as const;
 const artworkInclude = { asset: true, frontDesigns: styleSeasons, backDesigns: styleSeasons } as const;
@@ -125,6 +126,19 @@ export function createArtworkService(client: PrismaClient = db) { return {
     assertVersionWrite((expectedVersion === null ? saved === null : saved?.version === expectedVersion) ? 1 : 0);
    }
    await tx.swapPlacement.upsert({ where: { swapId_side: { swapId, side } }, create: { swapId, side, ...input }, update: { ...input, version: { increment: 1 } } });
+  }, client);
+ },
+ /** Saves where artwork sits on one side of one color, on every design of the item. */
+ async saveColorPlacement(ctx: RequestContext, styleId: string, colorId: string, side: Side, values: PlacementValues, expectedVersion?: number | null): Promise<void> {
+  admin(ctx); parseCatalog(sideSchema, side); const input = parseCatalog(placementSchema, values);
+  return withTransaction(async tx => {
+   await styleColor(tx, styleId, colorId);
+   if (expectedVersion !== undefined) {
+    if (expectedVersion !== null) parseCatalog(versionSchema, expectedVersion);
+    const saved = await tx.colorPlacement.findUnique({ where: { colorId_side: { colorId, side } } });
+    assertVersionWrite((expectedVersion === null ? saved === null : saved?.version === expectedVersion) ? 1 : 0);
+   }
+   await tx.colorPlacement.upsert({ where: { colorId_side: { colorId, side } }, create: { colorId, side, ...input }, update: { ...input, version: { increment: 1 } } });
   }, client);
  },
  async getCompositeSpec(styleId: string, designId: string | null, colorId: string, side: Side): Promise<CompositeSpec> {

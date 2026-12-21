@@ -59,7 +59,7 @@ export function createSeasonService(client: PrismaClient = db) {
       admin(ctx); const input = parse(createSchema, raw); validateDates(input);
       if (input.reuseArtwork && !input.copyFromSeasonId) throw new AppError("INVALID_INPUT", 422, "Choose a season to copy first.");
       return withTransaction(async tx => {
-        const source = input.copyFromSeasonId ? await tx.season.findUnique({ where: { id: input.copyFromSeasonId }, include: { seasonDesigns: true, styles: { orderBy: { position: "asc" }, include: { type: true, colors: true, sizes: true, blankPhotos: true, designs: { orderBy: { position: "asc" } }, placements: true, artworkSwaps: { include: { placements: true } } } } } }) : null;
+        const source = input.copyFromSeasonId ? await tx.season.findUnique({ where: { id: input.copyFromSeasonId }, include: { seasonDesigns: true, styles: { orderBy: { position: "asc" }, include: { type: true, colors: { include: { colorPlacements: true } }, sizes: true, blankPhotos: true, designs: { orderBy: { position: "asc" } }, placements: true, artworkSwaps: { include: { placements: true } } } } } }) : null;
         if (input.copyFromSeasonId && !source) throw new AppError("NOT_FOUND", 404, "The source season no longer exists.");
         const { name, opensOn, closesOn, announcement } = input;
         // Every-season merchandise is offered in each new season; it can be skipped there later.
@@ -95,6 +95,11 @@ export function createSeasonService(client: PrismaClient = db) {
             const designId = designs.get(placement.designId), colorId = placement.colorId ? colors.get(placement.colorId) : null;
             if (!designId || (placement.colorId && !colorId)) throw new AppError("INVALID_CATALOG", 422, "The source has an invalid placement reference.");
             await tx.placement.create({ data: { styleId: copy.id, designId, colorId, scopeKey: colorId ?? "all", side: placement.side, x: placement.x, y: placement.y, width: placement.width, rotation: placement.rotation } });
+          }
+          for (const color of style.colors) for (const p of color.colorPlacements) {
+            const colorId = colors.get(color.id);
+            if (!colorId) throw new AppError("INVALID_CATALOG", 422, "The source has a placement with an invalid color.");
+            await tx.colorPlacement.create({ data: { colorId, side: p.side, x: p.x, y: p.y, width: p.width, rotation: p.rotation } });
           }
           // Artwork swaps follow the artwork: each color keeps showing the same swapped artwork.
           for (const swap of style.artworkSwaps) {

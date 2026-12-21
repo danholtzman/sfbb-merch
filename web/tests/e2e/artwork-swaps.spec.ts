@@ -33,6 +33,19 @@ test.describe("artwork swaps", { tag: "@artwork-swaps" }, () => {
   await page.getByRole("button", { name: /Manage merchandise/ }).first().click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByText("Artwork on Navy: same as the designs")).toBeVisible();
+  // Any color can have its own placement for every design, without a swap.
+  await expect(dialog.getByText("Placement on Navy: same as other colors")).toBeVisible();
+  await dialog.getByRole("button", { name: "Placement on Navy" }).click();
+  const navyEditor = page.getByRole("dialog", { name: /Artwork preview/ });
+  await expect(navyEditor.getByRole("combobox", { name: "Placement scope" })).toHaveValue("colorWide");
+  await expect(navyEditor.getByRole("combobox", { name: "Placement scope" }).locator("option:checked")).toHaveText("Navy, every design");
+  await navyEditor.getByLabel("Vertical (%)").fill("40"); await navyEditor.getByLabel("Width (%)").fill("30");
+  await shot(page, info.outputPath("0-color-placement-editor.png"));
+  await navyEditor.getByRole("button", { name: "Save placement" }).click();
+  await expect(navyEditor).toBeHidden();
+  await expect(dialog.getByText("Placement on Navy: its own")).toBeVisible();
+  await dialog.getByText("Placement on Navy: its own").scrollIntoViewIfNeeded();
+  await shot(page, info.outputPath("0-color-placement-row.png"));
   await dialog.getByRole("button", { name: "Swap artwork on White" }).click();
   await dialog.getByRole("group", { name: "Swap artwork on White" }).getByRole("button", { name: lightName }).click();
   const chooser = page.getByRole("dialog", { name: "Artwork to use on White" });
@@ -63,7 +76,7 @@ test.describe("artwork swaps", { tag: "@artwork-swaps" }, () => {
   await expect(swaps.getByText("Own placement")).toBeVisible();
   await shot(page, info.outputPath("3-manage-own-placement.png"));
   expect((await spec(white.id)).placement).toMatchObject({ y: 32, width: 18 });
-  expect((await spec(navy.id)).placement).toMatchObject({ y: 47.7, width: 25 });
+  expect((await spec(navy.id)).placement).toMatchObject({ y: 40, width: 30 });
 
   // Members see the dark logo when they pick White.
   await dialog.getByRole("button", { name: "Done" }).click();

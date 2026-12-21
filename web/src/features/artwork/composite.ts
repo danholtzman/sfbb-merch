@@ -5,16 +5,16 @@ const number = (n: number) => Number(n.toFixed(6));
 export function placementTransform(values: PlacementValues): string {
  return `translate(${number(values.x * 3.2)} ${number(values.y * 3.1)}) rotate(${values.rotation}) scale(${number(values.width * 3.2 / 80)}) translate(-160 -148)`;
 }
-/** A design's own placement for the color wins, then the color's artwork swap placement, then the shared placement. */
-export function resolvePlacement(shared: PlacementValues | null, override: PlacementValues | null, swap: PlacementValues | null = null): PlacementValues {
- const value = override ?? swap ?? shared ?? DEFAULT_PLACEMENT;
+/** A design's own placement for the color wins, then the color's artwork swap placement, then the color's placement for every design, then the shared placement. */
+export function resolvePlacement(shared: PlacementValues | null, override: PlacementValues | null, swap: PlacementValues | null = null, color: PlacementValues | null = null): PlacementValues {
+ const value = override ?? swap ?? color ?? shared ?? DEFAULT_PLACEMENT;
  return { x: value.x, y: value.y, width: value.width, rotation: value.rotation };
 }
 export type CanvasPoint = { x: number; y: number };
 export type StoredPlacement = { values: PlacementValues; version: number };
 /** swap: set when the color swaps this side's artwork, with the swap's own placement if it has one. */
 export type SwapPlacementData = { id: string; fromName: string; toName: string; placement: StoredPlacement | null };
-export type PlacementEditorData = { spec: CompositeSpec; shared: StoredPlacement | null; override: StoredPlacement | null; swap?: SwapPlacementData | null };
+export type PlacementEditorData = { spec: CompositeSpec; shared: StoredPlacement | null; override: StoredPlacement | null; swap?: SwapPlacementData | null; colorWide?: StoredPlacement | null };
 export function canvasPoint(rect: { left: number; top: number; width: number; height: number }, x: number, y: number): CanvasPoint {
  const scale = Math.min(rect.width/320,rect.height/310); if (!Number.isFinite(scale) || scale<=0) throw new Error("Canvas is unavailable.");
  return { x:number((x-rect.left-(rect.width-320*scale)/2)/scale), y:number((y-rect.top-(rect.height-310*scale)/2)/scale) };

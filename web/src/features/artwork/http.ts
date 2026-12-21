@@ -99,9 +99,11 @@ export function compositeRead(request: Request) {
 }
 export function placementSave(request: Request, params: Promise<{ id: string }>) {
  return apiResponse(async () => { const ctx = await requireActor(request, "admin"); await authorizeMutation(request, ctx); const { id } = await params;
- const input = parseCatalog(z.strictObject({ designId: idSchema, colorId: idSchema.nullable(), side: sideSchema, values: placementSchema, expectedVersion: versionSchema.nullable().optional(), allDesigns: z.boolean().optional(), swapId: idSchema.optional() }), await readSmallJson(request));
+ const input = parseCatalog(z.strictObject({ designId: idSchema, colorId: idSchema.nullable(), side: sideSchema, values: placementSchema, expectedVersion: versionSchema.nullable().optional(), allDesigns: z.boolean().optional(), swapId: idSchema.optional(), colorWide: z.boolean().optional() }), await readSmallJson(request));
  // With swapId, the placement belongs to the color's artwork swap and applies to every design showing it.
  if (input.swapId) await createArtworkService().saveSwapPlacement(ctx, id, input.swapId, input.side, input.values, input.expectedVersion);
+ // With colorWide, the placement belongs to the color and applies to every design on it.
+ else if (input.colorWide) { if (!input.colorId) throw new AppError("INVALID_INPUT", 422, "Choose a color."); await createArtworkService().saveColorPlacement(ctx, id, input.colorId, input.side, input.values, input.expectedVersion); }
  else await createArtworkService().savePlacement(ctx, id, input.designId, input.side, input.colorId, input.values, input.expectedVersion, input.allDesigns ?? false);
  return jsonData({ saved: true }); });
 }
