@@ -64,6 +64,8 @@ export function createSeasonService(client: PrismaClient = db) {
         const season = await tx.season.create({ data: { name, opensOn, closesOn, announcement } });
         // Season designs carry over like item designs: names always, artwork only when chosen.
         const seasonDesigns = new Map<string, string>();
+        // All-seasons designs aren't copied: the new season's items keep offering them, with their artwork.
+        const allSeasons = new Map((await tx.seasonDesign.findMany({ where: { seasonId: null } })).map(sd => [sd.id, sd]));
         for (const sd of source?.seasonDesigns ?? []) seasonDesigns.set(sd.id, (await tx.seasonDesign.create({ data: { seasonId: season.id, name: sd.name, normalizedName: sd.normalizedName, position: sd.position, ...(input.reuseArtwork ? { frontArtworkId: sd.frontArtworkId, backArtworkId: sd.backArtworkId } : {}) } })).id);
         for (const style of source?.styles ?? []) {
           const copy = await tx.merchandiseStyle.create({ data: { seasonId: season.id, name: style.name, description: style.description, manufacturerUrl: style.manufacturerUrl, productCode: style.productCode, unitPriceCents: style.unitPriceCents, cut: style.cut, typeId: style.typeId, personalizable: style.personalizable, personalizationLabel: style.personalizationLabel, personalizationMaxLength: style.personalizationMaxLength, personalizationRequired: style.personalizationRequired, position: style.position } });
@@ -81,7 +83,8 @@ export function createSeasonService(client: PrismaClient = db) {
           // Designs keep their names. Their gallery artwork and placements carry over only when chosen.
           const designs = new Map<string, string>();
           for (const design of style.designs) {
-            const copied = await tx.design.create({ data: { styleId: copy.id, name: design.name, normalizedName: design.normalizedName, position: design.position, seasonDesignId: design.seasonDesignId ? seasonDesigns.get(design.seasonDesignId) ?? null : null, ...(input.reuseArtwork ? { frontArtworkId: design.frontArtworkId, backArtworkId: design.backArtworkId } : {}) } });
+            const shared = design.seasonDesignId ? allSeasons.get(design.seasonDesignId) : undefined;
+            const copied = await tx.design.create({ data: { styleId: copy.id, name: design.name, normalizedName: design.normalizedName, position: design.position, seasonDesignId: shared ? shared.id : design.seasonDesignId ? seasonDesigns.get(design.seasonDesignId) ?? null : null, ...(shared ? { frontArtworkId: shared.frontArtworkId, backArtworkId: shared.backArtworkId } : input.reuseArtwork ? { frontArtworkId: design.frontArtworkId, backArtworkId: design.backArtworkId } : {}) } });
             designs.set(design.id, copied.id);
           }
           if (!input.reuseArtwork) continue;

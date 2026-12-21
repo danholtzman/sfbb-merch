@@ -109,3 +109,75 @@ it("adds one design with the front and back chosen for it, offered on no item un
   await expect(designs.create(ctx, c.season.id, { name: " logo ONLY ", frontArtworkId: fog.id, backArtworkId: null })).rejects.toMatchObject({ status: 422 });
   await expect(designs.create(ctx, c.season.id, { name: "Missing", frontArtworkId: randomUUID(), backArtworkId: null })).rejects.toMatchObject({ code: "INVALID_ARTWORK" });
 });
+
+it("shows an all-seasons design in every season, and edits it everywhere", async () => {
+  const c = await seedCatalog(database.client), seasons = createSeasonService(database.client);
+  const logo = await galleryArtwork(database.client, "Band logo"), crest = await galleryArtwork(database.client, "Crest");
+  let snapshot = await designs.create(ctx, c.season.id, { name: "Band logo", frontArtworkId: logo.id, backArtworkId: null, offerOnAll: true, allSeasons: true });
+  const all = snapshot.designs.find(d => d.name === "Band logo")!;
+  expect(all).toMatchObject({ allSeasons: true, seasonId: null });
+  expect(all.offeredIn).toEqual([{ seasonId: c.season.id, name: "Test season", items: 1 }]);
+  // A new season, even an empty one, lists it first, and its new items can offer it.
+  const next = await seasons.createSeason(ctx, { name: "Next", opensOn: "2027-01-01", closesOn: "2027-01-31", announcement: "" });
+  await designs.create(ctx, next.id, { name: "Parade", frontArtworkId: crest.id, backArtworkId: null });
+  const style = await catalog.createStyle(ctx, next.id, { ...newTee("Hoodie"), seasonDesignIds: [all.id] });
+  expect(style.designs.map(d => [d.name, d.seasonDesignId])).toEqual([["Band logo", all.id]]);
+  snapshot = await designs.list(ctx, next.id);
+  expect(snapshot.designs.map(d => [d.name, d.allSeasons])).toEqual([["Band logo", true], ["Parade", false]]);
+  // Its name is taken in every season.
+  await expect(designs.create(ctx, next.id, { name: "band logo", frontArtworkId: crest.id, backArtworkId: null })).rejects.toMatchObject({ status: 422 });
+  // An edit from either season reaches items in both.
+  snapshot = await designs.update(ctx, all.id, all.version, { name: "Logo", frontArtworkId: crest.id, backArtworkId: logo.id, seasonId: next.id });
+  expect(snapshot.designs[0]).toMatchObject({ name: "Logo", allSeasons: true });
+  const linked = await database.client.design.findMany({ where: { seasonDesignId: all.id } });
+  expect(linked).toHaveLength(2);
+  for (const d of linked) expect([d.name, d.frontArtworkId, d.backArtworkId]).toEqual(["Logo", crest.id, logo.id]);
+  // Copying a season keeps offering it rather than copying it.
+  const copy = await seasons.createSeason(ctx, { name: "Copy", opensOn: "2027-03-01", closesOn: "2027-03-31", announcement: "", copyFromSeasonId: next.id, reuseArtwork: false });
+  const copied = await database.client.design.findFirstOrThrow({ where: { style: { seasonId: copy.id } } });
+  expect([copied.seasonDesignId, copied.frontArtworkId]).toEqual([all.id, crest.id]);
+  expect((await designs.list(ctx, copy.id)).designs.filter(d => d.allSeasons)).toHaveLength(1);
+});
+
+it("turns all seasons on by merging same-named copies, and off by giving each season its own copy", async () => {
+  const c = await seedCatalog(database.client), seasons = createSeasonService(database.client);
+  const logo = await galleryArtwork(database.client, "Band logo");
+  let snapshot = await designs.create(ctx, c.season.id, { name: "Band logo", frontArtworkId: logo.id, backArtworkId: null, offerOnAll: true });
+  const own = snapshot.designs.find(d => d.name === "Band logo")!;
+  const next = await seasons.createSeason(ctx, { name: "Next", opensOn: "2027-01-01", closesOn: "2027-01-31", announcement: "", copyFromSeasonId: c.season.id, reuseArtwork: true });
+  const nextCopy = (await designs.list(ctx, next.id)).designs.find(d => d.name === "Band logo")!;
+  expect(nextCopy.id).not.toBe(own.id);
+  // Turning it on in the first season merges the next season's copy, which has the same artwork.
+  snapshot = await designs.update(ctx, own.id, own.version, { name: "Band logo", frontArtworkId: logo.id, backArtworkId: null, allSeasons: true, seasonId: c.season.id });
+  const all = snapshot.designs.find(d => d.name === "Band logo")!;
+  expect(all.allSeasons).toBe(true);
+  expect(all.offeredIn.map(s => [s.name, s.items])).toEqual([["Test season", 1], ["Next", 1]]);
+  expect(await database.client.seasonDesign.count({ where: { id: nextCopy.id } })).toBe(0);
+  // A third season with a different "Band logo" blocks turning another one on.
+  const third = await seasons.createSeason(ctx, { name: "Third", opensOn: "2027-05-01", closesOn: "2027-05-31", announcement: "" });
+  const other = await galleryArtwork(database.client, "Other logo");
+  // Not visible in Third while all-seasons, so first turn it off from Next.
+  snapshot = await designs.update(ctx, all.id, all.version, { name: "Band logo", frontArtworkId: logo.id, backArtworkId: null, allSeasons: false, seasonId: next.id });
+  const kept = snapshot.designs.find(d => d.name === "Band logo")!;
+  expect(kept).toMatchObject({ id: all.id, allSeasons: false, seasonId: next.id });
+  // The first season got its own copy, linked to its item; the third season has none.
+  const firstCopy = (await designs.list(ctx, c.season.id)).designs.find(d => d.name === "Band logo")!;
+  expect(firstCopy.id).not.toBe(all.id);
+  expect((await designs.list(ctx, c.season.id)).items[0].offers.some(o => o.seasonDesignId === firstCopy.id)).toBe(true);
+  expect((await designs.list(ctx, third.id)).designs).toEqual([]);
+  await designs.create(ctx, third.id, { name: "Band logo", frontArtworkId: other.id, backArtworkId: null });
+  await expect(designs.update(ctx, kept.id, kept.version, { name: "Band logo", frontArtworkId: logo.id, backArtworkId: null, allSeasons: true, seasonId: next.id })).rejects.toMatchObject({ status: 422 });
+});
+
+it("removes an all-seasons design from every season", async () => {
+  const c = await seedCatalog(database.client), seasons = createSeasonService(database.client);
+  const logo = await galleryArtwork(database.client, "Band logo");
+  const all = (await designs.create(ctx, c.season.id, { name: "Band logo", frontArtworkId: logo.id, backArtworkId: null, offerOnAll: true, allSeasons: true })).designs[0];
+  const next = await seasons.createSeason(ctx, { name: "Next", opensOn: "2027-01-01", closesOn: "2027-01-31", announcement: "" });
+  await catalog.createStyle(ctx, next.id, { ...newTee("Hoodie"), seasonDesignIds: [all.id] });
+  const parade = await galleryArtwork(database.client, "Parade");
+  await designs.create(ctx, next.id, { name: "Parade", frontArtworkId: parade.id, backArtworkId: null, offerOnAll: true });
+  const snapshot = await designs.remove(ctx, all.id, (await designs.list(ctx, next.id)).designs[0].version, next.id);
+  expect(snapshot.designs.map(d => d.name)).toEqual(["Parade"]);
+  expect(await database.client.design.count({ where: { name: "Band logo" } })).toBe(0);
+});
