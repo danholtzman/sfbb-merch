@@ -137,6 +137,9 @@ it("edits and clears manufacturer details with administrator and version checks"
  expect(await service.updateStyleDetails(ctx, c.style.id, 2, { description: updated.description, manufacturerUrl: " " })).toMatchObject({ manufacturerUrl: "", version: 3 });
  expect(await service.updateStyleDetails(ctx, c.style.id, 3, { description: updated.description, manufacturerUrl: "", productCode: " PC54 " })).toMatchObject({ productCode: "PC54", version: 4 });
  expect(await service.updateStyleDetails(ctx, c.style.id, 4, { description: updated.description, manufacturerUrl: "" })).toMatchObject({ productCode: "PC54", version: 5 });
+ expect(await service.updateStyleDetails(ctx, c.style.id, 5, { name: " Renamed tee ", description: updated.description, manufacturerUrl: "" })).toMatchObject({ name: "Renamed tee", version: 6 });
+ await expect(service.updateStyleDetails(ctx, c.style.id, 6, { name: " ", description: updated.description, manufacturerUrl: "" })).rejects.toMatchObject({ status: 422 });
+ expect(await service.updateStyleDetails(ctx, c.style.id, 6, { description: updated.description, manufacturerUrl: "" })).toMatchObject({ name: "Renamed tee", version: 7 });
 });
 it("creates designs with gallery artwork and per-color photos together, rejecting invalid drafts atomically", async()=>{
  const c=await seedCatalog(database.client),logo=await galleryArtwork(database.client);
