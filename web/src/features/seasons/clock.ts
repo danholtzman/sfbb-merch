@@ -16,6 +16,7 @@ export function seasonStatusClass(status: string): string {
   if (status === "Closed" || status === "Archived") return "status-badge status-red";
   return "status-badge status-yellow";
 }
+/** The season the dashboard shows first: the first one open for orders, else the one with the latest time window (latest opening date, then latest closing date, then the earliest created). */
 export function preferredSeason(seasons: SeasonView[], now: Date): SeasonView | undefined {
-  return seasons.find(s => isOrderingOpen(s, now)) ?? seasons.find(s => s.lifecycle === "PUBLISHED") ?? seasons[0];
+  return seasons.find(s => isOrderingOpen(s, now)) ?? seasons.reduce<SeasonView | undefined>((best, s) => !best || s.opensOn > best.opensOn || (s.opensOn === best.opensOn && s.closesOn > best.closesOn) ? s : best, undefined);
 }
