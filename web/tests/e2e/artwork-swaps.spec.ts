@@ -49,6 +49,22 @@ test.describe("artwork swaps", { tag: "@artwork-swaps" }, () => {
   expect((await spec(white.id)).artworkUrl).toContain(darkAsset);
   expect((await spec(navy.id)).artworkUrl).not.toContain(darkAsset);
 
+  // The dark logo gets its own placement on White, for every design, without moving Navy.
+  await expect(swaps.getByText("Same placement as other colors")).toBeVisible();
+  await swaps.getByRole("button", { name: `Place ${darkName} on White` }).click();
+  const editor = page.getByRole("dialog", { name: /Artwork preview/ });
+  const scope = editor.getByRole("combobox", { name: "Placement scope" });
+  await expect(scope).toHaveValue("swap");
+  await expect(scope.locator("option:checked")).toHaveText(`White, every design showing ${darkName}`);
+  await editor.getByLabel("Vertical (%)").fill("32"); await editor.getByLabel("Width (%)").fill("18");
+  await shot(page, info.outputPath("2-swap-placement-editor.png"));
+  await editor.getByRole("button", { name: "Save placement" }).click();
+  await expect(editor).toBeHidden();
+  await expect(swaps.getByText("Own placement")).toBeVisible();
+  await shot(page, info.outputPath("3-manage-own-placement.png"));
+  expect((await spec(white.id)).placement).toMatchObject({ y: 32, width: 18 });
+  expect((await spec(navy.id)).placement).toMatchObject({ y: 47.7, width: 25 });
+
   // Members see the dark logo when they pick White.
   await dialog.getByRole("button", { name: "Done" }).click();
   const latest = (await (await request.get("/api/admin/seasons")).json()).data.find((s: { id: string }) => s.id === season.id);
@@ -60,6 +76,6 @@ test.describe("artwork swaps", { tag: "@artwork-swaps" }, () => {
   await expect(card.locator(".design-swatch img")).toHaveAttribute("src", new RegExp(darkAsset));
   await card.getByRole("group", { name: "Product view" }).getByRole("button", { name: "Front", exact: true }).click();
   await card.scrollIntoViewIfNeeded(); await page.waitForTimeout(800);
-  await card.screenshot({ path: info.outputPath("2-shop-white.png") });
+  await card.screenshot({ path: info.outputPath("4-shop-white.png") });
  });
 });

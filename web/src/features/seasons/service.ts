@@ -59,7 +59,7 @@ export function createSeasonService(client: PrismaClient = db) {
       admin(ctx); const input = parse(createSchema, raw); validateDates(input);
       if (input.reuseArtwork && !input.copyFromSeasonId) throw new AppError("INVALID_INPUT", 422, "Choose a season to copy first.");
       return withTransaction(async tx => {
-        const source = input.copyFromSeasonId ? await tx.season.findUnique({ where: { id: input.copyFromSeasonId }, include: { seasonDesigns: true, styles: { orderBy: { position: "asc" }, include: { type: true, colors: true, sizes: true, blankPhotos: true, designs: { orderBy: { position: "asc" } }, placements: true, artworkSwaps: true } } } }) : null;
+        const source = input.copyFromSeasonId ? await tx.season.findUnique({ where: { id: input.copyFromSeasonId }, include: { seasonDesigns: true, styles: { orderBy: { position: "asc" }, include: { type: true, colors: true, sizes: true, blankPhotos: true, designs: { orderBy: { position: "asc" } }, placements: true, artworkSwaps: { include: { placements: true } } } } } }) : null;
         if (input.copyFromSeasonId && !source) throw new AppError("NOT_FOUND", 404, "The source season no longer exists.");
         const { name, opensOn, closesOn, announcement } = input;
         // Every-season merchandise is offered in each new season; it can be skipped there later.
@@ -100,7 +100,7 @@ export function createSeasonService(client: PrismaClient = db) {
           for (const swap of style.artworkSwaps) {
             const colorId = colors.get(swap.colorId);
             if (!colorId) throw new AppError("INVALID_CATALOG", 422, "The source has an artwork swap with an invalid color.");
-            await tx.artworkSwap.create({ data: { styleId: copy.id, colorId, fromArtworkId: swap.fromArtworkId, toArtworkId: swap.toArtworkId } });
+            await tx.artworkSwap.create({ data: { styleId: copy.id, colorId, fromArtworkId: swap.fromArtworkId, toArtworkId: swap.toArtworkId, placements: { create: swap.placements.map(p => ({ side: p.side, x: p.x, y: p.y, width: p.width, rotation: p.rotation })) } } });
           }
         }
         return season;

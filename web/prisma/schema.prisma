@@ -141,7 +141,7 @@ model StyleColor {
 }
 
 /// On one color of an item, every design shows toArtwork wherever it would show fromArtwork,
-/// such as a dark logo on white. Placements are unchanged.
+/// such as a dark logo on white. It can have its own placement on each side.
 model ArtworkSwap {
   id            String           @id @default(uuid())
   styleId       String
@@ -153,11 +153,28 @@ model ArtworkSwap {
   toArtworkId   String
   toArtwork     Artwork          @relation("SwapTo", fields: [toArtworkId], references: [id], onDelete: Cascade)
   createdAt     DateTime         @default(now())
+  placements    SwapPlacement[]
 
   @@unique([colorId, fromArtworkId])
   @@index([styleId])
   @@index([fromArtworkId])
   @@index([toArtworkId])
+}
+
+/// Where a swap's artwork sits on one side of its color, on every design showing it.
+/// A design's own placement for that color still wins; otherwise this wins over the shared placement.
+model SwapPlacement {
+  id       String      @id @default(uuid())
+  swapId   String
+  swap     ArtworkSwap @relation(fields: [swapId], references: [id], onDelete: Cascade)
+  side     Side
+  x        Float
+  y        Float
+  width    Float
+  rotation Float
+  version  Int         @default(1)
+
+  @@unique([swapId, side])
 }
 
 model StyleSize {

@@ -67,3 +67,44 @@ it("drops swaps with their color or artwork, and copies them to a new season tha
  const edited = await catalog.saveStyleColors(ctx, c.style.id, saved.version, [{ id: c.color.id, name: "Blue", hex: "#1247ED" }]);
  expect(edited.artworkSwaps).toEqual([]);
 });
+it("places a swapped artwork on its color for every design, keeps it across swap edits and season copies", async () => {
+ const c = await setup(), catalog = createCatalogService(database.client), artwork = createArtworkService(database.client);
+ const second = await database.client.design.create({ data: { styleId: c.style.id, name: "Second", normalizedName: "second", position: 1, frontArtworkId: c.light.id } });
+ await artwork.savePlacement(ctx, c.style.id, c.design.id, "front", null, { x: 50, y: 40, width: 30, rotation: 0 });
+ const saved = await catalog.saveArtworkSwaps(ctx, c.style.id, 1, { colorId: c.white.id, swaps: [{ fromArtworkId: c.light.id, toArtworkId: c.dark.id }] });
+ const swap = saved.artworkSwaps![0];
+ expect(swap.placedSides).toEqual([]);
+ const editor = await artwork.getPlacementEditor(ctx, c.style.id, c.design.id, c.white.id, "front");
+ expect(editor.swap).toMatchObject({ id: swap.id, fromName: "Logo light", toName: "Logo dark", placement: null });
+ expect((await artwork.getPlacementEditor(ctx, c.style.id, c.design.id, c.color.id, "front")).swap).toBeNull();
+ // The swap's placement moves the dark logo on White, on every design, without moving Blue.
+ const place = { x: 50, y: 30, width: 20, rotation: 0 };
+ await artwork.saveSwapPlacement(ctx, c.style.id, swap.id, "front", place, null);
+ for (const designId of [c.design.id, second.id]) expect((await artwork.getCompositeSpec(c.style.id, designId, c.white.id, "front")).placement).toEqual(place);
+ expect((await artwork.getCompositeSpec(c.style.id, c.design.id, c.color.id, "front")).placement).toEqual({ x: 50, y: 40, width: 30, rotation: 0 });
+ // Back artwork isn't swapped here, so the back keeps the shared placement.
+ expect((await artwork.getCompositeSpec(c.style.id, c.design.id, c.white.id, "back")).placement).toEqual({ x: 50, y: 47.7, width: 25, rotation: 0 });
+ // Stale saves are rejected; a design's own placement for the color still wins.
+ await expect(artwork.saveSwapPlacement(ctx, c.style.id, swap.id, "front", place, null)).rejects.toMatchObject({ status: 409 });
+ await expect(artwork.saveSwapPlacement(ctx, randomUUID(), swap.id, "front", place, 1)).rejects.toMatchObject({ status: 404 });
+ await expect(artwork.saveSwapPlacement({ ...ctx, actor: { ...ctx.actor, role: "member" } }, c.style.id, swap.id, "front", place, 1)).rejects.toMatchObject({ status: 403 });
+ await artwork.savePlacement(ctx, c.style.id, second.id, "front", c.white.id, { x: 60, y: 60, width: 10, rotation: 0 });
+ expect((await artwork.getCompositeSpec(c.style.id, second.id, c.white.id, "front")).placement).toEqual({ x: 60, y: 60, width: 10, rotation: 0 });
+ // Order previews use it too.
+ await database.client.season.update({ where: { id: c.season.id }, data: { lifecycle: "PUBLISHED" } });
+ const member: RequestContext = { actor: { role: "member", sessionId: randomUUID() }, now: ctx.now };
+ const order = await database.client.order.create({ data: { seasonId: c.season.id, fullName: "Pat", code: "SWAP02", lines: { create: { ...lineData(c), colorId: c.white.id, colorName: "White", colorHex: "#FFFFFF" } } }, include: { lines: true } });
+ const view = { id: order.id, code: order.code, seasonId: c.season.id, fullName: "Pat", note: "", progress: "OPEN" as const, cancelled: false, version: 1, amountOwedCents: 0, lines: order.lines.map(l => ({ ...l, personalization: "" })) };
+ expect((await createMemberData(database.client).present(member, view)).previews[order.lines[0].id].front.placement).toEqual(place);
+ // Changing what the swap shows keeps its placement; adding another swap on the color does too.
+ const changed = await catalog.saveArtworkSwaps(ctx, c.style.id, saved.version, { colorId: c.white.id, swaps: [{ fromArtworkId: c.light.id, toArtworkId: c.bridgeDark.id }, { fromArtworkId: c.bridge.id, toArtworkId: c.dark.id }] });
+ expect(changed.artworkSwaps!.find(s => s.fromArtworkId === c.light.id)).toMatchObject({ id: swap.id, placedSides: ["front"] });
+ // A copied season keeps the swap's placement.
+ const seasons = createSeasonService(database.client);
+ const next = await seasons.createSeason(ctx, { name: "Next", opensOn: "2027-03-01", closesOn: "2027-03-31", announcement: "", copyFromSeasonId: c.season.id, reuseArtwork: true });
+ const copied = await database.client.swapPlacement.findMany({ where: { swap: { style: { seasonId: next.id } } } });
+ expect(copied.map(p => [p.side, p.x, p.y, p.width])).toEqual([["front", 50, 30, 20]]);
+ // Removing the swap removes its placement.
+ await catalog.saveArtworkSwaps(ctx, c.style.id, changed.version, { colorId: c.white.id, swaps: [] });
+ expect(await database.client.swapPlacement.count({ where: { swap: { styleId: c.style.id } } })).toBe(0);
+});
