@@ -5,14 +5,15 @@ import { db, withTransaction, assertVersionWrite, type DbTransaction } from "../
 import { AppError } from "../../domain/errors";
 import { centsSchema, idSchema, versionSchema, normalizedName } from "../../domain/schemas";
 import { validateSeasonReadiness } from "../seasons/service";
-import { colorsSchema, sizesSchema, validateSizeLabels, type SizeInput, createStyleSchema, designInputSchema, styleDetailsSchema, parseCatalog, uniqueSizes, validateColorNames, type ColorInput, type CreateStyleInput, type DesignInput } from "./colors";
+import { colorsSchema, sizesSchema, validateSizeLabels, type SizeInput, createStyleSchema, designInputSchema, artworkSwapsSchema, styleDetailsSchema, parseCatalog, uniqueSizes, validateColorNames, type ColorInput, type CreateStyleInput, type DesignInput } from "./colors";
 import { designInclude, designView, DEFAULT_DESIGN_NAME } from "../artwork/designs";
+import { swapInclude, swapView } from "../artwork/swaps";
 import { backPhotoColorIds } from "../artwork/photo-sides";
 import { personalizationData, personalizationOf } from "../merch-types/personalization";
 import { typeOptionsOf } from "../merch-types/options";
 import { offerSeasonDesign, visibleIn, withdrawSeasonDesign } from "./season-designs";
 import { bumpSeasons, listedIn, offeredIn, seasonItemsFirst, seasonsOfStyle, startingSeasons } from "./every-season";
-const include = { type: true, colors: { orderBy: { position: "asc" } }, sizes: { orderBy: { position: "asc" } }, designs: designInclude, orderLines: { select: { colorId: true, designId: true, sizeId: true } }, blankPhotos: { select: { side: true, colorId: true, assetId: true } }, offeredSeasons: { select: { seasonId: true } } } as const;
+const include = { type: true, colors: { orderBy: { position: "asc" } }, sizes: { orderBy: { position: "asc" } }, designs: designInclude, orderLines: { select: { colorId: true, designId: true, sizeId: true } }, blankPhotos: { select: { side: true, colorId: true, assetId: true } }, artworkSwaps: swapInclude, offeredSeasons: { select: { seasonId: true } } } as const;
 type LoadedStyle = Prisma.MerchandiseStyleGetPayload<{ include: typeof include }>;
 /** A product photo: colorId null applies to every color. */
 export type StylePhoto = { colorId: string | null; side: "front" | "back"; assetId: string };
@@ -20,7 +21,7 @@ export type StylePhoto = { colorId: string | null; side: "front" | "back"; asset
 export type CatalogStyle = StyleView & { productCode: string; offeredSeasonIds: string[]; photos: StylePhoto[]; orderedColorIds: string[]; orderedSizeIds: string[]; orderedDesignIds: string[]; removedColorIds?: string[]; removedDesignIds?: string[] };
 export type CatalogSnapshot = { styles: CatalogStyle[] };
 function view(style: LoadedStyle): CatalogStyle {
- return { id: style.id, seasonId: style.seasonId, everySeason: style.seasonId === null, offeredSeasonIds: style.offeredSeasons.map(s => s.seasonId), name: style.name, description: style.description, manufacturerUrl: style.manufacturerUrl, productCode: style.productCode, unitPriceCents: style.unitPriceCents, cut: style.cut, typeId: style.typeId, typeName: style.type.name, supportsArtwork: style.type.supportsArtwork, ...typeOptionsOf(style.type), personalization: personalizationOf(style), version: style.version, colors: style.colors.map(c => ({ id: c.id, name: c.name, hex: c.hex, position: c.position })), sizes: style.sizes.map(s => ({ id: s.id, label: s.label, position: s.position, priceCents: s.priceCents })), designs: style.designs.map(designView), backPhotoColorIds: backPhotoColorIds(style.colors,style.blankPhotos), photos: style.blankPhotos.map(p => ({ colorId: p.colorId, side: p.side, assetId: p.assetId })), orderedColorIds: [...new Set(style.orderLines.map(l => l.colorId))], orderedSizeIds: [...new Set(style.orderLines.map(l => l.sizeId))], orderedDesignIds: [...new Set(style.orderLines.flatMap(l => l.designId ? [l.designId] : []))] };
+ return { id: style.id, seasonId: style.seasonId, everySeason: style.seasonId === null, offeredSeasonIds: style.offeredSeasons.map(s => s.seasonId), name: style.name, description: style.description, manufacturerUrl: style.manufacturerUrl, productCode: style.productCode, unitPriceCents: style.unitPriceCents, cut: style.cut, typeId: style.typeId, typeName: style.type.name, supportsArtwork: style.type.supportsArtwork, ...typeOptionsOf(style.type), personalization: personalizationOf(style), version: style.version, colors: style.colors.map(c => ({ id: c.id, name: c.name, hex: c.hex, position: c.position })), sizes: style.sizes.map(s => ({ id: s.id, label: s.label, position: s.position, priceCents: s.priceCents })), designs: style.designs.map(designView), backPhotoColorIds: backPhotoColorIds(style.colors,style.blankPhotos), artworkSwaps: style.artworkSwaps.map(swapView), photos: style.blankPhotos.map(p => ({ colorId: p.colorId, side: p.side, assetId: p.assetId })), orderedColorIds: [...new Set(style.orderLines.map(l => l.colorId))], orderedSizeIds: [...new Set(style.orderLines.map(l => l.sizeId))], orderedDesignIds: [...new Set(style.orderLines.flatMap(l => l.designId ? [l.designId] : []))] };
 }
 function admin(ctx: RequestContext) { if (ctx.actor.role !== "admin") throw new AppError("FORBIDDEN", 403, "Administrator access is required."); }
 async function season(tx: DbTransaction, id: string) {
@@ -179,6 +180,25 @@ export function createCatalogService(client: PrismaClient = db) {
      else await tx.styleColor.create({ data: { styleId: id, ...data } });
     }
     return { ...await bump(tx, style), removedColorIds };
+   }, client);
+  },
+  /** Replaces one color's artwork swaps. Every design on the item shows the swapped artwork on that color. */
+  async saveArtworkSwaps(ctx: RequestContext, id: string, version: number, raw: unknown): Promise<CatalogStyle> {
+   admin(ctx); const input = parseCatalog(artworkSwapsSchema, raw);
+   return withTransaction(async tx => {
+    const style = await current(tx, id, version);
+    if (!style.type.supportsArtwork) throw new AppError("INVALID_INPUT", 422, `${style.type.name} merchandise has no artwork to swap.`);
+    if (!style.colors.some(c => c.id === input.colorId)) throw new AppError("INVALID_COLOR", 422, "The color does not belong to this merchandise.");
+    const from = new Set<string>();
+    for (const swap of input.swaps) {
+     if (swap.fromArtworkId === swap.toArtworkId) throw new AppError("INVALID_INPUT", 422, "Choose different artwork to use instead.");
+     if (from.has(swap.fromArtworkId)) throw new AppError("INVALID_INPUT", 422, "Each artwork can be swapped only once per color.");
+     from.add(swap.fromArtworkId);
+     for (const artworkId of [swap.fromArtworkId, swap.toArtworkId]) if (!await tx.artwork.findUnique({ where: { id: artworkId } })) throw new AppError("INVALID_ARTWORK", 422, "Choose artwork from the gallery. It may have been deleted.");
+    }
+    await tx.artworkSwap.deleteMany({ where: { styleId: id, colorId: input.colorId } });
+    for (const swap of input.swaps) await tx.artworkSwap.create({ data: { styleId: id, colorId: input.colorId, fromArtworkId: swap.fromArtworkId, toArtworkId: swap.toArtworkId } });
+    return bump(tx, style);
    }, client);
   },
   async saveStyleSizes(ctx: RequestContext, id: string, version: number, raw: unknown): Promise<CatalogStyle> {

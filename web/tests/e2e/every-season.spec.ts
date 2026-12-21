@@ -20,7 +20,7 @@ test.describe("every-season merchandise", { tag: "@every-season" }, () => {
   const make = async (name: string, opensOn: string, closesOn: string) => (await (await request.post("/api/admin/seasons", { headers, data: { name, opensOn, closesOn, announcement: "", copyFromSeasonId: null, reuseArtwork: false } })).json()).data;
   const suffix = randomUUID().slice(0, 4);
   const spring = await make(`Spring ${suffix}`, "2031-03-01", "2031-03-31");
-  const type = (await (await request.post("/api/admin/merch-types", { headers, data: { name: `Water bottle ${suffix}`, supportsArtwork: false } })).json()).data;
+  expect((await request.post("/api/admin/merch-types", { headers, data: { name: `Water bottle ${suffix}`, supportsArtwork: false } })).status()).toBe(200);
   expect((await request.post(`/api/admin/seasons/${spring.id}/catalog`, { headers, data: { name: "Spring tee", description: "Cotton", unitPriceCents: 2500, colors: [{ name: "Navy", hex: "#1B2A4A" }], sizes: ["S", "M", "L"] } })).status()).toBe(200);
 
   await openMerch(page, spring.id);

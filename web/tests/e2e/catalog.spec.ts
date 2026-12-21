@@ -111,6 +111,22 @@ test("adds T-shirt merchandise type-first with product photos per color; Manage 
  await dialog.getByRole("button", { name: "Done", exact: true }).click();
  await expect(dialog).toHaveCount(0);
  await expect(section).toContainText("Ivory");
+ // The name can be changed; a blank name goes back to the saved one.
+ await section.getByRole("button", { name: "Manage merchandise", exact: true }).click();
+ const name = dialog.getByLabel("Name", { exact: true });
+ await expect(name).toHaveValue("Youth browser tee");
+ await name.fill(""); await name.press("Tab");
+ await expect(name).toHaveValue("Youth browser tee");
+ await name.fill("Youth crew tee"); await name.press("Enter");
+ await expect(dialog.getByRole("status")).toHaveText("All changes saved");
+ await expect(dialog.getByRole("heading", { name: "Manage Youth crew tee" })).toBeVisible();
+ await dialog.getByRole("button", { name: "Done", exact: true }).click();
+ await expect(page.getByRole("heading", { name: "Youth crew tee", exact: true })).toBeVisible();
+ const renamed = page.getByRole("article").filter({ has: page.getByRole("heading", { name: "Youth crew tee", exact: true }) });
+ await renamed.getByRole("button", { name: "Manage merchandise", exact: true }).click();
+ await name.fill("Youth browser tee"); await dialog.getByRole("button", { name: "Done", exact: true }).click();
+ await expect(dialog).toHaveCount(0);
+ await expect(section).toBeVisible();
  await section.getByRole("button", { name: "Manage merchandise", exact: true }).click();
  await dialog.getByRole("button", { name: "Remove Ivory back photo" }).count().then(n => expect(n).toBe(0));
  await dialog.getByRole("button", { name: "Remove Band blue back photo", exact: true }).click();

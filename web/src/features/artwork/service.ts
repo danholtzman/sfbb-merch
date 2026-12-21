@@ -16,6 +16,12 @@ async function styleColor(tx: DbTransaction, styleId: string, colorId: string | 
 }
 /** Bumps the version of each season that offers the item. */
 async function styleSeasonsChanged(tx: DbTransaction, styleId: string) { await bumpSeasons(tx, await seasonsOfStyle(tx, styleId)); }
+/** The asset an artwork shows on one color: the item's swap for that color, or the artwork's own. */
+export async function shownAsset(tx: DbTransaction, colorId: string, artwork: { id: string; assetId: string } | null): Promise<string | null> {
+ if (!artwork) return null;
+ const swap = await tx.artworkSwap.findUnique({ where: { colorId_fromArtworkId: { colorId, fromArtworkId: artwork.id } }, include: { toArtwork: true } });
+ return swap?.toArtwork.assetId ?? artwork.assetId;
+}
 // A null design composes the blank product alone, for merchandise without artwork and blank-photo previews.
 async function compose(tx: DbTransaction, styleId: string, designId: string | null, colorId: string, side: Side): Promise<PlacementEditorData> {
  parseCatalog(sideSchema,side); if(designId!==null)parseCatalog(idSchema,designId); parseCatalog(idSchema,colorId);
@@ -23,7 +29,7 @@ async function compose(tx: DbTransaction, styleId: string, designId: string | nu
  const design=designId===null ? null : await tx.design.findFirst({where:{id:designId,styleId},include:{frontArtwork:true,backArtwork:true}});
  if(designId!==null && !design)throw new AppError("INVALID_DESIGN",422,"The design is not available for this merchandise.");
  const photos=await tx.blankPhoto.findMany({where:{styleId,side,scopeKey:{in:["all",colorId]}}}), placements=designId===null ? [] : await tx.placement.findMany({where:{styleId,designId,side,scopeKey:{in:["all",colorId]}}});
- const blank=photos.find(p=>p.colorId===colorId) ?? photos.find(p=>p.colorId===null), shared=placements.find(p=>p.colorId===null), override=placements.find(p=>p.colorId===colorId), artworkId=!design ? null : (side==="front" ? design.frontArtwork : design.backArtwork)?.assetId ?? null;
+ const blank=photos.find(p=>p.colorId===colorId) ?? photos.find(p=>p.colorId===null), shared=placements.find(p=>p.colorId===null), override=placements.find(p=>p.colorId===colorId), artworkId=await shownAsset(tx,colorId,!design ? null : side==="front" ? design.frontArtwork : design.backArtwork);
  const stored=(p:typeof shared)=>p ? {version:p.version,values:{x:p.x,y:p.y,width:p.width,rotation:p.rotation}} : null;
  return {spec:{blankUrl:blank ? assetUrl(blank.assetId) : null,artworkUrl:artworkId ? assetUrl(artworkId) : null,cut:style.cut,color:color.hex,side,placement:resolvePlacement(shared ?? null,override ?? null)},shared:stored(shared),override:stored(override)};
 }

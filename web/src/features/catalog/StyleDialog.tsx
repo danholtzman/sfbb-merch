@@ -9,6 +9,7 @@ import { catalogRequest } from "./api";
 import { useGallery } from "../artwork/gallery-client";
 import { uploadImage } from "../artwork/UploadField";
 import { DesignRows, type DesignDraft } from "./DesignRows";
+import { ArtworkSwaps, type SwapInput } from "./ArtworkSwaps";
 import { PhotoSlot } from "./PhotoSlot";
 import { SizeRows, nextSizeName, type SizeDraft } from "./SizeRows";
 import { lowerLabel } from "../merch-types/options";
@@ -16,9 +17,9 @@ import type { CatalogStyle } from "./service";
 import { SeasonDesignChecklist, useSeasonDesigns } from "./SeasonDesigns";
 import { StyleSeasons, type SeasonChoice } from "./StyleSeasons";
 import { PersonalizationFields, personalizationDraft, personalizationInput, type PersonalizationDraft } from "./PersonalizationFields";
-type Details = { description: string; manufacturerUrl: string; productCode: string; typeId: string; personalization: PersonalizationDraft };
+type Details = { name: string; description: string; manufacturerUrl: string; productCode: string; typeId: string; personalization: PersonalizationDraft };
 type SaveState = "idle" | "saving" | "saved" | "error";
-const detailsOf = (style: CatalogStyle): Details => ({ description: style.description, manufacturerUrl: style.manufacturerUrl, productCode: style.productCode, typeId: style.typeId, personalization: personalizationDraft(style.personalization) });
+const detailsOf = (style: CatalogStyle): Details => ({ name: style.name, description: style.description, manufacturerUrl: style.manufacturerUrl, productCode: style.productCode, typeId: style.typeId, personalization: personalizationDraft(style.personalization) });
 const sameDetails = (a: Details, b: Details) => JSON.stringify(a) === JSON.stringify(b);
 /** Whether a back photo is needed: only when a design has back artwork to show on it. */
 const needsBack = (style: CatalogStyle) => style.designs.some(d => d.backArtworkId);
@@ -72,7 +73,10 @@ export function StyleDialog({ types, style, seasonId, seasons, csrfToken, onClos
  }
  const request = (url: string, method: string, body: unknown) => catalogRequest<CatalogStyle>(csrfToken, url, method, body);
  function saveDetails(draft: Details = details) {
-  return save(async current => sameDetails(draft, detailsOf(current)) ? null : request(`/api/admin/styles/${current.id}`, "PATCH", { expectedVersion: current.version, description: draft.description, manufacturerUrl: draft.manufacturerUrl, productCode: draft.productCode, typeId: draft.typeId, ...personalizationInput(draft.personalization) }));
+  // A blank name isn't saved: the field goes back to the saved name.
+  const name = draft.name.trim() || latest.current.name;
+  if (name !== draft.name) { draft = { ...draft, name }; setDetails(draft); }
+  return save(async current => sameDetails(draft, detailsOf(current)) ? null : request(`/api/admin/styles/${current.id}`, "PATCH", { expectedVersion: current.version, name: draft.name, description: draft.description, manufacturerUrl: draft.manufacturerUrl, productCode: draft.productCode, typeId: draft.typeId, ...personalizationInput(draft.personalization) }));
  }
  function changeDetails(patch: Partial<Details>, now = false) { const draft = { ...details, ...patch }; setDetails(draft); if (now) void saveDetails(draft); }
  function savePrice() {
@@ -143,6 +147,9 @@ export function StyleDialog({ types, style, seasonId, seasons, csrfToken, onClos
  function setSeasonOffered(target: string, offered: boolean) {
   return save(current => request(`/api/admin/styles/${current.id}/seasons`, "PATCH", { expectedVersion: current.version, seasonId: target, offered }));
  }
+ function saveSwaps(colorId: string, swaps: SwapInput[]) {
+  return save(current => request(`/api/admin/styles/${current.id}/artwork-swaps`, "PUT", { expectedVersion: current.version, colorId, swaps }));
+ }
  async function removeColor(row: ColorDraft) { await saveColors(colors => colors.filter(c => c.id !== row.id)); setRemovingColor(null); }
  /** Finishes pending saves before closing, so nothing typed is lost. */
  async function close() { setBusy(true); await queue.current; setBusy(false); onClose(); }
@@ -155,6 +162,7 @@ export function StyleDialog({ types, style, seasonId, seasons, csrfToken, onClos
   {confirm ? <><p>Delete “{style.name}” and its product photos, placements, and unsent bag items? Its designs’ artwork stays in the gallery. Merchandise used by any order, including cancelled orders, cannot be deleted.</p><ErrorMessage error={error} /><div className="dialog-actions"><button className="danger" disabled={busy} onClick={async () => { setBusy(true); setError(null); try { await catalogRequest(csrfToken, `/api/admin/styles/${style.id}`, "DELETE", { expectedVersion: latest.current.version }); await onDeleted(style.id); } catch (e) { setError(e as SeasonError); } finally { setBusy(false); } }}>Yes, delete merchandise</button><button className="secondary" disabled={busy} onClick={() => { setConfirm(false); setError(null); }}>Keep merchandise</button></div></> : <>
    <div className="manage-fields">
    <p role="status" className={`save-state ${state}`}>{status}</p>
+   <label>Name<input required maxLength={60} value={details.name} onChange={e => changeDetails({ name: e.target.value })} onBlur={() => void saveDetails()} onKeyDown={e => { if (e.key === "Enter") e.currentTarget.blur(); }} /></label>
    <div className="form-row"><label>Merchandise type<select value={details.typeId} onChange={e => changeDetails({ typeId: e.target.value }, true)}>{typeOptions.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</select></label></div>
    <label>Description<input maxLength={160} value={details.description} onChange={e => changeDetails({ description: e.target.value })} onBlur={() => void saveDetails()} /></label>
    <label>Manufacturer URL (optional)<input type="url" maxLength={2048} placeholder="https://" value={details.manufacturerUrl} onChange={e => changeDetails({ manufacturerUrl: e.target.value })} onBlur={() => void saveDetails()} /></label>
@@ -189,7 +197,8 @@ export function StyleDialog({ types, style, seasonId, seasons, csrfToken, onClos
        onEdit={(row, patch) => setColorEdits(edits => ({ ...edits, [row.key]: { name: patch.name ?? row.name, hex: patch.hex ?? row.hex } }))}
        onCommit={commitColor} onRemove={row => setRemovingColor(row)}
        onAdd={() => void saveColors(colors => [...colors, { name: nextColorName(colors), hex: "#1349DF" }])}
-       photos={photoSlots} />}
+       photos={photoSlots}
+       extra={style.supportsArtwork && style.colors.length > 1 ? row => row.id && <ArtworkSwaps style={style} color={{ id: row.id, name: style.colors.find(c => c.id === row.id)?.name ?? row.name, hex: row.hex }} gallery={gallery.items} disabled={busy} onSave={saveSwaps} onUpload={file => gallery.upload(file)} /> : undefined} />}
    </section>
     : <section className="form-section"><h3>Product photos</h3>
     <p className="field-help">A front photo is needed before the season is published{needsBack(style) ? "; a back photo is needed because a design has back artwork" : "; a back photo is optional"}.</p>

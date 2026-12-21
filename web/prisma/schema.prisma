@@ -105,6 +105,7 @@ model MerchandiseStyle {
   placements     Placement[]
   orderLines     OrderLine[]
   offeredSeasons StyleSeason[]
+  artworkSwaps   ArtworkSwap[]
 
   @@index([seasonId, position])
   @@index([typeId])
@@ -133,9 +134,30 @@ model StyleColor {
   photos         BlankPhoto[]
   placements     Placement[]
   orderLines     OrderLine[]
+  artworkSwaps   ArtworkSwap[]
 
   @@unique([styleId, normalizedName])
   @@index([styleId, position])
+}
+
+/// On one color of an item, every design shows toArtwork wherever it would show fromArtwork,
+/// such as a dark logo on white. Placements are unchanged.
+model ArtworkSwap {
+  id            String           @id @default(uuid())
+  styleId       String
+  style         MerchandiseStyle @relation(fields: [styleId], references: [id], onDelete: Cascade)
+  colorId       String
+  color         StyleColor       @relation(fields: [colorId], references: [id], onDelete: Cascade)
+  fromArtworkId String
+  fromArtwork   Artwork          @relation("SwapFrom", fields: [fromArtworkId], references: [id], onDelete: Cascade)
+  toArtworkId   String
+  toArtwork     Artwork          @relation("SwapTo", fields: [toArtworkId], references: [id], onDelete: Cascade)
+  createdAt     DateTime         @default(now())
+
+  @@unique([colorId, fromArtworkId])
+  @@index([styleId])
+  @@index([fromArtworkId])
+  @@index([toArtworkId])
 }
 
 model StyleSize {
@@ -165,6 +187,8 @@ model Artwork {
   backDesigns  Design[] @relation("BackArtwork")
   seasonFrontDesigns SeasonDesign[] @relation("SeasonFrontArtwork")
   seasonBackDesigns  SeasonDesign[] @relation("SeasonBackArtwork")
+  swapsFrom          ArtworkSwap[]  @relation("SwapFrom")
+  swapsTo            ArtworkSwap[]  @relation("SwapTo")
 }
 
 /// A design set up once for a season. Each item that offers it has its own linked Design,
