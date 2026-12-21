@@ -63,8 +63,8 @@ test.describe("artwork swaps", { tag: "@artwork-swaps" }, () => {
   expect((await spec(navy.id)).artworkUrl).not.toContain(darkAsset);
 
   // The dark logo gets its own placement on White, for every design, without moving Navy.
-  await expect(swaps.getByText("Same placement as other colors")).toBeVisible();
-  await swaps.getByRole("button", { name: `Place ${darkName} on White` }).click();
+  await expect(swaps.getByText("Placement on White: same as other colors")).toBeVisible();
+  await swaps.getByRole("button", { name: "Placement on White" }).click();
   const editor = page.getByRole("dialog", { name: /Artwork preview/ });
   const scope = editor.getByRole("combobox", { name: "Placement scope" });
   await expect(scope).toHaveValue("swap");
@@ -73,7 +73,7 @@ test.describe("artwork swaps", { tag: "@artwork-swaps" }, () => {
   await shot(page, info.outputPath("2-swap-placement-editor.png"));
   await editor.getByRole("button", { name: "Save placement" }).click();
   await expect(editor).toBeHidden();
-  await expect(swaps.getByText("Own placement")).toBeVisible();
+  await expect(swaps.getByText("Placement on White: its own")).toBeVisible();
   await shot(page, info.outputPath("3-manage-own-placement.png"));
   expect((await spec(white.id)).placement).toMatchObject({ y: 32, width: 18 });
   expect((await spec(navy.id)).placement).toMatchObject({ y: 40, width: 30 });

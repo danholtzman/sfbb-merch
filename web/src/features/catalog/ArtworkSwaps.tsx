@@ -18,15 +18,15 @@ function Thumb({ assetId, background, label }: { assetId: string | null | undefi
  * One color's artwork swaps: on this color, every design on the item shows other artwork
  * wherever it would show the chosen artwork, such as a dark logo on white. Each change saves at once.
  */
-export function ArtworkSwaps({ style, color, gallery, disabled = false, onSave, onPlace, onPlaceColor, onUpload }: {
+export function ArtworkSwaps({ style, color, gallery, disabled = false, onSave, onPlaceColor, onUpload }: {
  style: CatalogStyle; color: Color; gallery: ArtworkView[] | null; disabled?: boolean;
- onSave: (colorId: string, swaps: SwapInput[]) => Promise<void>; onPlace?: (swap: ArtworkSwapView) => void; onPlaceColor?: (colorId: string) => void; onUpload: (file: File) => Promise<ArtworkView>;
+ onSave: (colorId: string, swaps: SwapInput[]) => Promise<void>; onPlaceColor?: (colorId: string) => void; onUpload: (file: File) => Promise<ArtworkView>;
 }) {
  const swaps = (style.artworkSwaps ?? []).filter(s => s.colorId === color.id);
  const [picking, setPicking] = useState(false), [choosing, setChoosing] = useState<{ fromArtworkId: string; swap?: ArtworkSwapView } | null>(null);
  const used = designArtworkIds(style), candidates = used.filter(id => !swaps.some(s => s.fromArtworkId === id));
  // The color's placement for every design, beside its swaps.
- const ownPlacement = style.colorPlacements.some(p => p.colorId === color.id);
+ const ownPlacement = style.colorPlacements.some(p => p.colorId === color.id) || swaps.some(s => s.placedSides?.length);
  const placementText = `Placement on ${color.name}: ${ownPlacement ? "its own" : "same as other colors"}`;
  const placementButton = onPlaceColor && <button type="button" className="text-button link" disabled={disabled || !used.length} title={used.length ? undefined : "Choose design artwork first"} onClick={() => onPlaceColor(color.id)} aria-label={`Placement on ${color.name}`}>Placement…</button>;
  const artwork = (id: string) => gallery?.find(a => a.id === id);
@@ -61,14 +61,12 @@ export function ArtworkSwaps({ style, color, gallery, disabled = false, onSave, 
 
  return <div className="artwork-swaps" role="group" aria-label={`Artwork on ${color.name}`}>
   <h4>Artwork on {color.name} <span className="swap-count">{swaps.length} swap{swaps.length === 1 ? "" : "s"}</span></h4>
-  <p className="field-help">Every design on {style.name} uses these instead when a member picks {color.name}. Use Placement… to move a swapped artwork on {color.name} alone.</p>
+  <p className="field-help">Every design on {style.name} uses these instead when a member picks {color.name}.</p>
   <ul className="swap-list">{swaps.map(swap => <li key={swap.id} className="swap-row">
    <Thumb assetId={artwork(swap.fromArtworkId)?.assetId} background="var(--art-bg)" label="" /><strong>{name(swap.fromArtworkId)}</strong>
    <span className="swap-arrow" aria-label="shows as">→</span>
    <Thumb assetId={swap.toAssetId} background={color.hex} label="" /><strong>{name(swap.toArtworkId)}</strong>
-   <span className="swap-placement">{swap.placedSides?.length ? "Own placement" : "Same placement as other colors"}</span>
    <span className="swap-actions">
-    {onPlace && <button type="button" className="text-button link" disabled={disabled} onClick={() => onPlace(swap)} aria-label={`Place ${name(swap.toArtworkId)} on ${color.name}`}>Placement…</button>}
     <button type="button" className="text-button link" disabled={disabled} onClick={() => setChoosing({ fromArtworkId: swap.fromArtworkId, swap })} aria-label={`Change what ${name(swap.fromArtworkId)} shows as on ${color.name}`}>Change…</button>
     <button type="button" className="text-button muted" disabled={disabled} onClick={() => void remove(swap)} aria-label={`Remove swap for ${name(swap.fromArtworkId)} on ${color.name}`}>Remove</button>
    </span>
