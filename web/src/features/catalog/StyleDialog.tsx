@@ -10,10 +10,12 @@ import { useGallery } from "../artwork/gallery-client";
 import { uploadImage } from "../artwork/UploadField";
 import { DesignRows, type DesignDraft } from "./DesignRows";
 import { ArtworkSwaps, type SwapInput } from "./ArtworkSwaps";
+import type { ArtworkSwapView } from "../../domain/types";
 import { PhotoSlot } from "./PhotoSlot";
 import { SizeRows, nextSizeName, type SizeDraft } from "./SizeRows";
 import { lowerLabel } from "../merch-types/options";
-import type { CatalogStyle } from "./service";
+import type { CatalogStyle, CatalogSnapshot } from "./service";
+import { PlacementEditor, type PlacementTarget } from "../artwork/PlacementEditor";
 import { SeasonDesignChecklist, useSeasonDesigns } from "./SeasonDesigns";
 import { StyleSeasons, type SeasonChoice } from "./StyleSeasons";
 import { PersonalizationFields, personalizationDraft, personalizationInput, type PersonalizationDraft } from "./PersonalizationFields";
@@ -150,6 +152,17 @@ export function StyleDialog({ types, style, seasonId, seasons, csrfToken, onClos
  function saveSwaps(colorId: string, swaps: SwapInput[]) {
   return save(current => request(`/api/admin/styles/${current.id}/artwork-swaps`, "PUT", { expectedVersion: current.version, colorId, swaps }));
  }
+ // A swap's placement opens on the first design showing its artwork, on the side it shows.
+ const [placing, setPlacing] = useState<PlacementTarget | null>(null);
+ function placeSwap(swap: ArtworkSwapView) {
+  const design = style.designs.find(d => d.frontArtworkId === swap.fromArtworkId) ?? style.designs.find(d => d.backArtworkId === swap.fromArtworkId);
+  if (design) setPlacing({ styleId: style.id, designId: design.id, colorId: swap.colorId, side: design.frontArtworkId === swap.fromArtworkId ? "front" : "back" });
+ }
+ /** Reloads the item after a placement save, which doesn't change the item itself. */
+ function placementSaved() {
+  setPlacing(null);
+  return save(async current => (await catalogRequest<CatalogSnapshot>(csrfToken, `/api/admin/seasons/${seasonId}/catalog`)).styles.find(s => s.id === current.id) ?? null);
+ }
  async function removeColor(row: ColorDraft) { await saveColors(colors => colors.filter(c => c.id !== row.id)); setRemovingColor(null); }
  /** Finishes pending saves before closing, so nothing typed is lost. */
  async function close() { setBusy(true); await queue.current; setBusy(false); onClose(); }
@@ -198,7 +211,7 @@ export function StyleDialog({ types, style, seasonId, seasons, csrfToken, onClos
        onCommit={commitColor} onRemove={row => setRemovingColor(row)}
        onAdd={() => void saveColors(colors => [...colors, { name: nextColorName(colors), hex: "#1349DF" }])}
        photos={photoSlots}
-       extra={style.supportsArtwork && style.colors.length > 1 ? row => row.id && <ArtworkSwaps style={style} color={{ id: row.id, name: style.colors.find(c => c.id === row.id)?.name ?? row.name, hex: row.hex }} gallery={gallery.items} disabled={busy} onSave={saveSwaps} onUpload={file => gallery.upload(file)} /> : undefined} />}
+       extra={style.supportsArtwork && style.colors.length > 1 ? row => row.id && <ArtworkSwaps style={style} color={{ id: row.id, name: style.colors.find(c => c.id === row.id)?.name ?? row.name, hex: row.hex }} gallery={gallery.items} disabled={busy} onSave={saveSwaps} onPlace={placeSwap} onUpload={file => gallery.upload(file)} /> : undefined} />}
    </section>
     : <section className="form-section"><h3>Product photos</h3>
     <p className="field-help">A front photo is needed before the season is published{needsBack(style) ? "; a back photo is needed because a design has back artwork" : "; a back photo is optional"}.</p>
@@ -222,5 +235,6 @@ export function StyleDialog({ types, style, seasonId, seasons, csrfToken, onClos
    </div>
    <div className="dialog-actions"><button className="primary" disabled={busy} onClick={() => void close()}>Done</button><button className="danger delete-season" disabled={busy} onClick={async () => { await queue.current; setConfirm(true); setError(null); }}>Delete merchandise</button></div>
   </>}
+ {placing && <PlacementEditor style={style} initial={placing} csrfToken={csrfToken} onClose={() => setPlacing(null)} onSaved={() => void placementSaved()} />}
  </Modal>;
 }

@@ -196,8 +196,9 @@ export function createCatalogService(client: PrismaClient = db) {
      from.add(swap.fromArtworkId);
      for (const artworkId of [swap.fromArtworkId, swap.toArtworkId]) if (!await tx.artwork.findUnique({ where: { id: artworkId } })) throw new AppError("INVALID_ARTWORK", 422, "Choose artwork from the gallery. It may have been deleted.");
     }
-    await tx.artworkSwap.deleteMany({ where: { styleId: id, colorId: input.colorId } });
-    for (const swap of input.swaps) await tx.artworkSwap.create({ data: { styleId: id, colorId: input.colorId, fromArtworkId: swap.fromArtworkId, toArtworkId: swap.toArtworkId } });
+    // A swap that stays keeps its placements, even when it changes the artwork shown instead.
+    await tx.artworkSwap.deleteMany({ where: { styleId: id, colorId: input.colorId, fromArtworkId: { notIn: input.swaps.map(s => s.fromArtworkId) } } });
+    for (const swap of input.swaps) await tx.artworkSwap.upsert({ where: { colorId_fromArtworkId: { colorId: input.colorId, fromArtworkId: swap.fromArtworkId } }, create: { styleId: id, colorId: input.colorId, fromArtworkId: swap.fromArtworkId, toArtworkId: swap.toArtworkId }, update: { toArtworkId: swap.toArtworkId } });
     return bump(tx, style);
    }, client);
   },

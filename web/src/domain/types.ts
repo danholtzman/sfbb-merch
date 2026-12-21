@@ -26,7 +26,8 @@ export type SizeView = { id: Id; label: string; position: number; priceCents?: n
 /** everySeason: the item has no season of its own (seasonId null) and is offered in each season that doesn't skip it. */
 export type StyleView = { id: Id; seasonId: Id | null; everySeason: boolean; name: string; description: string; manufacturerUrl: string; unitPriceCents: number; cut: Cut; typeId: Id; typeName: string; supportsArtwork: boolean; hasSizes: boolean; sizeLabel: string; hasColors: boolean; personalization: PersonalizationView | null; version: number; colors: ColorView[]; sizes: SizeView[]; designs: DesignView[]; backPhotoColorIds?: Id[]; artworkSwaps?: ArtworkSwapView[] };
 /** On one color of an item, every design shows toArtworkId wherever it would show fromArtworkId. */
-export type ArtworkSwapView = { id: Id; colorId: Id; fromArtworkId: Id; toArtworkId: Id; toAssetId: Id };
+/** placedSides: the sides where the swap has its own placement, used by every design showing it on that color. */
+export type ArtworkSwapView = { id: Id; colorId: Id; fromArtworkId: Id; toArtworkId: Id; toAssetId: Id; placedSides?: Side[] };
 /** A design members can choose for one item. Front and back artwork come from the gallery. */
 export type DesignView = { id: Id; styleId: Id; seasonDesignId?: Id | null; name: string; frontArtworkId: Id | null; backArtworkId: Id | null; frontAssetId: Id | null; backAssetId: Id | null; position: number; version: number };
 /** Where a gallery artwork is used: one side of one design. */

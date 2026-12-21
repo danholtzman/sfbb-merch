@@ -771,6 +771,7 @@ p { color: var(--muted); line-height: 1.6; }
 .swap-thumb { width: 52px; height: 40px; border-radius: 6px; border: 1px solid var(--border); display: inline-flex; align-items: center; justify-content: center; overflow: hidden; flex: none; }
 .swap-thumb img { max-width: 88%; max-height: 84%; object-fit: contain; }
 .swap-arrow { color: var(--muted); }
+.swap-placement { color: var(--muted); font-size: 12px; }
 .swap-actions { margin-left: auto; display: flex; gap: 12px; }
 .add-swap { justify-self: start; font-size: 13px; }
 .artwork-swaps > .text-button.muted { justify-self: start; }
