@@ -29,6 +29,9 @@ sfbb_cleanup() {
   exit "$sfbb_result"
 }
 trap sfbb_cleanup EXIT
+# Print how long each part takes, so a slow backup on the Pi is easy to place.
+sfbb_mark_start=$SECONDS
+sfbb_mark() { printf 'sfbb: Backup: %s took %ss.\n' "$1" $((SECONDS - sfbb_mark_start)); sfbb_mark_start=$SECONDS; }
 sfbb_release=none
 sfbb_volumes=(--volume "$sfbb_scripts/lib:/ops:ro")
 if [[ -f "$SFBB_ROOT/active-release.json" ]]; then
@@ -39,11 +42,16 @@ if [[ -f "$SFBB_ROOT/active-release.json" ]]; then
 fi
 [[ -z $(sfbb_compose ps --status running -q app) ]] || sfbb_running=1
 sfbb_compose stop app
+sfbb_mark 'stopping the app'
 sfbb_compose run --rm --no-deps -T --entrypoint python3 "${sfbb_volumes[@]}" migrate /ops/backup.py inspect /data "$sfbb_release" >&2
+sfbb_mark 'checking the database and images'
 sfbb_safe_restart=1
 sfbb_compose run --rm --no-deps -T --entrypoint python3 "${sfbb_volumes[@]}" migrate /ops/backup.py create /data "$sfbb_release" > "$sfbb_partial"
+sfbb_mark 'writing the archive'
 python3 "$sfbb_scripts/lib/backup.py" checksum "$sfbb_partial"
+sfbb_mark 'checksumming the archive'
 python3 "$sfbb_scripts/lib/backup.py" verify "$sfbb_partial" > "$sfbb_archive.manifest.json.pending"
+sfbb_mark 'verifying the archive'
 python3 "$sfbb_scripts/lib/backup.py" promote "$sfbb_partial" "$sfbb_archive"
 python3 "$sfbb_scripts/lib/backup.py" checksum "$sfbb_archive"
 mv "$sfbb_archive.manifest.json.pending" "$sfbb_archive.manifest.json"

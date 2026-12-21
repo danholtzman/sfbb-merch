@@ -21,7 +21,7 @@ It does every step of a manual update, in order, and stops at the first problem:
 7. Prints the active release and the health check, and lists any database migrations this release adds so you can check the release-specific steps below.
 8. Cleans up: runs `scripts/cleanup.sh --apply` on the Pi (see below), and on the Mac removes old builds in `releases/` and their images, keeping this one and the 2 newest others. A cleanup problem only prints a warning, because the new release is already live.
 
-Each step prints how long it took, and the run ends with a list of step timings. The Pi step also prints its own parts (checksum, image load, stop, backup, migration, startup) and how long the site was down.
+Each step prints how long it took, and the run ends with a list of step timings. The Pi step also prints its own parts (checksum, image load, writing the images to disk, stop, backup, migration, startup) and how long the site was down, and the backup prints its own parts too. After loading, the Pi waits for the SD card to finish writing the images (`sync`) while the site is still up, so stopping the app and the backup don't queue behind those writes.
 
 The manual commands it replaces are in [Build on the Mac](#build-on-the-mac) and [Deploy on the Pi](#deploy-on-the-pi-after-stage-12-and-approval).
 
