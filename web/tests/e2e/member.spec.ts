@@ -214,6 +214,17 @@ test.describe("size prices and pinned bag", { tag: "@member-ui" }, () => {
   for (const response of [original, preview]) expect(response.headers()["cache-control"]).toBe("private, max-age=31536000, immutable");
   expect((await request.get(`/api/assets/${design.frontAssetId}?size=huge`)).status()).toBe(422);
  });
+ test("the shop says artwork size and placement are approximate when an item carries artwork", async ({ page, request }, info) => {
+  const fixture = await memberFixture(request), suffix = randomUUID().slice(0, 6), note = page.getByText("The size and placement of artwork and logos are approximate");
+  const type = await request.post("/api/admin/merch-types", { headers: fixture.headers, data: { name: `Pin ${suffix}`, supportsArtwork: false } }); expect(type.status()).toBe(200);
+  const pin = await request.post(`/api/admin/seasons/${fixture.season.id}/catalog`, { headers: fixture.headers, data: { name: "Lapel pin", description: "Enamel", unitPriceCents: 500, typeId: (await type.json()).data.id, colors: [{ name: "Gold", hex: "#D9A21B" }], sizes: ["One size"] } }); expect(pin.status()).toBe(200);
+  await memberLogin(page); await expect(page.getByRole("tab")).toHaveCount(2); await expect(note).toHaveCount(1); await expect(note).toBeInViewport();
+  await page.screenshot({ path: info.outputPath("artwork-disclaimer.png") });
+  // A season of items without artwork has nothing to disclaim.
+  const catalog = (await (await request.get(`/api/admin/seasons/${fixture.season.id}/catalog`)).json()).data, style = catalog.styles.find((s: { id: string }) => s.id === fixture.style.id);
+  expect((await request.delete(`/api/admin/styles/${style.id}`, { headers: fixture.headers, data: { expectedVersion: style.version } })).status()).toBe(200);
+  await page.reload(); await expect(page.getByRole("heading", { name: "Lapel pin" })).toBeVisible(); await expect(note).toHaveCount(0);
+ });
  test("design tabs show each side's artwork on the chosen color, and zoom with it", async ({ page, request }) => {
   const fixture = await memberFixture(request); await memberLogin(page);
   const card = page.getByRole("article").first(), color = fixture.style.colors[0];

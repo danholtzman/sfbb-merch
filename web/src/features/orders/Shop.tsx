@@ -35,6 +35,7 @@ export function Shop({ initial }: { initial: ShopData }) {
   {data.season ? <>
    <div className="section-heading lineup-heading"><h1>{data.season.name}</h1></div>
    <p className="season-line"><span className={data.preview ? "status-badge status-yellow" : seasonStatusClass(data.status)}>{data.preview ? "Season preview" : data.status}</span><span>Through {displayDate(data.season.closesOn)}</span>{data.season.announcement && <span className="season-announcement">{data.season.announcement}</span>}</p>
+   {data.styles.some(s => s.supportsArtwork) && <p className="artwork-disclaimer">Pictures are mockups. The size and placement of artwork and logos are approximate and may vary on the finished item.</p>}
    {types.length > 1 && <div className="type-tabs" ref={tabsRef} role="tablist" aria-label="Merchandise types">{types.map(t => <button key={t.id} type="button" role="tab" id={`type-tab-${t.id}`} aria-controls="type-panel" aria-selected={t.id === activeType} className="type-tab" onClick={() => chooseType(t.id)}>{t.name}</button>)}</div>}
    <div className="product-grid" ref={lineupRef} {...(types.length > 1 ? { id: "type-panel", role: "tabpanel", "aria-labelledby": `type-tab-${activeType}` } : {})}>{data.styles.map(style => <Product key={`${data.season!.id}:${style.id}`} style={style} data={data} hidden={types.length > 1 && style.typeId !== activeType} />)}</div>
    {!data.styles.length && <p className="empty-state">No items have been added to this collection.</p>}

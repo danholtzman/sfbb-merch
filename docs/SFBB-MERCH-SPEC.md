@@ -232,7 +232,7 @@ Saving updates member, admin, and bag previews. Production may cache generated c
 
 ### Shop
 
-Use the current open collection, season name, announcement, status, and closing date. Each shirt card shows photo/composite, front/back toggle, name, price, description, selectable color swatches with visible selected color name, size dropdown, quantity input, and Add.
+Use the current open collection, season name, announcement, status, and closing date. When any item carries artwork, show one line under them saying that the size and placement of artwork and logos are approximate and may vary on the finished item. Each shirt card shows photo/composite, front/back toggle, name, price, description, selectable color swatches with visible selected color name, size dropdown, quantity input, and Add.
 
 
 Use a single 20px top margin for color choices and artwork-set selection (when shown). The size/quantity/Add product controls have a 12px top margin only when the design selector is immediately above them; otherwise they have no top margin. Place the optional manufacturer details link below the product controls. Avoid stacking margins between neighboring fields.

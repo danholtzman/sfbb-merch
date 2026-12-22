@@ -565,6 +565,8 @@ p { color: var(--muted); line-height: 1.6; }
 .season-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 0 0 24px; font-size: 13px; color: var(--muted); }
 .season-announcement { white-space: pre-wrap; overflow-wrap: anywhere; flex-basis: 100%; color: var(--muted); font-size: 14px; }
 @media (max-width: 600px) { .lineup-heading { margin-top: 20px; } .lineup-heading h1 { font-size: 24px; } .season-line { margin-bottom: 18px; } }
+.artwork-disclaimer { margin: -8px 0 24px; font-size: 13px; }
+@media (max-width: 600px) { .artwork-disclaimer { margin: -4px 0 18px; } }
 /* Loading state: a changing preview keeps the previous image, faded, under a spinner until the new one is ready. */
 .product-image, .style-preview, .bag-thumb, .zoom-content { position: relative; }
 .composite-svg, .design-swatch img { transition: opacity .15s; }
