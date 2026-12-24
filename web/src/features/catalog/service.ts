@@ -153,8 +153,8 @@ export function createCatalogService(client: PrismaClient = db) {
      if (type.supportsArtwork !== style.type.supportsArtwork) throw new AppError("INVALID_TYPE", 422, `Choose a type that ${style.type.supportsArtwork ? "supports" : "doesn't support"} artwork, like ${style.type.name}.`, { typeId: "Types with and without artwork can't be swapped." });
      singleOptions(type, style.sizes.length, style.colors.length);
     }
-    const { personalizable, personalizationLabel, personalizationMaxLength, personalizationRequired, ...details } = input;
-    const personalization = personalizable === undefined ? {} : personalizationData({ personalizable, personalizationLabel: personalizationLabel ?? style.personalizationLabel, personalizationMaxLength: personalizationMaxLength ?? style.personalizationMaxLength, personalizationRequired: personalizationRequired ?? style.personalizationRequired });
+    const { personalizable, personalizationLabel, personalizationMaxLength, personalizationRequired, personalizationPriceCents, ...details } = input;
+    const personalization = personalizable === undefined ? {} : personalizationData({ personalizable, personalizationLabel: personalizationLabel ?? style.personalizationLabel, personalizationMaxLength: personalizationMaxLength ?? style.personalizationMaxLength, personalizationRequired: personalizationRequired ?? style.personalizationRequired, personalizationPriceCents: personalizationPriceCents === undefined ? style.personalizationPriceCents : personalizationPriceCents });
     await tx.merchandiseStyle.update({ where: { id }, data: { ...details, ...personalization } }); return bump(tx, style);
    }, client);
   },

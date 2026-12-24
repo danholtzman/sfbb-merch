@@ -517,6 +517,10 @@ p { color: var(--muted); line-height: 1.6; }
 .money-input > span { display: flex; align-items: center; padding: 0 12px; background: var(--paper); color: var(--muted); border-right: 1px solid var(--border); font-weight: 400; }
 .money-input input { border: 0; border-radius: 0; height: 44px; }
 .default-price .money-input { max-width: 240px; margin-top: 8px; }
+.personalization-cost { display: flex; align-items: end; gap: 14px; margin: 14px 0 0; }
+.personalization-cost .money-input { width: 240px; max-width: 100%; }
+.personalization-cost .text-button { min-height: 46px; }
+.personalization-settings .personalization-cost + .field-help { margin: 8px 0 14px; }
 .size-editor { display: grid; gap: 10px; }
 .size-editor-head, .size-editor-row { display: grid; grid-template-columns: 24px minmax(0,1fr) minmax(0,1.2fr) 96px 104px; gap: 12px; align-items: center; }
 .size-editor-row { border-radius: 6px; background: var(--surface); }

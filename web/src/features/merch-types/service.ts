@@ -3,7 +3,7 @@ import type { PrismaClient, Prisma } from "../../generated/prisma/client";
 import type { MerchTypeView, RequestContext } from "../../domain/types";
 import { AppError } from "../../domain/errors";
 import { db, withTransaction, assertVersionWrite, type DbTransaction } from "../../server/db";
-import { idSchema, versionSchema, normalizedName } from "../../domain/schemas";
+import { centsSchema, idSchema, versionSchema, normalizedName } from "../../domain/schemas";
 import { DEFAULT_SIZE_LABEL, DEFAULT_SIZES, sizeList } from "./options";
 export const merchTypeSchema = z.strictObject({
  name: z.string().trim().min(1).max(40),
@@ -12,6 +12,7 @@ export const merchTypeSchema = z.strictObject({
  sizeLabel: z.string().trim().max(30).default(DEFAULT_SIZE_LABEL),
  defaultSizes: z.array(z.string().trim().min(1).max(40)).max(100).default(DEFAULT_SIZES),
  hasColors: z.boolean().default(true),
+ personalizationPriceCents: centsSchema.default(0),
 });
 export const merchTypeOrderSchema = z.strictObject({ typeIds: z.array(idSchema).min(1).max(200) });
 export type MerchTypeInput = z.input<typeof merchTypeSchema>;
@@ -23,15 +24,15 @@ export function parseMerchType<T>(schema: z.ZodType<T>, raw: unknown): T {
 function admin(ctx: RequestContext) { if (ctx.actor.role !== "admin") throw new AppError("FORBIDDEN", 403, "Administrator access is required."); }
 // Each item's size and color counts decide whether sizes or colors can be turned off.
 const withCount = { _count: { select: { styles: true } }, styles: { select: { name: true, _count: { select: { sizes: true, colors: true } } }, orderBy: [{ name: "asc" }, { id: "asc" }] } } satisfies Prisma.MerchTypeInclude;
-type Loaded = { id: string; name: string; supportsArtwork: boolean; hasSizes: boolean; sizeLabel: string; defaultSizes: string; hasColors: boolean; position: number; version: number; _count: { styles: number }; styles: Array<{ name: string; _count: { sizes: number; colors: number } }> };
+type Loaded = { id: string; name: string; supportsArtwork: boolean; hasSizes: boolean; sizeLabel: string; defaultSizes: string; hasColors: boolean; personalizationPriceCents: number; position: number; version: number; _count: { styles: number }; styles: Array<{ name: string; _count: { sizes: number; colors: number } }> };
 function view(type: Loaded): MerchTypeView {
- return { id: type.id, name: type.name, supportsArtwork: type.supportsArtwork, hasSizes: type.hasSizes, sizeLabel: type.sizeLabel || DEFAULT_SIZE_LABEL, defaultSizes: sizeList(type.defaultSizes), hasColors: type.hasColors, position: type.position, version: type.version, styleCount: type._count.styles,
+ return { id: type.id, name: type.name, supportsArtwork: type.supportsArtwork, hasSizes: type.hasSizes, sizeLabel: type.sizeLabel || DEFAULT_SIZE_LABEL, defaultSizes: sizeList(type.defaultSizes), hasColors: type.hasColors, personalizationPriceCents: type.personalizationPriceCents, position: type.position, version: type.version, styleCount: type._count.styles,
   multiSizeItem: type.styles.find(s => s._count.sizes > 1)?.name ?? null, multiColorItem: type.styles.find(s => s._count.colors > 1)?.name ?? null };
 }
 function data(input: z.output<typeof merchTypeSchema>) {
  const defaultSizes = sizeList(input.defaultSizes.join(","));
  if (input.hasSizes && !defaultSizes.length) throw new AppError("INVALID_INPUT", 422, "Give at least one starting size.", { defaultSizes: "Separate sizes with commas, such as 20 oz, 32 oz." });
- return { name: input.name, normalizedName: normalizedName(input.name), supportsArtwork: input.supportsArtwork, hasSizes: input.hasSizes, sizeLabel: input.sizeLabel || DEFAULT_SIZE_LABEL, defaultSizes: (defaultSizes.length ? defaultSizes : DEFAULT_SIZES).join(", "), hasColors: input.hasColors };
+ return { name: input.name, normalizedName: normalizedName(input.name), supportsArtwork: input.supportsArtwork, hasSizes: input.hasSizes, sizeLabel: input.sizeLabel || DEFAULT_SIZE_LABEL, defaultSizes: (defaultSizes.length ? defaultSizes : DEFAULT_SIZES).join(", "), hasColors: input.hasColors, personalizationPriceCents: input.personalizationPriceCents };
 }
 async function uniqueName(tx: DbTransaction, name: string, id?: string) {
  const clash = await tx.merchType.findFirst({ where: { normalizedName: normalizedName(name), ...(id ? { id: { not: id } } : {}) } });
@@ -69,9 +70,9 @@ export function createMerchTypeService(client: PrismaClient = db) {
     if (type.hasSizes && !input.hasSizes && existing.multiSizeItem) throw new AppError("TYPE_IN_USE", 409, `${existing.multiSizeItem} has more than one ${type.sizeLabel.toLowerCase()}, so sizes can't be turned off. Remove its extra ${type.sizeLabel.toLowerCase()} options first.`, { hasSizes: "An item has more than one size." });
     if (type.hasColors && !input.hasColors && existing.multiColorItem) throw new AppError("TYPE_IN_USE", 409, `${existing.multiColorItem} has more than one color, so colors can't be turned off. Remove its extra colors first.`, { hasColors: "An item has more than one color." });
     assertVersionWrite((await tx.merchType.updateMany({ where: { id, version }, data: { ...data(input), version: { increment: 1 } } })).count);
-    // The type name shows in each season's shop. Bump the seasons that use
-    // this type so open shop pages reload it.
-    await tx.season.updateMany({ where: { styles: { some: { typeId: id } } }, data: { version: { increment: 1 } } });
+    // The type's name and personalization cost show in each season's shop. Bump the
+    // seasons that offer its items, every-season ones included, so open bags are checked again.
+    await tx.season.updateMany({ where: { OR: [{ styles: { some: { typeId: id } } }, { everySeasonStyles: { some: { style: { typeId: id } } } }] }, data: { version: { increment: 1 } } });
     return view(await tx.merchType.findUniqueOrThrow({ where: { id }, include: withCount }));
    }, client);
   },
