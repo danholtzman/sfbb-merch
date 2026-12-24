@@ -255,3 +255,18 @@ it("admins permanently delete orders with a current version; members cannot, and
  await service.deleteOrder(admin, second.id, cancelled.version);
  expect(await database.client.order.count()).toBe(0);
 });
+it("charges personalization at the type's default or the item's own cost, and keeps the price of placed orders", async () => {
+ await personalize();
+ const style = await database.client.merchandiseStyle.findUniqueOrThrow({ where: { id: catalog.style.id } });
+ await database.client.merchType.update({ where: { id: style.typeId }, data: { personalizationPriceCents: 1000 } });
+ const lines = [{ ...line(), quantity: 1, personalization: "Alex" }, { ...line(), quantity: 1, personalization: "  " }];
+ const order = await service.submitOrder(member, { ...input(), lines }, randomUUID());
+ expect(order.lines.map(l => [l.personalization, l.unitPriceCents])).toEqual([["Alex", 3510], ["", 2510]]);
+ expect(order.amountOwedCents).toBe(6020);
+ await database.client.merchandiseStyle.update({ where: { id: style.id }, data: { personalizationPriceCents: 1500 } });
+ // The unchanged line keeps its price; a line whose text changes is priced again.
+ const edited = await service.editMemberOrder(member, order.code, order.version, { fullName: "Alex", lines: [{ ...lines[0], quantity: 2, originalLineId: order.lines[0].id }, { ...line(), quantity: 1, personalization: "Sam", originalLineId: order.lines[1].id }] });
+ expect(edited.lines.map(l => [l.personalization, l.unitPriceCents])).toEqual([["Alex", 3510], ["Sam", 4010]]);
+ await database.client.merchandiseStyle.update({ where: { id: style.id }, data: { personalizationPriceCents: 0 } });
+ expect((await service.submitOrder(member, { ...input(), lines: [lines[0]] }, randomUUID())).lines[0].unitPriceCents).toBe(2510);
+});

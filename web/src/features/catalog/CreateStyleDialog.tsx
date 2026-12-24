@@ -101,7 +101,7 @@ export function CreateStyleDialog({ types, styles, seasonId, seasonName, csrfTok
   <label>Description<input maxLength={160} value={values.description} onChange={e => setValues({ ...values, description: e.target.value })} /></label>
   <label>Manufacturer URL (optional)<input type="url" maxLength={2048} placeholder="https://" value={values.manufacturerUrl} onChange={e => setValues({ ...values, manufacturerUrl: e.target.value })} /></label>
   <label>Product code (optional)<input maxLength={60} placeholder="SKU or style number" value={values.productCode} onChange={e => setValues({ ...values, productCode: e.target.value })} /></label>
-  <PersonalizationFields draft={personalization} onChange={setPersonalization} />
+  <PersonalizationFields draft={personalization} typeName={type.name} defaultCents={type.personalizationPriceCents} onChange={draft => setPersonalization(draft)} />
   <EverySeasonOption checked={everySeason} seasonName={seasonName} onChange={setEverySeason} />
   {designsSection}
   {/* Items without colors have one set of product photos. */}

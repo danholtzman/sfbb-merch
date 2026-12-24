@@ -16,6 +16,18 @@ function parseCsv(text: string): string[][] {
 }
 test.describe("admin order management", { tag: "@admin-orders" }, () => {
  test.beforeEach(({ isMobile }) => { test.skip(isMobile,"Order administration is desktop only"); });
+ test("the order editor adds and takes off the personalization cost, but keeps a price set by hand", async ({ page, request }) => {
+  const fixture = await memberFixture(request), style = fixture.style as typeof fixture.style & { version: number };
+  const patched = await request.patch(`/api/admin/styles/${style.id}`, { headers: fixture.headers, data: { expectedVersion: style.version, description: "", manufacturerUrl: "", personalizable: true, personalizationLabel: "Name to add", personalizationPriceCents: 1000 } }); expect(patched.status()).toBe(200);
+  const line = { styleId: style.id, designId: fixture.set.id, colorId: style.colors[0].id, sizeId: style.sizes[0].id, quantity: 1 };
+  expect((await request.post("/api/orders", { headers: { ...fixture.headers, "Idempotency-Key": randomUUID() }, data: { seasonId: fixture.season.id, fullName: "Alex Morgan", note: "", lines: [line] } })).status()).toBe(200);
+  await page.goto("/login"); await page.getByLabel("Username",{exact:true}).fill("admin"); await page.getByLabel("Password",{exact:true}).fill(credentials.adminPassword); await page.getByRole("button",{name:/Sign in/}).click(); await expect(page).toHaveURL(/\/admin$/);
+  await page.getByRole("row").filter({ hasText: "Alex Morgan" }).getByRole("button",{name:"View ↗",exact:true}).click(); await page.getByRole("button",{name:"Edit order",exact:true}).click();
+  const editor = page.getByRole("dialog",{name:"Edit order"}), text = editor.getByLabel(/^Name to add/), price = editor.getByLabel("Unit price ($)",{exact:true});
+  await expect(price).toHaveValue("25.00"); await text.fill("Alex"); await expect(price).toHaveValue("35.00"); await text.fill(""); await expect(price).toHaveValue("25.00");
+  await price.fill("20.00"); await text.fill("Sam"); await expect(price).toHaveValue("20.00");
+  await editor.getByRole("button",{name:"Save order",exact:true}).click(); await expect(page.getByRole("dialog")).toHaveCount(0); await expect(page.getByTestId("total-owed")).toHaveText("$20.00");
+ });
  test("edits, preserves status, cancels/restores, and downloads all selected-season CSVs regardless of search", async ({ page, request }, info) => {
   const fixture = await memberFixture(request);
   const line = { styleId: fixture.style.id, designId: fixture.set.id, colorId: fixture.style.colors[0].id, sizeId: fixture.style.sizes[0].id, quantity: 2 };

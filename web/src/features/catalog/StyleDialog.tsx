@@ -17,7 +17,7 @@ import type { CatalogStyle, CatalogSnapshot } from "./service";
 import { PlacementEditor, type PlacementTarget, type Scope } from "../artwork/PlacementEditor";
 import { SeasonDesignChecklist, useSeasonDesigns } from "./SeasonDesigns";
 import { StyleSeasons, type SeasonChoice } from "./StyleSeasons";
-import { PersonalizationFields, personalizationDraft, personalizationInput, type PersonalizationDraft } from "./PersonalizationFields";
+import { PersonalizationFields, personalizationDraft, personalizationInput, tidyPersonalization, type PersonalizationDraft } from "./PersonalizationFields";
 type Details = { name: string; description: string; manufacturerUrl: string; productCode: string; typeId: string; personalization: PersonalizationDraft };
 type SaveState = "idle" | "saving" | "saved" | "error";
 const detailsOf = (style: CatalogStyle): Details => ({ name: style.name, description: style.description, manufacturerUrl: style.manufacturerUrl, productCode: style.productCode, typeId: style.typeId, personalization: personalizationDraft(style.personalization) });
@@ -52,6 +52,7 @@ export function StyleDialog({ types, style, seasonId, seasons, csrfToken, onClos
  // Types with and without artwork cannot be swapped, so offer only matching types.
  // A type without sizes or colors fits only an item with one size or color.
  const typeOptions = types.filter(t => t.id === style.typeId || (t.supportsArtwork === style.supportsArtwork && (t.hasSizes || style.sizes.length <= 1) && (t.hasColors || style.colors.length <= 1)));
+ const detailsType = types.find(t => t.id === details.typeId);
  // Designs are the season's designs, as a checklist. A design not linked to one (an
  // unnamed placeholder, or one added before every design became a season design) shows below it.
  const linked = style.designs.filter(d => d.seasonDesignId);
@@ -76,7 +77,8 @@ export function StyleDialog({ types, style, seasonId, seasons, csrfToken, onClos
  function saveDetails(draft: Details = details) {
   // A blank name isn't saved: the field goes back to the saved name.
   const name = draft.name.trim() || latest.current.name;
-  if (name !== draft.name) { draft = { ...draft, name }; setDetails(draft); }
+  const tidy = { ...draft, name, personalization: tidyPersonalization(draft.personalization) };
+  if (!sameDetails(tidy, draft)) { draft = tidy; setDetails(draft); }
   return save(async current => sameDetails(draft, detailsOf(current)) ? null : request(`/api/admin/styles/${current.id}`, "PATCH", { expectedVersion: current.version, name: draft.name, description: draft.description, manufacturerUrl: draft.manufacturerUrl, productCode: draft.productCode, typeId: draft.typeId, ...personalizationInput(draft.personalization) }));
  }
  function changeDetails(patch: Partial<Details>, now = false) { const draft = { ...details, ...patch }; setDetails(draft); if (now) void saveDetails(draft); }
@@ -182,7 +184,7 @@ export function StyleDialog({ types, style, seasonId, seasons, csrfToken, onClos
    <label>Manufacturer URL (optional)<input type="url" maxLength={2048} placeholder="https://" value={details.manufacturerUrl} onChange={e => changeDetails({ manufacturerUrl: e.target.value })} onBlur={() => void saveDetails()} /></label>
    <label>Product code (optional)<input maxLength={60} placeholder="SKU or style number" value={details.productCode} onChange={e => changeDetails({ productCode: e.target.value })} onBlur={() => void saveDetails()} /></label>
    <div onBlur={() => void saveDetails()}>
-    <PersonalizationFields draft={details.personalization} onChange={next => changeDetails({ personalization: next }, next.personalizable !== details.personalization.personalizable || next.personalizationRequired !== details.personalization.personalizationRequired)} />
+    <PersonalizationFields draft={details.personalization} typeName={detailsType?.name ?? style.typeName} defaultCents={detailsType?.personalizationPriceCents ?? 0} onChange={(next, saveNow = false) => changeDetails({ personalization: next }, saveNow || next.personalizable !== details.personalization.personalizable || next.personalizationRequired !== details.personalization.personalizationRequired)} />
    </div>
    <p className="field-help">Changes save as soon as you leave a field.</p>
 

@@ -13,7 +13,7 @@ import { createNotificationService } from "../notifications/service";
 import { assertPersonalization, personalizationOf } from "../merch-types/personalization";
 import { offeredIn } from "../catalog/every-season";
 import { mergeCartLines, cartTotal, variantKey } from "./cart";
-import { sizePrice } from "../../domain/pricing";
+import { linePrice } from "../../domain/pricing";
 import { submitSchema, memberEditSchema, adminEditSchema, idempotencySchema, parseOrder, type SubmitOrderInput, type MemberEditInput, type AdminEditInput } from "./validation";
 const include = { lines: { orderBy: { position: "asc" } }, season: true } as const;
 type LoadedOrder = Prisma.OrderGetPayload<{ include: typeof include }>;
@@ -46,8 +46,8 @@ async function newLine(tx: DbTransaction, seasonId: string, input: OrderLineInpu
  if (!style || !color || !size) throw unavailable();
  // Items of a type without artwork are ordered without a design; a design needs its front artwork.
  if (style.type.supportsArtwork ? !design || design.frontArtwork?.asset.mime !== "image/png" || (design.backArtwork !== null && design.backArtwork.asset.mime !== "image/png") : input.designId !== null) throw unavailable();
- const personalization = assertPersonalization(personalizationOf(style), input.personalization, style.name);
- return { ...input, personalization, unitPriceCents: sizePrice(style, size), styleName: style.name, designName: design?.name ?? "", ...lineNames(style.type, color, size), colorHex: color.hex };
+ const rule = personalizationOf(style), personalization = assertPersonalization(rule, input.personalization, style.name);
+ return { ...input, personalization, unitPriceCents: linePrice({ unitPriceCents: style.unitPriceCents, personalization: rule }, size, personalization), styleName: style.name, designName: design?.name ?? "", ...lineNames(style.type, color, size), colorHex: color.hex };
 }
 export function createOrderService(client: PrismaClient = db, options: { generateCode?: () => string; now?: () => Date; address?: string } = {}) {
  const clock = (ctx: RequestContext) => options.now?.() ?? ctx.now;

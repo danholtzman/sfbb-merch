@@ -68,6 +68,8 @@ model MerchType {
   defaultSizes             String             @default("XS, S, M, L, XL, 2XL, 3XL")
   /// Off: each item has one hidden color and members don't choose one.
   hasColors                Boolean            @default(true)
+  /// Added to the unit price of a personalized item, unless the item has its own cost.
+  personalizationPriceCents Int               @default(0)
   position                 Int                @default(0)
   version                  Int                @default(1)
   createdAt                DateTime           @default(now())
@@ -94,6 +96,8 @@ model MerchandiseStyle {
   personalizationLabel     String  @default("")
   personalizationMaxLength Int     @default(30)
   personalizationRequired  Boolean @default(false)
+  /// This item's own personalization cost; null uses its type's default.
+  personalizationPriceCents Int?
   position       Int               @default(0)
   version        Int               @default(1)
   createdAt      DateTime          @default(now())

@@ -19,6 +19,8 @@ test("admin adds a type without artwork, adds personalized merchandise of that t
  await dialog.getByRole("button", { name: "+ Add type", exact: true }).click();
  await dialog.getByLabel("Type name", { exact: true }).fill(name);
  await expect(dialog.getByLabel("Supports artwork", { exact: true })).toBeChecked();
+ await dialog.getByLabel("Default extra cost", { exact: true }).fill("10");
+ await page.screenshot({ path: info.outputPath("type-default-cost.png") });
  await dialog.getByLabel("Supports artwork", { exact: true }).uncheck();
  await dialog.getByRole("button", { name: "Add type", exact: true }).click();
  await expect(dialog.getByRole("status")).toHaveText(`Added ${name}`);
@@ -55,7 +57,7 @@ test("admin adds a type without artwork, adds personalized merchandise of that t
  await expect(dialog).toHaveCount(0);
  const card = page.getByRole("article").filter({ has: page.getByRole("heading", { name: `${name} item`, exact: true }) });
  await expect(card.locator(".type-chip")).toHaveText(name);
- await expect(card).toContainText("Members can add name on the side (up to 12 characters).");
+ await expect(card).toContainText("Members can add name on the side (up to 12 characters, +$10.00).");
  await expect(card).toContainText("No artwork");
  await expect(card.getByRole("button", { name: /Edit front/ })).toHaveCount(0);
  await page.getByRole("button", { name: "Merchandise types", exact: true }).click();
@@ -67,6 +69,14 @@ test("admin adds a type without artwork, adds personalized merchandise of that t
  await dialog.getByRole("button", { name: "Done", exact: true }).click();
  await card.getByRole("button", { name: "Manage merchandise", exact: true }).click();
  await expect(dialog.getByLabel("Field label", { exact: true })).toHaveValue("Name on the side");
+ // A blank cost uses the type's default; the item can have its own.
+ const cost = dialog.getByLabel("Extra cost", { exact: true });
+ await expect(cost).toHaveValue(""); await expect(cost).toHaveAttribute("placeholder", "10.00 default");
+ await cost.fill("15"); await cost.blur();
+ await expect(card).toContainText("+$15.00"); await expect(cost).toHaveValue("15.00");
+ await cost.scrollIntoViewIfNeeded(); await page.screenshot({ path: info.outputPath("item-own-cost.png") });
+ await dialog.getByRole("button", { name: "Use default", exact: true }).first().click();
+ await expect(card).toContainText("+$10.00"); await expect(cost).toHaveValue("");
  await dialog.getByLabel("Members can personalize this item", { exact: true }).uncheck();
  await expect(dialog.getByRole("status")).toHaveText("All changes saved");
  await expect(dialog.getByLabel("Field label", { exact: true })).toHaveCount(0);
@@ -81,26 +91,27 @@ test("admin adds a type without artwork, adds personalized merchandise of that t
 test("members enter personalization when ordering and see it on their order", { tag: "@member-ui" }, async ({ page, request }, info) => {
  const fixture = await memberFixture(request);
  const catalog = (await (await request.get(`/api/admin/seasons/${fixture.season.id}/catalog`)).json()).data;
- const personalized = await request.patch(`/api/admin/styles/${fixture.style.id}`, { headers: fixture.headers, data: { expectedVersion: catalog.styles[0].version, description: "", manufacturerUrl: "", personalizable: true, personalizationLabel: "Name to add", personalizationMaxLength: 10, personalizationRequired: true } }); expect(personalized.status()).toBe(200);
+ const personalized = await request.patch(`/api/admin/styles/${fixture.style.id}`, { headers: fixture.headers, data: { expectedVersion: catalog.styles[0].version, description: "", manufacturerUrl: "", personalizable: true, personalizationLabel: "Name to add", personalizationMaxLength: 10, personalizationRequired: true, personalizationPriceCents: 1000 } }); expect(personalized.status()).toBe(200);
  await memberLogin(page);
  const card = page.getByRole("article").first();
  await card.getByRole("combobox", { name: "Size" }).selectOption({ label: "L" });
  await card.getByRole("button", { name: "Add +", exact: true }).click();
  await expect(card.getByRole("alert")).toContainText("Enter name to add for this item.");
- await card.getByLabel("Name to add", { exact: true }).fill("Alex M");
+ await card.getByLabel("Name to add (+$10.00)", { exact: true }).fill("Alex M");
  await card.getByRole("button", { name: "Add +", exact: true }).click();
  await expect(card.getByRole("status")).toHaveText("1 added to your bag.");
- await expect(card.getByLabel("Name to add", { exact: true })).toHaveValue("");
+ await expect(card.getByLabel("Name to add (+$10.00)", { exact: true })).toHaveValue("");
  await page.screenshot({ path: info.outputPath("personalization-shop.png"), fullPage: true });
  await page.getByRole("button", { name: /Bag 1/ }).click();
- await expect(page.getByRole("dialog")).toContainText("Personalization: Alex M");
+ await expect(page.getByRole("dialog")).toContainText("Personalization: Alex M (+$10.00 included)");
+ await page.screenshot({ path: info.outputPath("personalization-bag.png") });
  await page.getByRole("button", { name: "Continue to checkout" }).click();
  await page.getByLabel("Full name", { exact: true }).fill("Personal Member");
  await page.getByRole("button", { name: "Place order", exact: true }).click();
  await expect(page.getByRole("dialog")).toContainText("Personalization: Alex M");
  const code = await page.getByTestId("order-code").textContent();
  const orders = (await (await request.get(`/api/admin/orders?seasonId=${fixture.season.id}`)).json()).data;
- expect(orders.find((o: { code: string }) => o.code === code).lines[0]).toMatchObject({ personalization: "Alex M" });
+ expect(orders.find((o: { code: string }) => o.code === code).lines[0]).toMatchObject({ personalization: "Alex M", unitPriceCents: fixture.style.unitPriceCents + 1000 });
 });
 test("members order merchandise without artwork and its order has no artwork set", { tag: "@member-ui" }, async ({ page, request }, info) => {
  const fixture = await memberFixture(request);
