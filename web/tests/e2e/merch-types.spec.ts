@@ -120,8 +120,13 @@ test("members order merchandise without artwork and its order has no artwork set
  const created = await request.post(`/api/admin/seasons/${fixture.season.id}/catalog`, { headers: fixture.headers, data: { name: "Plain tote", description: "Canvas bag", unitPriceCents: 1500, cut: "plain", typeId: (await type.json()).data.id, colors: [{ name: "Natural", hex: "#EEE6D2" }], sizes: ["One size"], designs: [] } }); expect(created.status()).toBe(200);
  await memberLogin(page);
  const card = page.getByRole("article").filter({ has: page.getByRole("heading", { name: "Plain tote", exact: true }) });
- // Each merchandise type has its own tab; the tote is on its type's tab.
- await expect(card).toBeHidden();
+ // The shop opens on All, and each merchandise type has its own tab.
+ const all = page.getByRole("tab", { name: "All", exact: true });
+ await expect(all).toHaveAttribute("aria-selected", "true"); await expect(all).toHaveText("All2");
+ await expect(page.getByRole("article")).toHaveCount(2); await expect(card).toBeVisible();
+ await page.getByRole("tab", { name: "T-shirt", exact: true }).click(); await expect(card).toBeHidden();
+ await all.click(); await expect(page.getByRole("article")).toHaveCount(2);
+ await page.screenshot({ path: info.outputPath("shop-all-types.png") });
  await page.getByRole("tab", { name: typeName, exact: true }).click();
  await expect(page.getByRole("tab", { name: typeName, exact: true })).toHaveAttribute("aria-selected", "true");
  await expect(card).toBeVisible(); await expect(page.getByRole("article")).toHaveCount(1);

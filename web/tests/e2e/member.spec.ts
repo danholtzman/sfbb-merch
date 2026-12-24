@@ -218,7 +218,7 @@ test.describe("size prices and pinned bag", { tag: "@member-ui" }, () => {
   const fixture = await memberFixture(request), suffix = randomUUID().slice(0, 6), note = page.getByText("The size and placement of artwork and logos are approximate");
   const type = await request.post("/api/admin/merch-types", { headers: fixture.headers, data: { name: `Pin ${suffix}`, supportsArtwork: false } }); expect(type.status()).toBe(200);
   const pin = await request.post(`/api/admin/seasons/${fixture.season.id}/catalog`, { headers: fixture.headers, data: { name: "Lapel pin", description: "Enamel", unitPriceCents: 500, typeId: (await type.json()).data.id, colors: [{ name: "Gold", hex: "#D9A21B" }], sizes: ["One size"] } }); expect(pin.status()).toBe(200);
-  await memberLogin(page); await expect(page.getByRole("tab")).toHaveCount(2); await expect(note).toHaveCount(1); await expect(note).toBeInViewport();
+  await memberLogin(page); await expect(page.getByRole("tab")).toHaveCount(3); await expect(note).toHaveCount(1); await expect(note).toBeInViewport();
   await page.screenshot({ path: info.outputPath("artwork-disclaimer.png") });
   // A season of items without artwork has nothing to disclaim.
   const catalog = (await (await request.get(`/api/admin/seasons/${fixture.season.id}/catalog`)).json()).data, style = catalog.styles.find((s: { id: string }) => s.id === fixture.style.id);
