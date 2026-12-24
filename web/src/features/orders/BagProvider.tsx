@@ -22,12 +22,13 @@ export function BagProvider({ sessionId, csrfToken, children }: { sessionId: str
  const cartRef = useRef<CartState>(empty);
  const attempt = useRef<{ payload: string; key: string } | null>(null);
  useEffect(() => {
-  let restored: CartState | null = null;
+  let restored: CartState | null = null, active = true;
   try { const raw = sessionStorage.getItem("sfbb:cart"); restored = restoreCart(raw, sessionId); const saved = raw ? JSON.parse(raw) : null; if (saved?.sessionId === sessionId && typeof saved.attempt?.payload === "string" && typeof saved.attempt?.key === "string") attempt.current = saved.attempt; } catch { /* In-memory bag remains usable. */ }
-  queueMicrotask(() => { replaceState(restored ?? empty); setReady(true); });
+  // Skipped once this effect is cleaned up: a late restore would wipe the season the shop has set since, and checkout would then empty the bag.
+  queueMicrotask(() => { if (!active) return; replaceState(restored ?? empty); setReady(true); });
   const clear = () => { setNotice(""); replaceState(empty); attempt.current = null; setPanel(null); setDetails(null); setConfirmation(null); };
   window.addEventListener("sfbb:signout", clear); window.addEventListener("sfbb:season-change", clear);
-  return () => { window.removeEventListener("sfbb:signout", clear); window.removeEventListener("sfbb:season-change", clear); };
+  return () => { active = false; window.removeEventListener("sfbb:signout", clear); window.removeEventListener("sfbb:season-change", clear); };
  }, [sessionId]);
  function replaceState(next: CartState) { cartRef.current = next; setState(next); }
  function persist(next: CartState) { try { sessionStorage.setItem("sfbb:cart", JSON.stringify({ sessionId, state: next, attempt: attempt.current })); } catch { /* Disabled storage does not prevent ordering. */ } }
