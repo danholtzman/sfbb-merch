@@ -18,16 +18,21 @@ export function Shop({ initial }: { initial: ShopData }) {
  const bag = useBag();
  useEffect(() => { if (bag.ready) bag.configure(initial.preview ? initial : bag.state.editing?.catalog ?? initial); }, [initial, bag.ready]); // eslint-disable-line react-hooks/exhaustive-deps
  const data = bag.state.editing ? bag.data ?? bag.state.editing.catalog : bag.data ?? initial;
- // One tab per merchandise type. Older saved catalogs carry no type list, so it falls back to the items' own types.
+ // All items first, then one tab per merchandise type. Older saved catalogs carry no type list, so it falls back to the items' own types.
  const types = data.types ?? [...new Map(data.styles.map(s => [s.typeId, { id: s.typeId, name: s.typeName }])).values()];
  const [chosenType, setChosenType] = useState("");
- const activeType = types.some(t => t.id === chosenType) ? chosenType : types[0]?.id ?? "";
+ // Empty means All, which is also where a chosen type that left the lineup falls back to.
+ const activeType = types.length > 1 && types.some(t => t.id === chosenType) ? chosenType : "";
+ const tabs = [{ id: "", name: "All", count: data.styles.length }, ...types.map(t => ({ ...t, count: data.styles.filter(s => s.typeId === t.id).length }))];
+ // Under All, items follow the order of the tabs.
+ const typeOrder = new Map(types.map((t, i) => [t.id, i]));
+ const styles = [...data.styles].sort((a, b) => (typeOrder.get(a.typeId) ?? types.length) - (typeOrder.get(b.typeId) ?? types.length));
  const tabsRef = useRef<HTMLDivElement>(null), lineupRef = useRef<HTMLDivElement>(null);
  function chooseType(id: string) {
   setChosenType(id);
   // When the tabs are pinned, jump back to the top of the lineup so the new type starts in view.
-  const tabs = tabsRef.current, lineup = lineupRef.current;
-  if (tabs && lineup && lineup.getBoundingClientRect().top < tabs.getBoundingClientRect().bottom) window.scrollTo({ top: window.scrollY + lineup.getBoundingClientRect().top - tabs.getBoundingClientRect().bottom - 16 });
+  const bar = tabsRef.current, lineup = lineupRef.current;
+  if (bar && lineup && lineup.getBoundingClientRect().top < bar.getBoundingClientRect().bottom) window.scrollTo({ top: window.scrollY + lineup.getBoundingClientRect().top - bar.getBoundingClientRect().bottom - 16 });
  }
  return <section className="member-shop">
   {bag.state.editing && <div className="preview-notice"><strong>Editing order {bag.state.editing.code}</strong><p>Adjust your bag, then check out to save changes to this order.</p><button className="text-button" onClick={() => { bag.dispatch({ type: "CLEAR" }); bag.configure(initial); }}>Discard changes</button></div>}
@@ -36,8 +41,8 @@ export function Shop({ initial }: { initial: ShopData }) {
    <div className="section-heading lineup-heading"><h1>{data.season.name}</h1></div>
    <p className="season-line"><span className={data.preview ? "status-badge status-yellow" : seasonStatusClass(data.status)}>{data.preview ? "Season preview" : data.status}</span><span>Through {displayDate(data.season.closesOn)}</span>{data.season.announcement && <span className="season-announcement">{data.season.announcement}</span>}</p>
    {data.styles.some(s => s.supportsArtwork) && <p className="artwork-disclaimer">Pictures are mockups. The size and placement of artwork and logos are approximate and may vary on the finished item.</p>}
-   {types.length > 1 && <div className="type-tabs" ref={tabsRef} role="tablist" aria-label="Merchandise types">{types.map(t => <button key={t.id} type="button" role="tab" id={`type-tab-${t.id}`} aria-controls="type-panel" aria-selected={t.id === activeType} className="type-tab" onClick={() => chooseType(t.id)}>{t.name}</button>)}</div>}
-   <div className="product-grid" ref={lineupRef} {...(types.length > 1 ? { id: "type-panel", role: "tabpanel", "aria-labelledby": `type-tab-${activeType}` } : {})}>{data.styles.map(style => <Product key={`${data.season!.id}:${style.id}`} style={style} data={data} hidden={types.length > 1 && style.typeId !== activeType} />)}</div>
+   {types.length > 1 && <div className="type-tabs" ref={tabsRef}><div className="type-filter"><span className="type-filter-label" id="type-filter-label">Shop by type</span><div className="type-filter-options" role="tablist" aria-labelledby="type-filter-label">{tabs.map(t => <button key={t.id || "all"} type="button" role="tab" id={`type-tab-${t.id || "all"}`} aria-controls="type-panel" aria-selected={t.id === activeType} className="type-tab" onClick={() => chooseType(t.id)}>{t.name}<span className="type-count" aria-hidden="true">{t.count}</span></button>)}</div></div></div>}
+   <div className="product-grid" ref={lineupRef} {...(types.length > 1 ? { id: "type-panel", role: "tabpanel", "aria-labelledby": `type-tab-${activeType || "all"}` } : {})}>{styles.map(style => <Product key={`${data.season!.id}:${style.id}`} style={style} data={data} hidden={!!activeType && style.typeId !== activeType} />)}</div>
    {!data.styles.length && <p className="empty-state">No items have been added to this collection.</p>}
   </> : <><h1>Season shop</h1><p>No collection is available yet.</p></>}
  </section>;
