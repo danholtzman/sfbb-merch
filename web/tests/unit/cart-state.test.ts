@@ -43,8 +43,11 @@ it("keeps different personalization on separate bag lines and drops text the cat
  bag = cartReducer(bag, { type: "ADD", line: { ...line, key: "three", personalization: "Sam" } });
  expect(bag.lines.map(l => [l.personalization, l.quantity])).toEqual([["Alex", 2], ["Sam", 1]]);
  const style = { id: "style", seasonId: "season", everySeason: false, name: "Tee", description: "", manufacturerUrl: "", unitPriceCents: 2500, cut: "classic" as const, typeId: "type", typeName: "Jacket", hasSizes: true, sizeLabel: "Size", hasColors: true, version: 1, colors: [{ id: "blue", name: "Blue", hex: "#1247ED", position: 0 }], sizes: [{ id: "large", label: "L", position: 0 }], supportsArtwork: true, designs: [{ id: "set", styleId: "style", name: "Pair", frontArtworkId: null, backArtworkId: null, frontAssetId: null, backAssetId: null, position: 0, version: 1 }] };
- const catalog = (personalization: { label: string; maxLength: number; required: boolean } | null): ShopData => ({ season: { id: "season", name: "S", opensOn: "2026-10-01", closesOn: "2026-10-31", announcement: "", lifecycle: "PUBLISHED", version: 1 }, styles: [{ ...style, personalization }], open: true, preview: false, status: "Open", confirmationEmailsEnabled: false });
+ const catalog = (rule: { label: string; maxLength: number; required: boolean; priceCents?: number } | null): ShopData => ({ season: { id: "season", name: "S", opensOn: "2026-10-01", closesOn: "2026-10-31", announcement: "", lifecycle: "PUBLISHED", version: 1 }, styles: [{ ...style, personalization: rule && { priceCents: 0, ownPriceCents: null, ...rule } }], open: true, preview: false, status: "Open", confirmationEmailsEnabled: false });
  expect(cartReducer(bag, { type: "REMOVE_UNAVAILABLE", catalog: catalog({ label: "Name", maxLength: 4, required: false }) }).lines.map(l => l.personalization)).toEqual(["Alex", "Sam"]);
  expect(cartReducer(bag, { type: "REMOVE_UNAVAILABLE", catalog: catalog({ label: "Name", maxLength: 3, required: false }) }).lines.map(l => l.personalization)).toEqual(["Sam"]);
  expect(cartReducer(bag, { type: "REMOVE_UNAVAILABLE", catalog: catalog(null) }).lines).toEqual([]);
+ // A changed personalization cost reprices only the lines with text.
+ bag = cartReducer(bag, { type: "ADD", line: { ...line, key: "four" } });
+ expect(cartReducer(bag, { type: "REMOVE_UNAVAILABLE", catalog: catalog({ label: "Name", maxLength: 4, required: false, priceCents: 1000 }) }).lines.map(l => [l.personalization, l.unitPriceCents])).toEqual([["Alex", 3500], ["Sam", 3500], ["", 2500]]);
 });

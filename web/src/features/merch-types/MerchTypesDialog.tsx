@@ -1,13 +1,14 @@
 "use client";
 import { useRef, useState, type FormEvent, type KeyboardEvent, type PointerEvent } from "react";
 import { Modal } from "../../components/Modal";
+import { parseUsd } from "../../domain/money";
 import type { MerchTypeView } from "../../domain/types";
 import { catalogRequest } from "../catalog/api";
 import { ErrorMessage, type SeasonError } from "../seasons/SeasonDialog";
 import { DEFAULT_SIZE_LABEL, DEFAULT_SIZES, lowerLabel, sizeList, typeSummary } from "./options";
-type Draft = { name: string; supportsArtwork: boolean; hasSizes: boolean; sizeLabel: string; defaultSizes: string; hasColors: boolean };
-const blank: Draft = { name: "", supportsArtwork: true, hasSizes: true, sizeLabel: DEFAULT_SIZE_LABEL, defaultSizes: DEFAULT_SIZES.join(", "), hasColors: true };
-const draftOf = (type: MerchTypeView): Draft => ({ name: type.name, supportsArtwork: type.supportsArtwork, hasSizes: type.hasSizes, sizeLabel: type.sizeLabel, defaultSizes: type.defaultSizes.join(", "), hasColors: type.hasColors });
+type Draft = { name: string; supportsArtwork: boolean; hasSizes: boolean; sizeLabel: string; defaultSizes: string; hasColors: boolean; personalizationPrice: string };
+const blank: Draft = { name: "", supportsArtwork: true, hasSizes: true, sizeLabel: DEFAULT_SIZE_LABEL, defaultSizes: DEFAULT_SIZES.join(", "), hasColors: true, personalizationPrice: "0.00" };
+const draftOf = (type: MerchTypeView): Draft => ({ name: type.name, supportsArtwork: type.supportsArtwork, hasSizes: type.hasSizes, sizeLabel: type.sizeLabel, defaultSizes: type.defaultSizes.join(", "), hasColors: type.hasColors, personalizationPrice: (type.personalizationPriceCents / 100).toFixed(2) });
 export const artworkSummary = (type: MerchTypeView) => typeSummary(type);
 const countLabel = (count: number) => `${count} item${count === 1 ? "" : "s"}`;
 export function MerchTypesDialog({ types, csrfToken, onClose, onChanged }: { types: MerchTypeView[]; csrfToken: string; onClose: () => void; onChanged: () => Promise<void> }) {
@@ -18,7 +19,7 @@ export function MerchTypesDialog({ types, csrfToken, onClose, onChanged }: { typ
  function save(event: FormEvent) {
   event.preventDefault();
   void run(async () => {
-   const input = { name: draft.name, supportsArtwork: draft.supportsArtwork, hasSizes: draft.hasSizes, sizeLabel: draft.sizeLabel.trim() || DEFAULT_SIZE_LABEL, defaultSizes: sizeList(draft.defaultSizes), hasColors: draft.hasColors };
+   const input = { name: draft.name, supportsArtwork: draft.supportsArtwork, hasSizes: draft.hasSizes, sizeLabel: draft.sizeLabel.trim() || DEFAULT_SIZE_LABEL, defaultSizes: sizeList(draft.defaultSizes), hasColors: draft.hasColors, personalizationPriceCents: parseUsd(draft.personalizationPrice.trim() || "0") };
    if (input.hasSizes && !input.defaultSizes.length) throw { message: "Give at least one starting size, separated by commas." };
    const target = editing;
    if (target === "new") await catalogRequest<MerchTypeView>(csrfToken, "/api/admin/merch-types", "POST", input);
@@ -71,6 +72,10 @@ export function MerchTypesDialog({ types, csrfToken, onClose, onChanged }: { typ
   <label>Type name<input autoFocus required maxLength={40} placeholder="Example: Pajamas" value={draft.name} onChange={e => setDraft({ ...draft, name: e.target.value })} /></label>
   <label className="checkbox-label"><input type="checkbox" checked={draft.supportsArtwork} disabled={editing !== "new" && editing.styleCount > 0} onChange={e => setDraft({ ...draft, supportsArtwork: e.target.checked })} />Supports artwork</label>
   <p className="field-help">{editing !== "new" && editing.styleCount > 0 ? `${countLabel(editing.styleCount)} use${editing.styleCount === 1 ? "s" : ""} this type, so this setting is locked.` : "Merchandise of this type can show season artwork. Turn this off for items such as plain bottles, bags or stickers."}</p>
+  <section className="type-settings"><h3>Personalization</h3>
+   <label className="default-price">Default extra cost<div className="money-input"><span aria-hidden="true">$</span><input aria-label="Default extra cost" type="number" min="0" step="0.01" value={draft.personalizationPrice} onChange={e => setDraft({ ...draft, personalizationPrice: e.target.value })} /></div></label>
+   <p className="field-help">Added to the price when a member personalizes an item of this type. Each item can set its own cost. Use 0 for no charge.</p>
+  </section>
   <SizeSettings draft={draft} type={editing === "new" ? null : editing} onChange={setDraft} />
   <section className="type-settings"><h3>Colors</h3>
    <label className="checkbox-label"><input type="checkbox" checked={draft.hasColors} disabled={draft.hasColors && editing !== "new" && editing.hasColors && !!editing.multiColorItem} onChange={e => setDraft({ ...draft, hasColors: e.target.checked })} />Items come in colors</label>
@@ -81,7 +86,7 @@ export function MerchTypesDialog({ types, csrfToken, onClose, onChanged }: { typ
   <div className="dialog-actions"><button className="primary" type="submit" disabled={busy}>{busy ? "Saving…" : editing === "new" ? "Add type" : "Save type"}</button><button className="secondary" type="button" disabled={busy} onClick={() => { setEditing(null); setError(null); }}>Back to types</button></div>
  </form></Modal>;
  return <Modal title="Merchandise types" onClose={onClose} busy={busy}>
-  <p>Types apply to every season. Each merchandise item belongs to one type. Personalization is set on each item. Drag types to set the order of the tabs in the shop.</p>
+  <p>Types apply to every season. Each merchandise item belongs to one type. Drag types to set the order of the tabs in the shop.</p>
   <ul className="merch-type-list">{shown.map((type, index) => <li key={type.id} ref={el => { if (el) rows.current.set(type.id, el); else rows.current.delete(type.id); }} className={type.id === draggingId ? "dragging" : undefined}><button type="button" className="drag-handle" aria-disabled={busy} aria-label={`Reorder ${type.name}`} title="Drag to reorder. Arrow keys also move it." onPointerDown={e => startDrag(e, type)} onPointerMove={dragMove} onPointerUp={() => endDrag()} onPointerCancel={() => endDrag(true)} onKeyDown={e => keyMove(e, index)}><span aria-hidden="true">⠿</span></button><div><strong>{type.name}</strong><small>{artworkSummary(type)} · {countLabel(type.styleCount)}</small></div><button className="secondary" disabled={busy} onClick={() => open(type)}>Edit</button><button className="text-button" disabled={busy || type.styleCount > 0 || types.length <= 1} title={type.styleCount > 0 ? "Merchandise uses this type" : undefined} onClick={() => { setConfirm(type); setError(null); }}>Delete</button></li>)}</ul>
   <ErrorMessage error={error} />{message && <p role="status" className="saved-message">{message}</p>}
   <div className="dialog-actions"><button className="primary" disabled={busy} onClick={() => open("new")}>+ Add type</button><button className="secondary" disabled={busy} onClick={onClose}>Done</button></div>

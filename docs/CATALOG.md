@@ -34,7 +34,7 @@ Each type also says whether its items come in **sizes** and **colors**, what siz
 
 Items of a type without artwork have no designs or placements. Members order them without choosing a design, order lines store a null `designId` and empty `designName`, and publishing does not ask for artwork for them. The bag, orders, emails and CSVs leave the artwork out for those lines. Season copies keep each item's type and personalization, and copy designs only for types with artwork.
 
-Personalization is set on each item, not on its type. An item with personalization has a field label (up to 40 characters), a character limit (1–200) and a required flag. Members see the field on that item's shop card and the text is saved on each order line (see `ORDERS.md`). Saving an item increments its season's version, so open bags are checked again at checkout. A bag line whose text no longer fits the item's rules is removed on that check. The migration `20261217210000_item_personalization_type_artwork` copied each type's former personalization settings onto its items and turned artwork on for every existing type.
+Personalization is set on each item, not on its type. An item with personalization has a field label (up to 40 characters), a character limit (1–200), a required flag and an optional extra cost. Each merchandise type has a default extra cost ($0 unless set); an item with a blank cost uses it, and an item's own cost, including $0, replaces it. The cost is added to the unit price of each line with text, on top of the size's price. Changing a type's default applies to every item that uses it and checks open bags again; placed orders keep their prices. Members see the field on that item's shop card and the text is saved on each order line (see `ORDERS.md`). Saving an item increments its season's version, so open bags are checked again at checkout. A bag line whose text no longer fits the item's rules is removed on that check. The migration `20261217210000_item_personalization_type_artwork` copied each type's former personalization settings onto its items and turned artwork on for every existing type.
 
 There are no placeholder shapes: a color without a product photo previews as a plain “No product photo” panel, and the season can't be published until every color has a front photo (see `ARTWORK.md`). Use the size “One size” for items without sizes. Each size may have its own price (`StyleSize.priceCents`); null uses the item's `unitPriceCents`. Start from copies a template size's own price to a size with the same name, and copying a season copies size prices.
 
@@ -66,10 +66,10 @@ All endpoints use the Node runtime, dynamic handlers, and `Cache-Control: no-sto
 | `/api/admin/styles/:id/designs` | POST | expectedVersion (item), name, frontArtworkId, backArtworkId; returns the item (refused for types without artwork) |
 | `/api/admin/designs/:id` | PATCH | expectedVersion (design), name, frontArtworkId, backArtworkId; returns the item |
 | `/api/admin/designs/:id` | DELETE | expectedVersion (design); refused for the last design or a design used by any order; returns the item with removedDesignIds |
-| `/api/admin/styles/:id` | PATCH | expectedVersion, description, manufacturerUrl, productCode?, typeId?, cut?, personalizable?, personalizationLabel?, personalizationMaxLength?, personalizationRequired? |
+| `/api/admin/styles/:id` | PATCH | expectedVersion, description, manufacturerUrl, productCode?, typeId?, cut?, personalizable?, personalizationLabel?, personalizationMaxLength?, personalizationRequired?, personalizationPriceCents? (null uses the type's default) |
 | `/api/admin/styles/:id` | DELETE | expectedVersion; returns deletedStyleId |
 | `/api/admin/merch-types` | GET | Merchandise types with styleCount |
-| `/api/admin/merch-types` | POST | name, supportsArtwork? (default true) |
+| `/api/admin/merch-types` | POST | name, supportsArtwork? (default true), personalizationPriceCents? (default 0) |
 | `/api/admin/merch-types/:id` | PATCH | expectedVersion plus the POST fields |
 | `/api/admin/merch-types/:id` | DELETE | expectedVersion; returns deletedTypeId |
 

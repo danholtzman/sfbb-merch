@@ -181,3 +181,36 @@ it("reorders types and the shop shows its type tabs in that order", async () => 
   for (const bad of [{ typeIds: [] }, { typeIds: ["nope"] }, { typeIds: order, extra: 1 }]) await expect(service.reorderTypes(ctx, bad)).rejects.toMatchObject({ status: 422 });
   await expect(service.reorderTypes(member, { typeIds: order })).rejects.toMatchObject({ status: 403 });
 });
+
+it("gives items their type's personalization cost unless they have their own", async () => {
+  const c = await seedCatalog(database.client), catalog = createCatalogService(database.client);
+  const type = await service.createType(ctx, { name: "Jacket", personalizationPriceCents: 1000 });
+  expect(type.personalizationPriceCents).toBe(1000);
+  expect((await service.createType(ctx, { name: "Hat" })).personalizationPriceCents).toBe(0);
+  for (const bad of [-1, 1.5, null]) await expect(service.createType(ctx, { name: "Bad", personalizationPriceCents: bad as number })).rejects.toMatchObject({ status: 422 });
+  const jacket = { ...pjs, name: "Jacket", typeId: type.id, personalizable: true, personalizationLabel: "Name" };
+  const style = await catalog.createStyle(ctx, c.season.id, jacket);
+  expect(style.personalization).toMatchObject({ priceCents: 1000, ownPriceCents: null });
+  const details = { description: "", manufacturerUrl: "", personalizable: true };
+  const own = await catalog.updateStyleDetails(ctx, style.id, style.version, { ...details, personalizationPriceCents: 1500 });
+  expect(own.personalization).toMatchObject({ priceCents: 1500, ownPriceCents: 1500 });
+  const kept = await catalog.updateStyleDetails(ctx, style.id, own.version, details);
+  expect(kept.personalization).toMatchObject({ priceCents: 1500 });
+  const copy = await createSeasonService(database.client).createSeason(ctx, { name: "Next", opensOn: "2027-01-01", closesOn: "2027-01-31", announcement: "", copyFromSeasonId: c.season.id, reuseArtwork: false });
+  expect((await catalog.getCatalog(ctx, copy.id)).styles.find(s => s.name === "Jacket")?.personalization).toMatchObject({ ownPriceCents: 1500 });
+  const reset = await catalog.updateStyleDetails(ctx, style.id, kept.version, { ...details, personalizationPriceCents: null });
+  expect(reset.personalization).toMatchObject({ priceCents: 1000, ownPriceCents: null });
+  const off = await catalog.updateStyleDetails(ctx, style.id, reset.version, { ...details, personalizable: false, personalizationPriceCents: 500 });
+  expect(off.personalization).toBeNull();
+  expect(await database.client.merchandiseStyle.findUniqueOrThrow({ where: { id: style.id } })).toMatchObject({ personalizationPriceCents: null });
+});
+
+it("rechecks open bags in every season that offers an item when its type changes", async () => {
+  const c = await seedCatalog(database.client), catalog = createCatalogService(database.client);
+  const type = await service.createType(ctx, { name: "Bottle", supportsArtwork: false });
+  await catalog.createStyle(ctx, c.season.id, { ...pjs, typeId: type.id, everySeason: true });
+  const version = async () => (await database.client.season.findUniqueOrThrow({ where: { id: c.season.id } })).version;
+  const before = await version();
+  await service.updateType(ctx, type.id, 1, { name: "Bottle", supportsArtwork: false, personalizationPriceCents: 700 });
+  expect(await version()).toBe(before + 1);
+});

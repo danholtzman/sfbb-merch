@@ -18,7 +18,7 @@ Codes use six cryptographically random characters from ABCDEFGHJKLMNPQRSTUVWXYZ2
 
 ## Editing and history
 
-Every line may include `personalization` text. The server trims it, collapses inner whitespace, and checks it against the item's own personalization settings: text is refused for an item without personalization, required text must not be empty, and the item's character limit applies. The text is part of the variant identity, so equal text merges and different text stays on separate lines. The stored line keeps the text even if the item's settings change later.
+Every line may include `personalization` text. The server trims it, collapses inner whitespace, and checks it against the item's own personalization settings: text is refused for an item without personalization, required text must not be empty, and the item's character limit applies. A line with text costs the size's price plus the item's personalization cost, stored together as the line's unit price. The text is part of the variant identity, so equal text merges and different text stays on separate lines. The stored line keeps the text even if the item's settings change later.
 
 `designId` is required for items whose merchandise type supports artwork and must be `null` for items whose type has none; those lines store an empty `designName`.
 
