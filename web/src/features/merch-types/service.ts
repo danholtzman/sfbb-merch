@@ -69,6 +69,8 @@ export function createMerchTypeService(client: PrismaClient = db) {
     const existing = view(type);
     if (type.hasSizes && !input.hasSizes && existing.multiSizeItem) throw new AppError("TYPE_IN_USE", 409, `${existing.multiSizeItem} has more than one ${type.sizeLabel.toLowerCase()}, so sizes can't be turned off. Remove its extra ${type.sizeLabel.toLowerCase()} options first.`, { hasSizes: "An item has more than one size." });
     if (type.hasColors && !input.hasColors && existing.multiColorItem) throw new AppError("TYPE_IN_USE", 409, `${existing.multiColorItem} has more than one color, so colors can't be turned off. Remove its extra colors first.`, { hasColors: "An item has more than one color." });
+    const grouped = type.hasColors && !input.hasColors ? await tx.merchGroup.findFirst({ where: { items: { some: { style: { typeId: id } } } } }) : null;
+    if (grouped) throw new AppError("TYPE_IN_USE", 409, `The group “${grouped.name}” lets members choose between its items by color, so colors can't be turned off. Ungroup it first.`, { hasColors: "A group uses this type's colors." });
     assertVersionWrite((await tx.merchType.updateMany({ where: { id, version }, data: { ...data(input), version: { increment: 1 } } })).count);
     // The type's name and personalization cost show in each season's shop. Bump the
     // seasons that offer its items, every-season ones included, so open bags are checked again.

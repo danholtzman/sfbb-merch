@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { PrismaClient, Prisma } from "../../generated/prisma/client";
-import type { RequestContext, StyleView } from "../../domain/types";
+import type { MerchGroupView, RequestContext, StyleView } from "../../domain/types";
 import { db, withTransaction, assertVersionWrite, type DbTransaction } from "../../server/db";
 import { AppError } from "../../domain/errors";
 import { centsSchema, idSchema, versionSchema, normalizedName } from "../../domain/schemas";
@@ -13,6 +13,7 @@ import { personalizationData, personalizationOf } from "../merch-types/personali
 import { typeOptionsOf } from "../merch-types/options";
 import { offerSeasonDesign, visibleIn, withdrawSeasonDesign } from "./season-designs";
 import { bumpSeasons, listedIn, offeredIn, seasonItemsFirst, seasonsOfStyle, startingSeasons } from "./every-season";
+import { dropSmallGroups, groupsIn } from "./group-service";
 const include = { type: true, colors: { orderBy: { position: "asc" }, include: { colorPlacements: { select: { side: true } } } }, sizes: { orderBy: { position: "asc" } }, designs: designInclude, orderLines: { select: { colorId: true, designId: true, sizeId: true } }, blankPhotos: { select: { side: true, colorId: true, assetId: true } }, artworkSwaps: swapInclude, offeredSeasons: { select: { seasonId: true } } } as const;
 type LoadedStyle = Prisma.MerchandiseStyleGetPayload<{ include: typeof include }>;
 /** A product photo: colorId null applies to every color. */
@@ -20,7 +21,7 @@ export type StylePhoto = { colorId: string | null; side: "front" | "back"; asset
 /** offeredSeasonIds: for an every-season item, the seasons that offer it (the rest skip it). */
 /** colorPlacements: the colors and sides with a placement of their own for every design. */
 export type CatalogStyle = StyleView & { colorPlacements: Array<{ colorId: string; side: "front" | "back" }>; productCode: string; offeredSeasonIds: string[]; photos: StylePhoto[]; orderedColorIds: string[]; orderedSizeIds: string[]; orderedDesignIds: string[]; removedColorIds?: string[]; removedDesignIds?: string[] };
-export type CatalogSnapshot = { styles: CatalogStyle[] };
+export type CatalogSnapshot = { styles: CatalogStyle[]; groups: MerchGroupView[] };
 function view(style: LoadedStyle): CatalogStyle {
  return { id: style.id, seasonId: style.seasonId, everySeason: style.seasonId === null, offeredSeasonIds: style.offeredSeasons.map(s => s.seasonId), name: style.name, description: style.description, manufacturerUrl: style.manufacturerUrl, productCode: style.productCode, unitPriceCents: style.unitPriceCents, cut: style.cut, typeId: style.typeId, typeName: style.type.name, supportsArtwork: style.type.supportsArtwork, ...typeOptionsOf(style.type), personalization: personalizationOf(style), version: style.version, colors: style.colors.map(c => ({ id: c.id, name: c.name, hex: c.hex, position: c.position })), sizes: style.sizes.map(s => ({ id: s.id, label: s.label, position: s.position, priceCents: s.priceCents })), designs: style.designs.map(designView), backPhotoColorIds: backPhotoColorIds(style.colors,style.blankPhotos), artworkSwaps: style.artworkSwaps.map(swapView), colorPlacements: style.colors.flatMap(c => c.colorPlacements.map(p => ({ colorId: c.id, side: p.side }))), photos: style.blankPhotos.map(p => ({ colorId: p.colorId, side: p.side, assetId: p.assetId })), orderedColorIds: [...new Set(style.orderLines.map(l => l.colorId))], orderedSizeIds: [...new Set(style.orderLines.map(l => l.sizeId))], orderedDesignIds: [...new Set(style.orderLines.flatMap(l => l.designId ? [l.designId] : []))] };
 }
@@ -78,7 +79,7 @@ export function createCatalogService(client: PrismaClient = db) {
    return withTransaction(async tx => {
     await season(tx, seasonId);
     const styles = await tx.merchandiseStyle.findMany({ where: listedIn(seasonId), orderBy: [{ position: "asc" }, { id: "asc" }], include });
-    return { styles: seasonItemsFirst(styles).map(view) };
+    return { styles: seasonItemsFirst(styles).map(view), groups: await groupsIn(tx, seasonId) };
    }, client);
   },
   async getStyle(ctx: RequestContext, id: string): Promise<CatalogStyle> {
@@ -152,6 +153,8 @@ export function createCatalogService(client: PrismaClient = db) {
      // Artwork sets, placements and past orders depend on whether the type has artwork.
      if (type.supportsArtwork !== style.type.supportsArtwork) throw new AppError("INVALID_TYPE", 422, `Choose a type that ${style.type.supportsArtwork ? "supports" : "doesn't support"} artwork, like ${style.type.name}.`, { typeId: "Types with and without artwork can't be swapped." });
      singleOptions(type, style.sizes.length, style.colors.length);
+     const grouped = await tx.merchGroupItem.findFirst({ where: { styleId: id }, include: { group: { include: { season: true } } } });
+     if (grouped) throw new AppError("STYLE_GROUPED", 409, `${style.name} is in the group “${grouped.group.name}” in ${grouped.group.season.name}, and a group's items share one type. Take it out of the group first.`, { typeId: "Take it out of its group first." });
     }
     const { personalizable, personalizationLabel, personalizationMaxLength, personalizationRequired, personalizationPriceCents, ...details } = input;
     const personalization = personalizable === undefined ? {} : personalizationData({ personalizable, personalizationLabel: personalizationLabel ?? style.personalizationLabel, personalizationMaxLength: personalizationMaxLength ?? style.personalizationMaxLength, personalizationRequired: personalizationRequired ?? style.personalizationRequired, personalizationPriceCents: personalizationPriceCents === undefined ? style.personalizationPriceCents : personalizationPriceCents });
@@ -302,6 +305,10 @@ export function createCatalogService(client: PrismaClient = db) {
      for (const other of before.filter(s => s !== seasonId)) await keepsOneItem(tx, other, id, style.name);
      const last = await tx.merchandiseStyle.aggregate({ where: { seasonId }, _max: { position: true } });
      await tx.styleSeason.deleteMany({ where: { styleId: id } });
+     // The item leaves the other seasons, so it leaves their groups too.
+     await tx.merchGroupItem.deleteMany({ where: { styleId: id, seasonId: { not: seasonId } } });
+     await tx.merchGroupColor.deleteMany({ where: { color: { styleId: id }, group: { seasonId: { not: seasonId } } } });
+     await dropSmallGroups(tx, (await tx.season.findMany({ where: { id: { not: seasonId } }, select: { id: true } })).map(s => s.id));
      await tx.merchandiseStyle.update({ where: { id }, data: { seasonId, position: (last._max.position ?? -1) + 1 } });
     }
     if (viewing.lifecycle === "PUBLISHED") await validateSeasonReadiness(tx, seasonId);
@@ -331,9 +338,10 @@ export function createCatalogService(client: PrismaClient = db) {
    admin(ctx); return withTransaction(async tx => {
     const style = await current(tx, id, version);
     if (style.orderLines.length) throw new AppError("STYLE_IN_USE", 409, "This merchandise is used by an order, including any cancelled order, and cannot be deleted.");
-    const seasons = await seasonsOfStyle(tx, id);
+    const seasons = await seasonsOfStyle(tx, id), groupSeasons = (await tx.merchGroupItem.findMany({ where: { styleId: id }, select: { seasonId: true } })).map(g => g.seasonId);
     for (const seasonId of seasons) await keepsOneItem(tx, seasonId, id, style.name);
     assertVersionWrite((await tx.merchandiseStyle.deleteMany({ where: { id, version } })).count);
+    await dropSmallGroups(tx, groupSeasons);
     await bumpSeasons(tx, seasons);
    }, client);
   },

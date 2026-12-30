@@ -59,7 +59,7 @@ export function createSeasonService(client: PrismaClient = db) {
       admin(ctx); const input = parse(createSchema, raw); validateDates(input);
       if (input.reuseArtwork && !input.copyFromSeasonId) throw new AppError("INVALID_INPUT", 422, "Choose a season to copy first.");
       return withTransaction(async tx => {
-        const source = input.copyFromSeasonId ? await tx.season.findUnique({ where: { id: input.copyFromSeasonId }, include: { seasonDesigns: true, styles: { orderBy: { position: "asc" }, include: { type: true, colors: { include: { colorPlacements: true } }, sizes: true, blankPhotos: true, designs: { orderBy: { position: "asc" } }, placements: true, artworkSwaps: { include: { placements: true } } } } } }) : null;
+        const source = input.copyFromSeasonId ? await tx.season.findUnique({ where: { id: input.copyFromSeasonId }, include: { seasonDesigns: true, merchGroups: { orderBy: { createdAt: "asc" }, include: { items: { include: { style: { select: { seasonId: true } } } }, colors: { include: { color: { select: { style: { select: { seasonId: true } } } } } } } }, styles: { orderBy: { position: "asc" }, include: { type: true, colors: { include: { colorPlacements: true } }, sizes: true, blankPhotos: true, designs: { orderBy: { position: "asc" } }, placements: true, artworkSwaps: { include: { placements: true } } } } } }) : null;
         if (input.copyFromSeasonId && !source) throw new AppError("NOT_FOUND", 404, "The source season no longer exists.");
         const { name, opensOn, closesOn, announcement } = input;
         // Every-season merchandise is offered in each new season; it can be skipped there later.
@@ -70,11 +70,14 @@ export function createSeasonService(client: PrismaClient = db) {
         // All-seasons designs aren't copied: the new season's items keep offering them, with their artwork.
         const allSeasons = new Map((await tx.seasonDesign.findMany({ where: { seasonId: null } })).map(sd => [sd.id, sd]));
         for (const sd of source?.seasonDesigns ?? []) seasonDesigns.set(sd.id, (await tx.seasonDesign.create({ data: { seasonId: season.id, name: sd.name, normalizedName: sd.normalizedName, position: sd.position, ...(input.reuseArtwork ? { frontArtworkId: sd.frontArtworkId, backArtworkId: sd.backArtworkId } : {}) } })).id);
+        // Groups are copied last, pointing at the copied items and colors. Every-season items are shared, so they keep their IDs.
+        const copiedStyles = new Map<string, string>(), copiedColors = new Map<string, string>();
         for (const style of source?.styles ?? []) {
           const copy = await tx.merchandiseStyle.create({ data: { seasonId: season.id, name: style.name, description: style.description, manufacturerUrl: style.manufacturerUrl, productCode: style.productCode, unitPriceCents: style.unitPriceCents, cut: style.cut, typeId: style.typeId, personalizable: style.personalizable, personalizationLabel: style.personalizationLabel, personalizationMaxLength: style.personalizationMaxLength, personalizationRequired: style.personalizationRequired, personalizationPriceCents: style.personalizationPriceCents, position: style.position } });
+          copiedStyles.set(style.id, copy.id);
           const colors = new Map<string, string>();
           for (const color of style.colors) {
-            const newColor = await tx.styleColor.create({ data: { styleId: copy.id, name: color.name, normalizedName: color.normalizedName, hex: color.hex, position: color.position } }); colors.set(color.id, newColor.id);
+            const newColor = await tx.styleColor.create({ data: { styleId: copy.id, name: color.name, normalizedName: color.normalizedName, hex: color.hex, position: color.position } }); colors.set(color.id, newColor.id); copiedColors.set(color.id, newColor.id);
           }
           for (const size of style.sizes) await tx.styleSize.create({ data: { styleId: copy.id, label: size.label, normalizedLabel: size.normalizedLabel, position: size.position, priceCents: size.priceCents } });
           for (const photo of style.blankPhotos) {
@@ -107,6 +110,11 @@ export function createSeasonService(client: PrismaClient = db) {
             if (!colorId) throw new AppError("INVALID_CATALOG", 422, "The source has an artwork swap with an invalid color.");
             await tx.artworkSwap.create({ data: { styleId: copy.id, colorId, fromArtworkId: swap.fromArtworkId, toArtworkId: swap.toArtworkId, placements: { create: swap.placements.map(p => ({ side: p.side, x: p.x, y: p.y, width: p.width, rotation: p.rotation })) } } });
           }
+        }
+        for (const group of source?.merchGroups ?? []) {
+          const items = group.items.flatMap(i => { const styleId = i.style.seasonId === null ? i.styleId : copiedStyles.get(i.styleId); return styleId ? [{ styleId, seasonId: season.id, position: i.position }] : []; });
+          const groupColors = group.colors.flatMap(c => { const colorId = c.color.style.seasonId === null ? c.colorId : copiedColors.get(c.colorId); return colorId ? [{ colorId, position: c.position }] : []; });
+          await tx.merchGroup.create({ data: { seasonId: season.id, name: group.name, items: { create: items }, colors: { create: groupColors } } });
         }
         return season;
       }, client);
