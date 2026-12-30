@@ -570,8 +570,9 @@ p { color: var(--muted); line-height: 1.6; }
 /* Member shop: a design's artwork on a flat square of the item color. */
 .design-view { width: 100%; height: 100%; padding: 46px 16px 58px; }
 .design-fit { width: 100%; height: 100%; container-type: size; display: grid; place-items: center; }
-.design-swatch { position: relative; width: min(100cqw, 100cqh); aspect-ratio: 1; border-radius: 10px; display: grid; place-items: center; box-shadow: inset 0 0 0 1px #0000000f, 0 10px 22px #0000001a; }
-.design-swatch img { position: absolute; inset: 5%; width: 90%; height: 90%; object-fit: contain; user-select: none; -webkit-user-drag: none; }
+.design-swatch { position: relative; overflow: hidden; width: min(100cqw, 100cqh); aspect-ratio: 1; border-radius: 10px; display: grid; place-items: center; box-shadow: inset 0 0 0 1px #0000000f, 0 10px 22px #0000001a; }
+/* The default size; artwork that has been measured gets its own position and size, so its visible part fills the square. */
+.design-swatch img { position: absolute; left: 6%; top: 6%; width: 88%; height: 88%; max-width: none; object-fit: contain; user-select: none; -webkit-user-drag: none; }
 .design-swatch-error { font-size: 12px; font-weight: 600; color: var(--muted); background: var(--veil); padding: 6px 10px; border-radius: 4px; }
 .zoom-content .design-view { padding: 16px; }
 /* Shop heading: the season's name, status, closing date and announcement, without a hero banner. */

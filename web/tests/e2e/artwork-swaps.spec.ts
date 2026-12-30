@@ -87,6 +87,19 @@ test.describe("artwork swaps", { tag: "@artwork-swaps" }, () => {
   await card.getByRole("button", { name: /White/ }).click();
   await card.getByRole("group", { name: "Product view" }).getByRole("button", { name: "Front design" }).click();
   await expect(card.locator(".design-swatch img")).toHaveAttribute("src", new RegExp(darkAsset));
+  // The file has wide transparent margins, but the visible artwork still fills most of the swatch, centered.
+  const painted = await card.locator(".design-swatch img").evaluate(async node => {
+   const img = node as HTMLImageElement; await img.decode();
+   const canvas = document.createElement("canvas"); canvas.width = img.naturalWidth; canvas.height = img.naturalHeight;
+   const context = canvas.getContext("2d")!; context.drawImage(img, 0, 0);
+   const { data } = context.getImageData(0, 0, canvas.width, canvas.height), columns: number[] = [];
+   for (let i = 3; i < data.length; i += 4) if (data[i] > 40) columns.push(((i - 3) / 4) % canvas.width);
+   const left = columns.reduce((a, b) => Math.min(a, b)), right = columns.reduce((a, b) => Math.max(a, b)) + 1;
+   const box = img.getBoundingClientRect(), swatch = img.parentElement!.getBoundingClientRect(), at = (x: number) => (box.left + x / canvas.width * box.width - swatch.left) / swatch.width;
+   return { left: at(left), right: at(right) };
+  });
+  expect(painted.left).toBeCloseTo(0.06, 1); expect(painted.right).toBeCloseTo(0.94, 1); expect(painted.right - painted.left).toBeGreaterThan(0.84);
+  await card.scrollIntoViewIfNeeded(); await card.screenshot({ path: info.outputPath("5-shop-front-design.png") });
   await card.getByRole("group", { name: "Product view" }).getByRole("button", { name: "Front", exact: true }).click();
   await card.scrollIntoViewIfNeeded(); await page.waitForTimeout(800);
   await card.screenshot({ path: info.outputPath("4-shop-white.png") });
