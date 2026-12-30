@@ -10,7 +10,8 @@ import { checkPersonalization } from "../merch-types/personalization";
 import { DEFAULT_SIZE_LABEL, lineNames, lowerLabel } from "../merch-types/options";
 import { ImageZoomDialog } from "./ImageZoom";
 import { prefetchComposite } from "../artwork/ShirtComposite";
-import { loadImage, sizedUrl } from "../artwork/image-loading";
+import { sizedUrl } from "../artwork/image-loading";
+import { loadArtwork } from "../artwork/artwork-fit";
 import { seasonStatusClass } from "../seasons/clock";
 import { designOnColor } from "../artwork/swaps";
 import { matchingDesign, shopCards, type ShopCard, type Swatch } from "../catalog/groups";
@@ -66,7 +67,7 @@ function Product({ card, data, hidden = false }: { card: ShopCard<StyleView>; da
  const views = availableViews(style, color, design), view = views.includes(chosenView) ? chosenView : "front", revision = data.season?.version ?? 0;
  // Start loading a color or design as soon as the member points at it, so it is usually ready by the click.
  function prefetch(nextColorId: string, nextDesignId: string | null, item = style) {
-  if (view === "front-design" || view === "back-design") { const next = designOnColor(item.artworkSwaps, item.designs.find(d => d.id === nextDesignId), nextColorId), asset = view === "front-design" ? next?.frontAssetId : next?.backAssetId; if (asset) void loadImage(sizedUrl(`/api/assets/${asset}`, "preview")); return; }
+  if (view === "front-design" || view === "back-design") { const next = designOnColor(item.artworkSwaps, item.designs.find(d => d.id === nextDesignId), nextColorId), asset = view === "front-design" ? next?.frontAssetId : next?.backAssetId; if (asset) void loadArtwork(sizedUrl(`/api/assets/${asset}`, "preview")); return; }
   prefetchComposite(item.id, nextDesignId, nextColorId, view === "back" ? "back" : "front", revision);
  }
  function prefetchDesigns() { if (color) for (const d of style.designs) if (d.id !== design?.id) prefetch(color.id, d.id); }
