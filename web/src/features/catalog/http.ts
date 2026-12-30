@@ -4,6 +4,7 @@ import { apiResponse, jsonData, readSmallJson } from "../../server/http";
 import { centsSchema, idSchema, versionSchema } from "../../domain/schemas";
 import { createSeasonDesignService, updateSeasonDesignSchema } from "./season-designs";
 import { createCatalogService } from "./service";
+import { createGroupService, groupInputSchema } from "./group-service";
 import { colorsSchema, sizesSchema, designInputSchema, styleDetailsSchema, parseCatalog } from "./colors";
 export function catalogCollection(request: Request, params: Promise<{ id: string }>) {
  return apiResponse(async () => {
@@ -106,5 +107,21 @@ export function styleSeasons(request: Request, params: Promise<{ id: string }>) 
   const input = parseCatalog(z.union([z.strictObject({ expectedVersion: versionSchema, seasonId: idSchema, everySeason: z.boolean() }), z.strictObject({ expectedVersion: versionSchema, seasonId: idSchema, offered: z.boolean() })]), await readSmallJson(request));
   const service = createCatalogService();
   return jsonData("everySeason" in input ? await service.setEverySeason(ctx, id, input.expectedVersion, input.everySeason, input.seasonId) : await service.setSeasonOffered(ctx, id, input.expectedVersion, input.seasonId, input.offered));
+ });
+}
+/** POST { name, styleIds, colorIds } groups items of one season into one shop card. */
+export function groupCollection(request: Request, params: Promise<{ id: string }>) {
+ return apiResponse(async () => {
+  const ctx = await requireActor(request, "admin"); await authorizeMutation(request, ctx); const { id } = await params;
+  return jsonData(await createGroupService().createGroup(ctx, id, await readSmallJson(request, 32768)));
+ });
+}
+/** PATCH { expectedVersion, name, styleIds, colorIds } replaces a group; DELETE { expectedVersion } ungroups its items. */
+export function groupMutation(request: Request, params: Promise<{ id: string }>) {
+ return apiResponse(async () => {
+  const ctx = await requireActor(request, "admin"); await authorizeMutation(request, ctx); const { id } = await params, raw = await readSmallJson(request, 32768), service = createGroupService();
+  if (request.method === "DELETE") { await service.deleteGroup(ctx, id, parseCatalog(z.strictObject({ expectedVersion: versionSchema }), raw).expectedVersion); return jsonData({ deletedGroupId: id }); }
+  const { expectedVersion, ...group } = parseCatalog(groupInputSchema.extend({ expectedVersion: versionSchema }), raw);
+  return jsonData(await service.updateGroup(ctx, id, expectedVersion, group));
  });
 }

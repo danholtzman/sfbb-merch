@@ -26,6 +26,16 @@ There is one item for every season, so edits (price, sizes, colors, photos, desi
 
 `PATCH /api/admin/styles/:id/seasons` takes `{ expectedVersion, seasonId, everySeason }` (seasonId is the season being viewed) or `{ expectedVersion, seasonId, offered }` and returns the item. Catalog items carry `everySeason` and `offeredSeasonIds`.
 
+## Merchandise groups
+
+Items that differ only slightly, such as two cuts of a tee, can share one shop card with one color selector. **Group items** on the Merchandise tab opens a dialog with the group's name (admins only), the items, the order of the colors, and a preview. The items stay separate merchandise: orders, emails and CSVs use the real item, and each keeps its own name, description, manufacturer link, price, sizes, designs, photos and product code. On the card, all of those follow the chosen color. When the member picks a color from another item, the design (same season design, or same name) and size (same name) stay chosen if that item has them; otherwise the card says what changed.
+
+A group belongs to one season (`MerchGroup`, `MerchGroupItem`, `MerchGroupColor`; migration `20261230010000_merch_groups`). It needs at least two items of one merchandise type that has colors, and an item can be in only one group per season. `MerchGroupColor` lists the colors members see, in order. When items share a color name (ignoring case and spaces) only the listed one shows, so the admin picks which item supplies it. A color not listed, such as one added later, shows at the end unless its name is already shown. The same rule covers an every-season item skipped in that season: its colors go, and another item's color of the same name shows instead. `groups.ts` holds these rules for both the shop and the admin screens.
+
+Deleting an item, or taking it out of a season, removes a group left with fewer than two items. A grouped item can't change type, and a type's colors can't be turned off while a group uses them. Copying a season copies its groups. Every change to a group bumps the season's version.
+
+`POST /api/admin/seasons/:id/groups` takes `{ name, styleIds, colorIds }`; `PATCH /api/admin/groups/:id` takes the same with `expectedVersion`; `DELETE /api/admin/groups/:id` takes `expectedVersion` and ungroups the items. The season catalog returns `groups`, and the member catalog returns them without names.
+
 ## Merchandise types, artwork and personalization
 
 Merchandise types (for example T-shirt, Pajamas, Water bottle) apply to every season. The Merchandise types dialog lists them with their artwork setting and item counts. Admins add, rename and edit types there. Each type has a Supports artwork setting (default on). Once any item in any season uses a type, its artwork setting is locked, so items and past orders never change between having and not having artwork. A type in use cannot be deleted, and the last type cannot be deleted. The migration `20261217190000_merch_types_personalization` creates the T-shirt type (`00000000-0000-4000-8000-000000000001`), which is also the database default for `MerchandiseStyle.typeId`.

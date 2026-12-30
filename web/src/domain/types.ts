@@ -26,6 +26,10 @@ export type ColorView = { id: Id; name: string; hex: string; position: number };
 export type SizeView = { id: Id; label: string; position: number; priceCents?: number | null };
 /** everySeason: the item has no season of its own (seasonId null) and is offered in each season that doesn't skip it. */
 export type StyleView = { id: Id; seasonId: Id | null; everySeason: boolean; name: string; description: string; manufacturerUrl: string; unitPriceCents: number; cut: Cut; typeId: Id; typeName: string; supportsArtwork: boolean; hasSizes: boolean; sizeLabel: string; hasColors: boolean; personalization: PersonalizationView | null; version: number; colors: ColorView[]; sizes: SizeView[]; designs: DesignView[]; backPhotoColorIds?: Id[]; artworkSwaps?: ArtworkSwapView[] };
+/** Items that share one shop card. colorIds: the colors members see, in order. */
+export type ShopGroupView = { id: Id; styleIds: Id[]; colorIds: Id[] };
+/** A group as admins see it. Its name isn't sent to members. */
+export type MerchGroupView = ShopGroupView & { name: string; version: number };
 /** On one color of an item, every design shows toArtworkId wherever it would show fromArtworkId. */
 /** placedSides: the sides where the swap has its own placement, used by every design showing it on that color. */
 export type ArtworkSwapView = { id: Id; colorId: Id; fromArtworkId: Id; toArtworkId: Id; toAssetId: Id; placedSides?: Side[] };

@@ -53,6 +53,7 @@ model Season {
   orders       Order[]
   seasonDesigns SeasonDesign[]
   everySeasonStyles StyleSeason[]
+  merchGroups  MerchGroup[]
 }
 
 model MerchType {
@@ -109,6 +110,7 @@ model MerchandiseStyle {
   placements     Placement[]
   orderLines     OrderLine[]
   offeredSeasons StyleSeason[]
+  groupItems     MerchGroupItem[]
   artworkSwaps   ArtworkSwap[]
 
   @@index([seasonId, position])
@@ -126,6 +128,48 @@ model StyleSeason {
   @@index([seasonId])
 }
 
+/// Items of one season that share one shop card and one color selector, such as two cuts of a tee.
+/// Members see the item each color comes from; the group's name is for admins only.
+model MerchGroup {
+  id        String            @id @default(uuid())
+  seasonId  String
+  season    Season            @relation(fields: [seasonId], references: [id], onDelete: Cascade)
+  name      String
+  version   Int               @default(1)
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
+  items     MerchGroupItem[]
+  colors    MerchGroupColor[]
+
+  @@index([seasonId])
+}
+
+/// seasonId repeats the group's season, so an item can be in only one group per season.
+model MerchGroupItem {
+  groupId  String
+  group    MerchGroup       @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  seasonId String
+  styleId  String
+  style    MerchandiseStyle @relation(fields: [styleId], references: [id], onDelete: Cascade)
+  position Int
+
+  @@id([groupId, styleId])
+  @@unique([seasonId, styleId])
+  @@index([styleId])
+}
+
+/// The colors members see, in order. When items share a color name, the listed one is shown.
+model MerchGroupColor {
+  groupId  String
+  group    MerchGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  colorId  String
+  color    StyleColor @relation(fields: [colorId], references: [id], onDelete: Cascade)
+  position Int
+
+  @@id([groupId, colorId])
+  @@index([colorId])
+}
+
 model StyleColor {
   id             String           @id @default(uuid())
   styleId        String
@@ -140,6 +184,7 @@ model StyleColor {
   orderLines     OrderLine[]
   artworkSwaps   ArtworkSwap[]
   colorPlacements ColorPlacement[]
+  groupColors    MerchGroupColor[]
 
   @@unique([styleId, normalizedName])
   @@index([styleId, position])
